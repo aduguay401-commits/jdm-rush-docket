@@ -12,7 +12,7 @@ In **Today**, **Table** and **Pipeline**, press / to focus search or Escape in t
 
 Select a customer to open the preview. Check existing activity and coordinate with the current owner before outreach. Choose an owner, one next action, status and due time, then save before making the call. Times are displayed in your device time zone. Due today means still due today, and overdue means already past due. **Upcoming** includes all future dates. **My tasks** includes scheduled tasks owned by the current user. Unread messages remain visible even during a snooze. Use **Refresh** to check for new activity.
 
-After a call, text, email or WhatsApp exchange, select the channel, outcome and private staff note. Choose **Done** to close the task or set the next follow-up. **Internal** records a change without counting a contact. Logging a contact does not send a message. Calls and WhatsApp require manual entry. A snooze affects the dashboard only. It does not change automated email sequences. If another user saves first, refresh and check their entry before retrying.
+After a call, text, email or WhatsApp exchange, select the channel, outcome and private staff note. Choose **Done** to close the task or set the next follow-up. The assigned owner can also use **Complete task** directly on a row to close the task without recording a contact. **Internal** records a change without counting a contact. Logging a contact does not send a message. Calls and WhatsApp require manual entry. A snooze affects the dashboard only. It does not change automated email sequences. If another user saves first, refresh and check their entry before retrying.
 
 ## Admin reporting
 

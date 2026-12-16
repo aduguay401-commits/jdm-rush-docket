@@ -61,6 +61,8 @@ export default function SalesDesk({ records, archived, children, openAdmin, setL
   const [source, setSource] = useState("");
   const [phase, setPhase] = useState("");
   const [sort, setSort] = useState("Priority");
+  const [completing, setCompleting] = useState("");
+  const [taskMessage, setTaskMessage] = useState("");
   const [saved, setSaved] = useState(false);
   const key = team.me ? "docket-filter-v1-" + team.me + (archived ? "-archive" : "") : "";
   const tasks = useMemo(() => new Map(team.work.map((w) => [w.docket_id, w])), [team]);
@@ -226,52 +228,96 @@ export default function SalesDesk({ records, archived, children, openAdmin, setL
       );
     return result;
   }, [actionable, view, query, ready, source, owner, phase, queue, sort, now]);
+  async function completeTask(w: Workspace["work"][number]) {
+    if (
+      !window.confirm("Complete “" + w.action + "”? This closes the task without logging a customer contact.")
+    )
+      return;
+    setCompleting(w.docket_id);
+    setTaskMessage("");
+    try {
+      const response = await fetch("/api/agent/work", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          docket_id: w.docket_id,
+          revision: w.revision,
+          action: w.action,
+          state: "Done",
+          note: "",
+          channel: "Internal",
+          outcome: "",
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.error || "Could not complete the task.");
+      setTaskMessage("Task completed. No message sent.");
+      setRefresh((r) => r + 1);
+    } catch (e) {
+      setTaskMessage(e instanceof Error ? e.message : "Task update unavailable.");
+    } finally {
+      setCompleting("");
+    }
+  }
   function row(a: (typeof actionable)[number], board = false) {
     const { d, w, owner } = a;
     const age = a.since === null ? null : Math.max(0, Math.floor((now - a.since) / 86400000));
     return (
-      <button
-        key={d.id}
-        type="button"
-        className={`grid w-full gap-2 rounded-lg border border-white/10 bg-[#171717] p-3 text-left text-sm transition hover:border-orange-400 focus-visible:outline-orange-300 ${board ? "" : "md:grid-cols-[1.25fr_1fr_0.8fr_1.2fr] md:items-center"}`}
-        onClick={() => setSelection(d.id)}
-        aria-label={"Preview " + name(d)}
-      >
-        <span className="min-w-0 [overflow-wrap:anywhere]">
-          <strong className="block text-base">{name(d)}</strong>
-          <span className="text-white/75">{requestLine(d) || getLeadSourceLabel(d.lead_source)}</span>
-        </span>
-        <span className="min-w-0">
-          <ReadinessBadge docket={d} />
-          <span className="block text-xs text-white/60">{getLeadSourceLabel(d.lead_source)}</span>
-        </span>
-        <span>
-          {a.stage}
-          <span className="block text-xs text-white/65">
-            {age === null ? "Stage date unknown" : age === 0 ? "Under 1 day" : age + "d in stage"}
+      <div key={d.id} className="min-w-0">
+        <button
+          type="button"
+          className={`grid w-full gap-2 rounded-lg border border-white/10 bg-[#171717] p-3 text-left text-sm transition hover:border-orange-400 focus-visible:outline-orange-300 ${board ? "" : "md:grid-cols-[1.25fr_1fr_0.8fr_1.2fr] md:items-center"}`}
+          onClick={() => setSelection(d.id)}
+          aria-label={"Preview " + name(d)}
+        >
+          <span className="min-w-0 [overflow-wrap:anywhere]">
+            <strong className="block text-base">{name(d)}</strong>
+            <span className="text-white/75">{requestLine(d) || getLeadSourceLabel(d.lead_source)}</span>
           </span>
-        </span>
-        <span className="min-w-0 [overflow-wrap:anywhere]">
-          <span className="block font-semibold text-orange-300">
-            {a.actions.filter((q) => q !== "Upcoming" && q !== "My tasks").join(" · ")}
+          <span className="min-w-0">
+            <ReadinessBadge docket={d} />
+            <span className="block text-xs text-white/60">{getLeadSourceLabel(d.lead_source)}</span>
           </span>
-          {w && w.state !== "Done" ? (
-            <>
-              <span className="block">
-                {w.state === "Snoozed" ? "Snoozed · " : ""}
-                {w.action}
-              </span>
-              <span className="text-xs text-white/75">
-                {owner ?? "Unknown owner"} · {w.due_at && new Date(w.due_at).toLocaleString()}
-              </span>
-            </>
-          ) : (
-            <span className="text-xs text-white/65">
-              {w ? "Task completed" : team.enabled ? "Unassigned" : "View history"} →
+          <span>
+            {a.stage}
+            <span className="block text-xs text-white/65">
+              {age === null ? "Stage date unknown" : age === 0 ? "Under 1 day" : age + "d in stage"}
             </span>
-          )}
-        </span>
-      </button>
+          </span>
+          <span className="min-w-0 [overflow-wrap:anywhere]">
+            <span className="block font-semibold text-orange-300">
+              {a.actions.filter((q) => q !== "Upcoming" && q !== "My tasks").join(" · ")}
+            </span>
+            {w && w.state !== "Done" ? (
+              <>
+                <span className="block">
+                  {w.state === "Snoozed" ? "Snoozed · " : ""}
+                  {w.action}
+                </span>
+                <span className="text-xs text-white/75">
+                  {owner ?? "Unknown owner"} · {w.due_at && new Date(w.due_at).toLocaleString()}
+                </span>
+              </>
+            ) : (
+              <span className="text-xs text-white/65">
+                {w ? "Task completed" : team.enabled ? "Unassigned" : "View history"} →
+              </span>
+            )}
+          </span>
+        </button>
+        {!archived && w && w.owner_id === team.me && w.state !== "Done" && (
+          <div className="flex justify-end px-2">
+            <button
+              type="button"
+              className="py-2 text-sm text-orange-300 hover:underline disabled:opacity-60"
+              disabled={loading || !!completing}
+              onClick={() => void completeTask(w)}
+            >
+              {completing === d.id ? "Saving…" : "Complete task"}
+            </button>
+          </div>
+        )}
+      </div>
     );
   }
 
@@ -296,6 +342,11 @@ export default function SalesDesk({ records, archived, children, openAdmin, setL
         children
       ) : (
         <>
+          {taskMessage && (
+            <p className="mb-2 text-sm text-orange-200" role="status">
+              {taskMessage}
+            </p>
+          )}
           {error && (
             <p role="alert" className="mb-3 text-orange-200">
               Some dashboard data could not load.{" "}

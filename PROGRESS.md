@@ -1,5 +1,10 @@
 # Progress
 
+## 2026-12-16 — Inline task completion
+
+- components/work/SalesDesk.tsx adds a confirmation for owners to complete a task directly in Today, Pipeline or Table using the existing version check. It records an internal change without sending a message or counting a contact. DASHBOARD_GUIDE.md documents the shortcut.
+- Local lint, type-check, 121 tests, production build and simulated owner completion passed. No customer records used.
+
 ## 2026-12-16 — Staff action centre and sales reporting
 
 - app/admin/dashboard/AdminDashboardClient.tsx and app/agent/dashboard/page.tsx mount components/work/SalesDesk.tsx. Today, Pipeline and Table support keyboard search and browser-local filter presets. Cards retains the original workflow. Admin records a reason on loss.
