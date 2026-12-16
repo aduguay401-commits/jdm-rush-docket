@@ -3,6 +3,7 @@
 // SQL migration note:
 // ALTER TABLE dockets ADD COLUMN IF NOT EXISTS additional_info JSONB;
 
+import { qualifyBrief, guidance } from '@/lib/dockets/qualification'
 import { sendEmail } from '@/lib/email'
 import {
   renderAdamWhatsAppLineHtml,
@@ -225,7 +226,6 @@ async function hasAdditionalInfoColumn(
 export async function POST(request: Request) {
   try {
     const body = await parseIntakeBody(request)
-    console.log('[Intake] Received payload:', JSON.stringify(body))
     const payload = extractPayload(body)
 
     // ── Layer 1: honeypot + fill-time → silent discard (bot learns nothing) ──
@@ -233,6 +233,14 @@ export async function POST(request: Request) {
     if (l1.discard) {
       console.warn(`[Guardrail L1] intake silent-discard (${l1.reason})`)
       return Response.json({ success: true, docketId: randomUUID() })
+    }
+
+    // Older open tabs may still post a pre-chat capture. Only the relay
+    // can establish a real WhatsApp lead through its authenticated wa: key.
+    const clientIp = getIntakeClientIp(request)
+    const isRushWhatsApp = (clientIp ?? '').startsWith('wa:')
+    if (!isRushWhatsApp && ['Rush WhatsApp handoff', 'Rush bubble handoff', 'Rush page handoff'].includes(String(payload.how_heard))) {
+      return Response.json({ success: true, skipped: true })
     }
 
     const customerEmail = toOptionalString(payload.customer_email)
@@ -244,14 +252,20 @@ export async function POST(request: Request) {
       )
     }
 
+    const qualification = payload.brief_version === '2' ? qualifyBrief(payload) : null
+    if (payload.brief_version !== undefined && !qualification) {
+      return Response.json({ success: false, error: 'Please complete the vehicle, budget, timing and contact details.' }, { status: 400 })
+    }
+    const researching = qualification?.readiness === 'Researching'
+    const priorityLine = qualification
+      ? `${qualification.readiness} · ${qualification.preferred_contact}${qualification.best_contact_time ? ' · ' + qualification.best_contact_time : ''}`
+      : ''
+    const nextAction = qualification ? guidance[qualification.readiness] : ''
+
     const exchange = await fetchJPYtoCAD()
     const supabase = createServerClient()
 
     // ── Layers 2 & 3: per-IP rate limit + per-email daily docket cap ──
-    const clientIp = getIntakeClientIp(request)
-    // Only a caller holding INTAKE_PROXY_SECRET can get a "wa:" key past
-    // getIntakeClientIp, so this is authenticated attribution, not a claim.
-    const isRushWhatsApp = (clientIp ?? '').startsWith('wa:')
     const normalizedEmail = normalizeEmail(customerEmail)
     if (await isIpRateLimited(supabase, clientIp, '/api/system/intake', normalizedEmail)) {
       return Response.json(
@@ -266,7 +280,7 @@ export async function POST(request: Request) {
         const vehicleForNote =
           toOptionalString(payload.vehicle_description) ??
           ([toOptionalString(payload.vehicle_make), toOptionalString(payload.vehicle_model)].filter(Boolean).join(' ') || 'vehicle')
-        const note = `[Repeat Find-My-JDM submission ${new Date().toISOString()}] ${vehicleForNote}. (Daily new-docket cap reached; logged here instead of creating another docket.)`
+        const note = `[Repeat Find-My-JDM submission ${new Date().toISOString()}] ${vehicleForNote}. ${qualification ? priorityLine + ' · ' + payload.budget + ' · ' + payload.destination_city + ' · ' + payload.customer_phone + '. ' : ''}(Daily new-docket cap reached; logged here instead of creating another docket.)`
         const appendedId = await appendNoteToNewestDocketForEmail(supabase, normalizedEmail, note)
         console.warn('[Guardrail L3] intake daily docket cap reached — note appended, no new docket')
         return savedLeadResponse(request, appendedId)
@@ -285,7 +299,9 @@ export async function POST(request: Request) {
       destinationProvince = provincePart || null
     }
 
-    const additionalInfo = buildAdditionalInfo(payload)
+    const additionalInfo = qualification
+      ? { ...buildAdditionalInfo(payload), ...qualification }
+      : buildAdditionalInfo(payload)
     const customerFirstName = toOptionalString(payload.customer_first_name)
     const customerLastName = toOptionalString(payload.customer_last_name)
     const customerPhoneRaw = toOptionalString(payload.customer_phone)
@@ -294,7 +310,7 @@ export async function POST(request: Request) {
     const vehicleMake = toOptionalString(payload.vehicle_make)
     const vehicleModel = toOptionalString(payload.vehicle_model)
     const vehicleDescription = toOptionalString(payload.vehicle_description)
-    const budgetBracket = toOptionalString(payload.budget_bracket ?? payload.budget)
+    const budgetBracket = toOptionalString(qualification ? payload.budget : payload.budget_bracket ?? payload.budget)
     const timeline = toOptionalString(payload.timeline)
     const additionalNotes = toOptionalString(payload.additional_notes)
     const selectedPath = toOptionalString(payload.selected_path)
@@ -323,6 +339,7 @@ export async function POST(request: Request) {
       lead_source_set_at: new Date().toISOString(),
       lead_source_detail: {
         route: '/api/system/intake',
+        ...(qualification ? { ...qualification, permission_at: new Date().toISOString() } : {}),
         ...(isRushWhatsApp ? { channel: 'whatsapp', agent: 'rush' } : {}),
       },
       ...(shouldStoreAdditionalInfo && additionalInfo ? { additional_info: additionalInfo } : {}),
@@ -396,7 +413,11 @@ export async function POST(request: Request) {
     // waits ~60 s and then replies inside this confirmation's thread. Only an
     // "accepted" verdict changes the copy: outside-market, opted-out, repeat
     // or a relay outage keep the classic confirmation. Never fails the intake.
-    const rushPost = isRushWhatsApp
+    // Send a transactional receipt for every brief. Reserve automated matching
+    // emails for buyers who chose email and are in an active buying window.
+    const rushPost = isRushWhatsApp || (qualification && (
+      qualification.preferred_contact !== 'Email' || researching || qualification.readiness === 'Future buyer'
+    ))
       ? ({ result: 'skipped' } as const)
       : await postLeadToRush({
           docket_id: docket.id,
@@ -431,22 +452,28 @@ export async function POST(request: Request) {
       // When Rush is emailing them, this email is the short hand-off: Rush's
       // reply lands in this same thread within minutes, so it must not
       // promise a report "within a few days" or a separate questions page.
-      const introCopy = rushEmailing
+      const introCopy = qualification
+        ? 'Thanks for sharing your plans with JDM Rush Imports. Here is your request summary.'
+        : rushEmailing
         ? 'Got it — thanks for trusting JDM Rush with your search.'
         : 'Thanks for trusting me and the JDM Rush team with your search. I have your request and I am reviewing it with our team in Japan now.'
-      const nextCopy = rushEmailing
+      const nextCopy = researching
+        ? 'Start with our first-time buyer guide at https://www.jdmrushimports.ca/new-to-jdm and the import calculator below. Reply when you are ready to discuss a search.'
+        : qualification && !rushEmailing
+        ? `Our team will follow up by ${qualification.preferred_contact} about your request. Reply here if you need to update your preferences.`
+        : rushEmailing
         ? 'Rush, our AI car finder, is already searching Japan for you and will reply right here shortly — usually within minutes — with live matches and landed prices. Just reply to his email to keep the hunt going.'
         : 'I will start researching options for you. If I need more details, I will reach out with quick questions. Otherwise, expect your custom JDM report within a few days.'
       const whatsAppLineHtml = rushEmailing ? renderAdamWhatsAppLineHtml() : renderRushWhatsAppLineHtml()
       const whatsAppLineText = rushEmailing ? renderAdamWhatsAppLineText() : renderRushWhatsAppLineText()
-      const answerLinkHtml = customerHomeBaseUrl && !rushEmailing
+      const answerLinkHtml = customerHomeBaseUrl && !rushEmailing && !researching
         ? `<p style='color: #cccccc; font-size: 15px; line-height: 1.7; margin: 0 0 20px 0;'>
     If I need more detail, I will send a few quick questions here:
     <a href='${escapeHtml(customerHomeBaseUrl)}' target='_blank' style='color: #E55125; font-weight: 700; text-decoration: none;'>Answer these</a>.
   </p>
   <p style='color: #888888; font-size: 13px; line-height: 1.6; margin: 0 0 28px 0;'>No login required for that reply page.</p>`
         : ''
-      const answerLinkText = customerHomeBaseUrl && !rushEmailing
+      const answerLinkText = customerHomeBaseUrl && !rushEmailing && !researching
         ? `If I need more detail, I will send a few quick questions here.
 
 Answer these: ${customerHomeBaseUrl}
@@ -473,10 +500,12 @@ Answer these: ${customerHomeBaseUrl}
   <hr style='border: 0; border-top: 1px solid #2a2a2a; margin: 30px 0;' />
   <p style='font-size: 18px; color: #ffffff; font-weight: 700; margin: 0 0 10px 0;'>What happens next</p>
   <p style='color: #cccccc; font-size: 15px; line-height: 1.7;'>
-    ${escapeHtml(nextCopy)}
+    ${researching
+      ? "Start with our <a href='https://www.jdmrushimports.ca/new-to-jdm' style='color:#ff906b'>first-time buyer’s guide</a> and the import calculator below. Reply when you are ready to discuss a search."
+      : escapeHtml(nextCopy)}
   </p>
   <p style='font-size: 14px; line-height: 1.7; margin: 18px 0 28px 0;'>
-    <a href='https://www.jdmrushimports.ca/import-calculator' style='color: #E55125; text-decoration: none;'>Try the Import Calculator while you wait →</a>
+    <a href='https://www.jdmrushimports.ca/import-calculator' style='color: #E55125; text-decoration: none;'>Try the Import Calculator →</a>
   </p>
   <p style='color: #cccccc; font-size: 15px; line-height: 1.7; margin: 0 0 16px 0;'>
     Questions? Just reply to this email.
@@ -506,7 +535,7 @@ ${answerLinkText}
 What happens next:
 ${nextCopy}
 
-Try the Import Calculator while you wait: https://www.jdmrushimports.ca/import-calculator
+Try the Import Calculator: https://www.jdmrushimports.ca/import-calculator
 
 Questions? Just reply to this email.
 
@@ -559,7 +588,7 @@ support@jdmrushimports.ca`
 
     // Email 2: Marcus Notification
     try {
-      const subject = `New Lead: ${fullName || 'Intake Submission'}`
+      const subject = `${qualification ? '[' + qualification.readiness + '] ' : ''}New Lead: ${fullName || 'Intake Submission'}`
       const bodySnapshot = `${marcusDevPrefix}New intake submitted.
 
 Docket ID: ${docket.id}
@@ -569,7 +598,7 @@ Phone: ${payload.customer_phone ?? 'N/A'}
 Vehicle: ${vehicleForSummary}
 Timeline: ${payload.timeline ?? 'N/A'}
 
-Please review and begin follow-up.`
+${qualification ? priorityLine + '\n' + nextAction : 'Please review and begin follow-up.'}`
       const sendResult = await sendEmail({
         from: fromEmail,
         to: marcusEmail ?? adminEmail ?? 'adam@jdmrushimports.ca',
@@ -587,8 +616,8 @@ Please review and begin follow-up.`
         return Response.json({ success: false, error: 'Failed to send email' }, { status: 500 })
       }
 
-      await sendWhatsAppNotification(
-        `🚗 New Lead: ${customerFirstName ?? ''} ${customerLastName ?? ''} - ${vehicleForSummary}. Log in to review: ${getAppBaseUrl()}/agent/login`
+      if (!researching) await sendWhatsAppNotification(
+        `🚗 ${priorityLine ? priorityLine + ' — ' : ''}New Lead: ${customerFirstName ?? ''} ${customerLastName ?? ''} - ${vehicleForSummary}. Log in to review: ${getAppBaseUrl()}/agent/login`
       )
 
       const { error: emailLogError } = await supabase.from('email_log').insert({
@@ -613,11 +642,12 @@ Please review and begin follow-up.`
 
     // Email 3: Admin Notification
     try {
-      const subject = `New Docket — ${fullName || 'Unknown Customer'} / ${vehicleForSummary}`
+      const subject = `${qualification ? '[' + qualification.readiness + '] ' : ''}New Docket — ${fullName || 'Unknown Customer'} / ${vehicleForSummary}`
       const infoLines = Object.entries(additionalInfo ?? {})
         .map(([k, v]) => `${k.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())}: ${v}`)
       const bodySnapshot = [
-        `New ${isRushWhatsApp ? 'Rush WhatsApp' : 'website'} lead${isRushWhatsApp ? '' : ' — Rush is emailing them; watch your WhatsApp feed (✉️ lines)'}.`,
+        `New ${isRushWhatsApp ? 'Rush WhatsApp' : 'website'} lead${rushEmailing ? ' — Rush is emailing them' : ''}.`,
+        ...(priorityLine ? [priorityLine, nextAction] : []),
         '',
         `Customer: ${fullName || 'N/A'}`,
         `Email: ${payload.customer_email}`,

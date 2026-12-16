@@ -1,3 +1,5 @@
+import { readinessRank } from "./qualification";
+
 export type DashboardDocketStatusHistoryItem = {
   old_status: string | null;
   new_status: string | null;
@@ -25,6 +27,7 @@ export type DashboardEmailLogItem = {
 };
 
 export type DashboardDisplayDocket = {
+  lead_source_detail?: Record<string, unknown> | null;
   id: string;
   created_at: string;
   status: string | null;
@@ -621,6 +624,12 @@ function compareDocketsByUrgency(a: DocketWithLatestActivity, b: DocketWithLates
 
   if (aPriority !== bPriority) {
     return aPriority - bPriority;
+  }
+
+  // Keep inbound questions and customer replies ahead of new searches.
+  if (aPriority === 2) {
+    const difference = readinessRank(a.docket) - readinessRank(b.docket);
+    if (difference) return difference;
   }
 
   if (aPriority === 6) {

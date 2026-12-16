@@ -13,6 +13,9 @@ import { getAppBaseUrl } from '@/lib/urls';
 export function normalizePhoneToE164(raw: string): string | null {
   const digits = raw.replace(/\D/g, '');
 
+  // A supplied country code takes precedence over North American inference.
+  if (/^\+[0-9 ().-]+$/.test(raw.trim()) && /^[2-9]\d{6,14}$/.test(digits)) return '+' + digits;
+
   if (digits.length === 10) {
     return `+1${digits}`;
   }

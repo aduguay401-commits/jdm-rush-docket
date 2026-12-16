@@ -20,7 +20,6 @@ vi.mock('@/lib/email', () => ({ sendEmail: mocks.sendEmail }));
 vi.mock('@/lib/whatsapp', () => ({ sendWhatsAppNotification: mocks.sendWhatsAppNotification }));
 vi.mock('@/lib/exchangeRate', () => ({ fetchJPYtoCAD: mocks.fetchJPYtoCAD }));
 vi.mock('@/lib/supabase/server', () => ({ createServerClient: mocks.createServerClient }));
-vi.mock('@/lib/sms', () => ({ normalizePhoneToE164: vi.fn(() => null) }));
 vi.mock('@/lib/urls', () => ({
   getAppBaseUrl: () => 'https://example.invalid',
   getCustomerHomeBaseUrl: () => 'https://example.invalid/customer',
@@ -177,3 +176,52 @@ describe('intake POST saved-lead receipt integration', () => {
     expect(mocks.insertDocket).not.toHaveBeenCalled();
   });
 });
+
+describe('Personalized sourcing and Rush separation', () => {
+  const fields = {
+    brief_version: '2', customer_first_name: 'Test', customer_last_name: 'Buyer',
+    customer_phone: '+12045550123', preferred_contact: 'Phone call', best_contact_time: 'Evenings',
+    contact_permission: 'yes', budget: '$20,000–$29,999', timeline: 'Ready now',
+    transmission: 'Manual', desired_mileage: '100000 km', destination_city: 'Winnipeg, MB',
+  }
+  it('stores rank and preferences, and gives staff a matching follow-up instruction', async () => {
+    const res = await POST(intakeRequest(fields))
+    expect(res.status).toBe(200)
+    expect(mocks.insertDocket).toHaveBeenCalledWith(expect.objectContaining({
+      lead_source: 'find_my_jdm', customer_phone: fields.customer_phone, destination_city: 'Winnipeg', destination_province: 'MB',
+      lead_source_detail: expect.objectContaining({
+        readiness: 'Hot', preferred_contact: 'Phone call', best_contact_time: 'Evenings',
+        contact_permission: 'request_only', permission_at: expect.any(String), transmission: 'Manual',
+      }),
+    }))
+    expect(mocks.sendEmail.mock.calls[1][0].text).toContain('Hot · Phone call · Evenings')
+    expect(mocks.sendEmail.mock.calls[2][0].text).not.toContain('Rush is emailing')
+  })
+  it('preserves explicit international numbers with ten digits', async () => {
+    await POST(intakeRequest({ ...fields, customer_phone: '+3545550123' }))
+    expect(mocks.insertDocket).toHaveBeenCalledWith(expect.objectContaining({ customer_phone: '+3545550123' }))
+  })
+  it('keeps researchers out of immediate matching and WhatsApp alerts', async () => {
+    vi.stubEnv('RUSH_LEAD_URL', 'https://example.invalid')
+    vi.stubEnv('RUSH_LEAD_SECRET', 'test')
+    await POST(intakeRequest({ ...fields, timeline: 'Just researching', preferred_contact: 'Email' }))
+    expect(mocks.sendEmail.mock.calls[0][0].text).toContain('/new-to-jdm')
+    expect(mocks.sendWhatsAppNotification).not.toHaveBeenCalled()
+  })
+  it('rejects an incomplete v2 request before creating a record', async () => {
+    expect((await POST(intakeRequest({ ...fields, contact_permission: '' }))).status).toBe(400)
+    expect(mocks.insertDocket).not.toHaveBeenCalled()
+  })
+  it.each(['Rush WhatsApp handoff', 'Rush bubble handoff', 'Rush page handoff'])('skips legacy %s clicks', async how_heard => {
+    const response = await POST(intakeRequest({ how_heard }))
+    expect(response.headers.has('x-jdm-saved-docket-id')).toBe(false)
+    expect(mocks.insertDocket).not.toHaveBeenCalled()
+    expect(mocks.sendEmail).not.toHaveBeenCalled()
+  })
+  it('preserves authenticated conversational handoffs without a website brief', async () => {
+    const request = intakeRequest()
+    request.headers.set('x-intake-client-ip', 'wa:qa-session')
+    expect((await POST(request)).status).toBe(200)
+    expect(mocks.insertDocket).toHaveBeenCalledWith(expect.objectContaining({ lead_source: 'rush_whatsapp' }))
+  })
+})

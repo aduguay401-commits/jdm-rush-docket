@@ -1,5 +1,7 @@
 "use client";
 
+import { briefSummary, readinessOf } from "@/lib/dockets/qualification";
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -28,6 +30,7 @@ type Docket = {
   customer_id: string | null;
   customer_email: string | null;
   lead_source: string | null;
+  lead_source_detail: Record<string, unknown> | null;
   is_flagged: boolean | null;
   archived_at?: string | null;
   unreadCount?: number | null;
@@ -106,7 +109,7 @@ const TRIAGE_CHIPS: { id: TriageChipId; label: string }[] = [
 ];
 
 const DOCKET_SELECT =
-  "id, created_at, status, customer_first_name, customer_last_name, customer_id, customer_email, lead_source, is_flagged, archived_at, docket_status_history(old_status, new_status, changed_at), marcus_questions(question_text, answer_text, answered_at, created_at), customer_questions(question_text, created_at), email_log(email_type, subject, body_snapshot, sent_at)";
+  "id, created_at, status, customer_first_name, customer_last_name, customer_id, customer_email, lead_source, lead_source_detail, is_flagged, archived_at, docket_status_history(old_status, new_status, changed_at), marcus_questions(question_text, answer_text, answered_at, created_at), customer_questions(question_text, created_at), email_log(email_type, subject, body_snapshot, sent_at)";
 
 const CLEARED_STRIPE_COLOR = "rgba(168,162,158,0.5)";
 
@@ -351,7 +354,7 @@ function DocketCard({
             <h2 className="truncate text-xl font-semibold text-white">{getCustomerName(docket)}</h2>
             <div className="mt-2 flex flex-wrap gap-2">
               <LeadOriginBadge docket={docket} />
-              <TemperatureBadge temperature={getDocketTemperature(docket)} />
+              {readinessOf(docket) ? <span className="text-xs text-[#f47a55]">{briefSummary(docket)}</span> : <TemperatureBadge temperature={getDocketTemperature(docket)} />}
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">
@@ -427,7 +430,7 @@ function ArchivedDocketCard({
           <h2 className="truncate text-lg font-semibold text-white">{getCustomerName(docket)}</h2>
           <div className="mt-2 flex flex-wrap gap-2">
             <LeadOriginBadge docket={docket} />
-            <TemperatureBadge temperature={getDocketTemperature(docket)} />
+            {readinessOf(docket) ? <span className="text-xs text-[#f47a55]">{briefSummary(docket)}</span> : <TemperatureBadge temperature={getDocketTemperature(docket)} />}
           </div>
           <p className={`mt-2 text-sm ${statusDisplay.className}`}>{statusDisplay.text}</p>
           {docket.archived_at ? (
@@ -491,7 +494,7 @@ function GroupCard({ members, renderMember }: { members: Docket[]; renderMember:
               <span className="inline-flex h-6 items-center whitespace-nowrap rounded-full border border-white/20 bg-white/10 px-2.5 text-[11px] font-semibold uppercase tracking-wide text-white/80">
                 {members.length} dockets
               </span>
-              <TemperatureBadge temperature={getGroupTemperature(members)} />
+              {readinessOf(summaryMember) ? <span className="text-xs text-[#f47a55]">{briefSummary(summaryMember)}</span> : <TemperatureBadge temperature={getGroupTemperature(members)} />}
               {groupUnread > 0 ? <UnreadBadge unreadCount={groupUnread} /> : null}
             </div>
           </div>

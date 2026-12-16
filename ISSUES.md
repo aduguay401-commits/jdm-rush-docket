@@ -1,5 +1,10 @@
 # Issues
 
+## Pending release — 2026-12-16
+
+- Deploy Docket qualification before the Imports form. Verify the first genuine saved brief, preferred contact, staff notification and receipt after launch. Old unversioned integrations retain their prior contract.
+- The rolling summary counts Docket questions and answers within each archive view. Review external conversations separately after 30 days. Staff handle preferred channels manually. No marketing enrolment or SMS verification added.
+
 ## Pending release — 2026-10-04
 
 - codex/rush-saved-lead-receipt: authenticated response header for website conversion attribution, approved by Adam. Requires final verification and deployment approval. Deploy before website companion codex/rush-email-conversion.

@@ -1,5 +1,7 @@
 "use client";
 
+import { briefSummary, guidance, readinessOf } from "@/lib/dockets/qualification";
+
 import Link from "next/link";
 import { use, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { useRouter } from "next/navigation";
@@ -30,6 +32,7 @@ type Docket = {
   customer_last_name: string | null;
   customer_email: string | null;
   customer_phone: string | null;
+  lead_source_detail: Record<string, unknown> | null;
   vehicle_year: string | null;
   vehicle_make: string | null;
   vehicle_model: string | null;
@@ -1134,7 +1137,7 @@ export default function AgentDocketDetailPage({
       const { data, error: docketError } = await supabase
         .from("dockets")
         .select(
-          "id, questions_url_token, report_url_token, status, chosen_path, selected_path, agreement_sent_at, agreement_signed, deposit_paid, customer_first_name, customer_last_name, customer_email, customer_phone, vehicle_year, vehicle_make, vehicle_model, vehicle_description, budget_bracket, destination_city, destination_province, timeline, additional_notes, research_draft, is_flagged, is_archived, archived_at"
+          "id, questions_url_token, report_url_token, status, chosen_path, selected_path, agreement_sent_at, agreement_signed, deposit_paid, customer_first_name, customer_last_name, customer_email, customer_phone, lead_source_detail, vehicle_year, vehicle_make, vehicle_model, vehicle_description, budget_bracket, destination_city, destination_province, timeline, additional_notes, research_draft, is_flagged, is_archived, archived_at"
         )
         .eq("id", id)
         .maybeSingle();
@@ -2520,6 +2523,13 @@ export default function AgentDocketDetailPage({
                 <p>
                   <span className="text-white">Timeline:</span> {docket.timeline || "N/A"}
                 </p>
+                {readinessOf(docket) && (
+                  <div className="break-words text-sm text-white/85">
+                    <p className="font-semibold text-[#f47a55]">{briefSummary(docket)}</p>
+                    <p>{guidance[readinessOf(docket)!]}</p>
+                    <p>Permission covers this request only.</p>
+                  </div>
+                )}
                 <p>
                   <span className="text-white">Current Status:</span> {formatStatus(docket.status)}
                 </p>

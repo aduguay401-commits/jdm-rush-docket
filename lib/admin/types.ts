@@ -75,6 +75,7 @@ export type DocketActivityEvent = {
 };
 
 export type AdminDocket = {
+  deposit_paid?: boolean | null;
   id: string;
   created_at: string;
   status: string | null;

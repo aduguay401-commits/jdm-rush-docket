@@ -1,5 +1,13 @@
 # Progress
 
+## 2026-12-16 — Personalized sourcing and lead priority
+
+- app/api/system/intake/route.ts validates v2 briefs, stores priority and permission in existing lead_source_detail, and includes contact preferences in staff messages. Researchers receive a guide and calculator. Skip immediate Rush matching for research, future buyers and non-email preferences. Ignore old pre-chat clicks and preserve authenticated conversational leads and unversioned integrations.
+- lib/sms.ts preserves explicit international phone prefixes. lib/dockets/qualification.ts classifies timelines, with ready-now requests needing budget guidance classed as warm. lib/dockets/dashboardDisplay.ts sorts new leads behind active replies.
+- app/agent/dashboard/page.tsx and app/agent/docket/[id]/page.tsx show priority and preferences. app/admin/dashboard/AdminDashboardClient.tsx adds filtering, guidance and a rolling 30-day overview via lib/dockets/briefMetrics.ts. lib/admin/dockets.ts and lib/admin/types.ts include deposit status.
+- app/api/system/intake/route.test.ts and lib/dockets/qualification.test.ts cover validation, notifications, phone normalization, rankings, dashboard counts and WhatsApp separation. ISSUES.md records release checks.
+- Completed locally. Lint passed with 13 warnings. Type-check, 98 tests, production build with dummy local Supabase configuration and six additional browser payload replay checks passed. No real storage, outbound messages, production authentication or migration.
+
 ## 2026-10-04 — Authenticated saved-lead receipt (prepared; not deployed)
 
 - Adam explicitly approved this Docket API addition for accurate Rush website WhatsApp lead tracking. Existing fake-success spam responses cannot prove persistence.

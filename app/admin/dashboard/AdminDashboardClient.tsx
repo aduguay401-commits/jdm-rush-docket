@@ -7,6 +7,8 @@ import CustomerCommunicationTimeline from "@/components/CustomerCommunicationTim
 import CustomerInfoEditor from "@/components/CustomerInfoEditor";
 import SuccessToast from "@/components/SuccessToast";
 import VehicleRequestEditor from "@/components/VehicleRequestEditor";
+import { briefMetrics } from "@/lib/dockets/briefMetrics";
+import { briefSummary, guidance, priorities, readinessOf } from "@/lib/dockets/qualification";
 import type { NormalizedAdminDocket } from "@/lib/admin/types";
 import {
   getLatestActivity,
@@ -251,6 +253,9 @@ export default function AdminDashboardClient({ initialDockets }: Props) {
   const [error, setError] = useState<string | null>(null);
 
   const [searchTerm, setSearchTerm] = useState("");
+  const [reviewTime, setReviewTime] = useState(() => Date.now());
+  const review = useMemo(() => briefMetrics(dockets, reviewTime), [dockets, reviewTime]);
+  const [readiness, setReadiness] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [activeLeadView, setActiveLeadView] = useState<LeadView>("all");
   const [flaggedOnly, setFlaggedOnly] = useState(false);
@@ -319,6 +324,7 @@ export default function AdminDashboardClient({ initialDockets }: Props) {
     }
 
     setDockets(result.dockets);
+    setReviewTime(Date.now());
     setLoading(false);
   }
 
@@ -577,6 +583,8 @@ export default function AdminDashboardClient({ initialDockets }: Props) {
         return false;
       }
 
+      if (readiness && readinessOf(docket) !== readiness) return false;
+
       if (statusFilter === "all") {
         return true;
       }
@@ -602,7 +610,7 @@ export default function AdminDashboardClient({ initialDockets }: Props) {
     });
 
     return sortDocketsByUrgency(filtered);
-  }, [activeLeadView, dockets, flaggedOnly, searchTerm, showArchived, statusFilter]);
+  }, [activeLeadView, dockets, flaggedOnly, searchTerm, showArchived, statusFilter, readiness]);
 
   return (
     <main className="min-h-screen bg-[#0b0b0b] px-5 py-6 text-white sm:px-8">
@@ -692,7 +700,15 @@ export default function AdminDashboardClient({ initialDockets }: Props) {
           </section>
         )}
 
-        <section className="mb-5 grid gap-3 rounded-xl border border-white/10 bg-[#141414] p-4 md:grid-cols-[1fr_220px_auto] md:items-center">
+        <section className="mb-5 rounded-xl border border-white/10 bg-[#141414] p-4">
+          <h2 className="font-semibold">Find My JDM · last 30 days · {showArchived ? 'archived' : 'non-archived'}</h2>
+          <p className="mt-2 text-sm text-white/85">
+            {review.total} new briefs · {review.nearTerm} hot or warm · {review.engaged} with customer questions or answers · {review.deposits} with deposits
+          </p>
+          <p className="mt-1 text-xs text-white/65">Includes all new-form requests in this archive view before filters. Outside email, phone and WhatsApp replies are excluded.</p>
+        </section>
+
+        <section className="mb-5 grid gap-3 rounded-xl border border-white/10 bg-[#141414] p-4 md:grid-cols-2 xl:grid-cols-[1fr_200px_220px_auto] md:items-center">
           <input
             className="h-10 rounded-md border border-white/15 bg-black/30 px-3 text-sm outline-none focus:border-[#E55125]"
             placeholder="Search by customer or vehicle"
@@ -712,6 +728,11 @@ export default function AdminDashboardClient({ initialDockets }: Props) {
             <option value="paused">Paused</option>
             <option value="cleared">Cleared</option>
             <option value="lost">Lost</option>
+          </select>
+          <select aria-label="Purchase readiness" value={readiness} onChange={event => setReadiness(event.target.value)}
+            className="h-10 rounded-md border border-white/15 bg-black px-3 text-sm focus:border-[#E55125]">
+            <option value="">All purchase timelines</option>
+            {priorities.map(priority => <option key={priority}>{priority}</option>)}
           </select>
           <label className="inline-flex items-center gap-2 text-sm text-white/85">
             <input
@@ -740,6 +761,7 @@ export default function AdminDashboardClient({ initialDockets }: Props) {
                       <h2 className="truncate text-xl font-semibold text-white">{getCustomerName(docket)}</h2>
                       <div className="mt-2 flex flex-wrap gap-2">
                         <LeadOriginBadge docket={docket} />
+                        {readinessOf(docket) && <span className="break-words text-sm text-[#f47a55]">{briefSummary(docket)}</span>}
                       </div>
                     </div>
                     <button
@@ -830,6 +852,13 @@ export default function AdminDashboardClient({ initialDockets }: Props) {
                       <p className="text-sm text-white/70">
                         Currently: {statusDisplay.text} · {getProgressStageText(selectedDocket)}
                       </p>
+                      {readinessOf(selectedDocket) && (
+                        <div className="break-words text-sm text-white/85">
+                          <p className="font-semibold text-[#f47a55]">{briefSummary(selectedDocket)}</p>
+                          <p>{guidance[readinessOf(selectedDocket)!]}</p>
+                          <p>Permission covers this request only.</p>
+                        </div>
+                      )}
                       <section className="pt-3">
                         <h3 className="text-xs font-semibold uppercase tracking-[0.18em] text-white/45">
                           Customer Details
