@@ -7,11 +7,14 @@ import CustomerCommunicationTimeline from "@/components/CustomerCommunicationTim
 import CustomerInfoEditor from "@/components/CustomerInfoEditor";
 import SuccessToast from "@/components/SuccessToast";
 import VehicleRequestEditor from "@/components/VehicleRequestEditor";
-import { briefMetrics } from "@/lib/dockets/briefMetrics";
-import { briefSummary, guidance, priorities, readinessOf } from "@/lib/dockets/qualification";
+import DashboardTools, { ReadinessBadge } from "@/components/DashboardTools";
+import { emptyFilters, matchesFilters, requestLine } from "@/lib/dockets/dashboardFilters";
+import { guidance, readinessOf } from "@/lib/dockets/qualification";
 import type { NormalizedAdminDocket } from "@/lib/admin/types";
 import {
   getLatestActivity,
+  waitingForResearcher,
+  getUnreadCustomerMessageCount,
   getProgressBarStage,
   getStatusDisplay,
   sortDocketsByUrgency,
@@ -159,7 +162,8 @@ function isNeedsAttention(docket: NormalizedAdminDocket) {
     return false;
   }
 
-  return docket.is_flagged || docket.status === "new" || docket.status === "answers_received";
+  return docket.is_flagged || getUnreadCustomerMessageCount(docket) > 0 ||
+    (docket.status === "new" && !waitingForResearcher(docket)) || docket.status === "answers_received";
 }
 
 function isActive(docket: NormalizedAdminDocket) {
@@ -252,13 +256,10 @@ export default function AdminDashboardClient({ initialDockets }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [searchTerm, setSearchTerm] = useState("");
+  const [filters, setFilters] = useState(emptyFilters);
   const [reviewTime, setReviewTime] = useState(() => Date.now());
-  const review = useMemo(() => briefMetrics(dockets, reviewTime), [dockets, reviewTime]);
-  const [readiness, setReadiness] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [activeLeadView, setActiveLeadView] = useState<LeadView>("all");
-  const [flaggedOnly, setFlaggedOnly] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
 
   const [selectedDocketId, setSelectedDocketId] = useState<string | null>(null);
@@ -309,23 +310,25 @@ export default function AdminDashboardClient({ initialDockets }: Props) {
     setLoading(true);
     setError(null);
 
-    const query = archivedOnly ? "?archived=true" : "";
-    const response = await fetch(`/api/admin/dockets${query}`, { method: "GET" });
-    const result = (await response.json()) as {
-      success: boolean;
-      error?: string;
-      dockets?: NormalizedAdminDocket[];
-    };
-
-    if (!response.ok || !result.success || !result.dockets) {
-      setError(result.error ?? "Failed to load dockets");
+    try {
+      const query = archivedOnly ? "?archived=true" : "";
+      const response = await fetch(`/api/admin/dockets${query}`, { method: "GET" });
+      const result = (await response.json()) as {
+        success: boolean;
+        error?: string;
+        dockets?: NormalizedAdminDocket[];
+      };
+      if (!response.ok || !result.success || !result.dockets) {
+        throw new Error(result.error ?? "Failed to load dockets");
+      }
+      setDockets(result.dockets);
+      setShowArchived(archivedOnly);
+      setReviewTime(Date.now());
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : "Failed to load dockets");
+    } finally {
       setLoading(false);
-      return;
     }
-
-    setDockets(result.dockets);
-    setReviewTime(Date.now());
-    setLoading(false);
   }
 
   async function patchDocket(id: string, payload: PatchPayload, options?: { refreshAfter?: boolean }) {
@@ -537,20 +540,26 @@ export default function AdminDashboardClient({ initialDockets }: Props) {
 
   async function handleToggleArchivedView() {
     const nextShowArchived = !showArchived;
-    setShowArchived(nextShowArchived);
+    clearScope();
+    setFilters(emptyFilters);
     setSelectedDocketId(null);
     await refreshDockets(nextShowArchived);
   }
 
+  function clearScope() {
+    setActiveLeadView("all");
+    setStatusFilter("all");
+  }
+
   const leadViewCounts = useMemo(() => countLeadViews(dockets), [dockets]);
 
-  const activeLeadViewLabel = LEAD_VIEWS.find((view) => view.id === activeLeadView)?.label ?? "All";
+
 
   const metrics = useMemo(() => {
     const visibleDockets = dockets.filter((docket) => isInLeadView(docket, activeLeadView));
     const active = visibleDockets.filter(isActive).length;
     const needsAttention = visibleDockets.filter(isNeedsAttention).length;
-    const approvedPending = visibleDockets.filter((docket) => docket.status === "decision_made").length;
+    const approvedPending = visibleDockets.filter((docket) => docket.status === "decision_made" && !docket.deposit_paid).length;
 
     return {
       active,
@@ -559,8 +568,13 @@ export default function AdminDashboardClient({ initialDockets }: Props) {
     };
   }, [activeLeadView, dockets]);
 
+  const shortcuts = [
+    { id: "active", label: "Active", count: metrics.active },
+    { id: "needs_attention", label: "Needs attention", count: metrics.needsAttention },
+    { id: "approved", label: "Awaiting deposit", count: metrics.approvedPending },
+  ] as const;
+
   const filteredDockets = useMemo(() => {
-    const text = searchTerm.trim().toLowerCase();
 
     const filtered = dockets.filter((docket) => {
       if (showArchived ? docket.is_archived !== true : docket.is_archived !== false) {
@@ -571,19 +585,7 @@ export default function AdminDashboardClient({ initialDockets }: Props) {
         return false;
       }
 
-      const customerName = getCustomerName(docket).toLowerCase();
-      const vehicle = getVehicleLabel(docket).toLowerCase();
-      const textMatches = text.length === 0 || customerName.includes(text) || vehicle.includes(text);
-
-      if (!textMatches) {
-        return false;
-      }
-
-      if (flaggedOnly && !docket.is_flagged) {
-        return false;
-      }
-
-      if (readiness && readinessOf(docket) !== readiness) return false;
+      if (!matchesFilters(docket, filters, reviewTime)) return false;
 
       if (statusFilter === "all") {
         return true;
@@ -595,7 +597,7 @@ export default function AdminDashboardClient({ initialDockets }: Props) {
         return isActive(docket);
       }
       if (statusFilter === "approved") {
-        return docket.status === "decision_made";
+        return docket.status === "decision_made" && !docket.deposit_paid;
       }
       if (statusFilter === "paused") {
         return isPaused(docket);
@@ -610,20 +612,20 @@ export default function AdminDashboardClient({ initialDockets }: Props) {
     });
 
     return sortDocketsByUrgency(filtered);
-  }, [activeLeadView, dockets, flaggedOnly, searchTerm, showArchived, statusFilter, readiness]);
+  }, [activeLeadView, dockets, filters, showArchived, statusFilter, reviewTime]);
 
   return (
     <main className="min-h-screen bg-[#0b0b0b] px-5 py-6 text-white sm:px-8">
       <div className="mx-auto w-full max-w-[1400px]">
-        <header className="mb-6 border-b border-white/10 pb-4">
+        <header className="mb-3 border-b border-white/10 pb-3">
           <img
             src="https://scfezjqjbzqbtfsveedl.supabase.co/storage/v1/object/public/docket-files/Assets/JDMRUSH_Imports_RGB_Colour-white_png.png"
             alt="JDM Rush Imports"
             style={{ height: "36px", display: "block", marginBottom: "4px" }}
           />
-          <div className="mt-2 flex items-center justify-between gap-3">
-            <h1 className="text-3xl font-semibold">Admin Pipeline Dashboard</h1>
-            <div className="flex items-center gap-2">
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+            <h1 className="text-xl font-semibold sm:text-2xl">Admin Pipeline Dashboard</h1>
+            <div className="flex flex-wrap items-center gap-2">
               <Link
                 className="rounded-md border border-[#333333] bg-transparent px-4 py-2 text-sm text-gray-400 transition-colors hover:border-[#E55125] hover:text-[#E55125]"
                 href="/admin/agents"
@@ -632,6 +634,7 @@ export default function AdminDashboardClient({ initialDockets }: Props) {
               </Link>
               <button
                 className="rounded-md border border-[#333333] bg-transparent px-4 py-2 text-sm text-gray-400 transition-colors hover:border-[#E55125] hover:text-[#E55125]"
+                disabled={loading}
                 onClick={() => void handleToggleArchivedView()}
                 type="button"
               >
@@ -648,26 +651,30 @@ export default function AdminDashboardClient({ initialDockets }: Props) {
           </div>
         </header>
 
-        <section className="mb-5 grid gap-2 rounded-xl border border-white/10 bg-[#141414] p-1 sm:grid-cols-4">
+        <select className="mb-3 h-11 w-full rounded-lg border border-white/20 bg-[#141414] px-3 text-sm md:hidden"
+          aria-label="Lead source" value={activeLeadView} onChange={event => setActiveLeadView(event.target.value as LeadView)}>
+          {LEAD_VIEWS.map(view => <option key={view.id} value={view.id}>{view.id === "all" ? "All sources" : view.label} ({leadViewCounts[view.id]})</option>)}
+        </select>
+        <section className="mb-4 hidden grid-cols-5 gap-2 rounded-xl border border-white/10 bg-[#141414] p-1 md:grid">
           {LEAD_VIEWS.map((view) => {
             const isActiveView = activeLeadView === view.id;
             return (
               <button
                 aria-pressed={isActiveView}
-                className={`rounded-lg px-4 py-3 text-left transition ${
-                  isActiveView ? "bg-[#E55125] text-white" : "text-white/70 hover:bg-white/5 hover:text-white"
+                className={`rounded-lg px-2 py-2 text-left lg:px-4 transition ${
+                  isActiveView ? "bg-[#E55125] text-black" : "text-white/70 hover:bg-white/5 hover:text-white"
                 }`}
                 key={view.id}
                 onClick={() => setActiveLeadView(view.id)}
                 type="button"
               >
-                <span className="flex items-center justify-between gap-3">
+                <span className="flex items-center justify-between gap-1">
                   <span className="text-sm font-semibold">{view.label}</span>
-                  <span className="rounded-full bg-black/25 px-2 py-0.5 text-xs font-semibold">
+                  <span className="rounded-full bg-white/20 px-2 py-0.5 text-xs font-semibold">
                     {leadViewCounts[view.id]}
                   </span>
                 </span>
-                <span className="mt-1 block text-xs opacity-75">{view.description}</span>
+                <span className="mt-1 hidden text-xs sm:block">{view.description}</span>
               </button>
             );
           })}
@@ -676,73 +683,41 @@ export default function AdminDashboardClient({ initialDockets }: Props) {
         {showArchived ? (
           <div className="mb-5 flex items-center justify-between rounded-md border border-orange-400/20 border-l-4 border-l-orange-400/70 bg-orange-950/20 px-4 py-3">
             <span className="text-sm text-orange-100">Viewing archived dockets</span>
-            <Link
-              className="rounded-md border border-[#333333] bg-transparent px-4 py-2 text-sm text-gray-300 transition-colors hover:border-[#E55125] hover:text-[#E55125]"
-              href="/admin/dashboard"
-            >
-              Back to Dashboard
-            </Link>
+
           </div>
         ) : (
-          <section className="mb-5 grid gap-3 sm:grid-cols-3">
-            <article className="rounded-xl border border-white/10 bg-[#161616] p-4">
-              <p className="text-xs uppercase tracking-wider text-white/60">Active {activeLeadViewLabel}</p>
-              <p className="mt-2 text-3xl font-semibold">{metrics.active}</p>
-            </article>
-            <article className="rounded-xl border border-white/10 bg-[#161616] p-4">
-              <p className="text-xs uppercase tracking-wider text-white/60">Needs Attention</p>
-              <p className="mt-2 text-3xl font-semibold text-orange-300">{metrics.needsAttention}</p>
-            </article>
-            <article className="rounded-xl border border-white/10 bg-[#161616] p-4">
-              <p className="text-xs uppercase tracking-wider text-white/60">Approved - Pending Deposit</p>
-              <p className="mt-2 text-3xl font-semibold text-green-300">{metrics.approvedPending}</p>
-            </article>
+          <section aria-label="Pipeline shortcuts" className="mb-4 grid grid-cols-3 gap-2">
+            {shortcuts.map(({ id, label, count }) => (
+              <button key={id} type="button" aria-pressed={statusFilter === id}
+                onClick={() => {
+                  setFilters(emptyFilters);
+                  setStatusFilter(statusFilter === id ? "all" : id);
+                }}
+                className={`flex flex-col items-start justify-between gap-1 rounded-lg border p-2 text-left sm:flex-row sm:items-center sm:p-3 hover:border-orange-400 ${statusFilter === id ? "border-[#E55125] bg-[#E55125]/15" : "border-white/10 bg-[#161616]"}`}>
+                <span className="text-xs text-white/85 sm:text-sm">{label}</span>
+                <strong className="text-xl tabular-nums text-orange-300">{count}</strong>
+              </button>
+            ))}
           </section>
         )}
 
-        <section className="mb-5 rounded-xl border border-white/10 bg-[#141414] p-4">
-          <h2 className="font-semibold">Find My JDM · last 30 days · {showArchived ? 'archived' : 'non-archived'}</h2>
-          <p className="mt-2 text-sm text-white/85">
-            {review.total} new briefs · {review.nearTerm} hot or warm · {review.engaged} with customer questions or answers · {review.deposits} with deposits
-          </p>
-          <p className="mt-1 text-xs text-white/65">Includes all new-form requests in this archive view before filters. Outside email, phone and WhatsApp replies are excluded.</p>
-        </section>
-
-        <section className="mb-5 grid gap-3 rounded-xl border border-white/10 bg-[#141414] p-4 md:grid-cols-2 xl:grid-cols-[1fr_200px_220px_auto] md:items-center">
-          <input
-            className="h-10 rounded-md border border-white/15 bg-black/30 px-3 text-sm outline-none focus:border-[#E55125]"
-            placeholder="Search by customer or vehicle"
-            type="text"
-            value={searchTerm}
-            onChange={(event) => setSearchTerm(event.target.value)}
-          />
+        <DashboardTools flagLabel="Flagged only" records={dockets} now={reviewTime} archived={showArchived} filters={filters}
+          count={filteredDockets.length} onChange={setFilters} resetScope={clearScope}>
           <select
-            className="h-10 rounded-md border border-white/15 bg-black/30 px-3 text-sm outline-none focus:border-[#E55125]"
+            className="h-11 min-w-0 flex-auto rounded-lg border border-white/20 bg-[#0d0d0d] px-2 text-sm outline-none focus:border-[#E55125]"
+            aria-label="Pipeline status"
             value={statusFilter}
             onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}
           >
-            <option value="all">All</option>
+            <option value="all">All statuses</option>
             <option value="needs_attention">Needs Attention</option>
             <option value="active">Active</option>
-            <option value="approved">Approved</option>
+            <option value="approved">Awaiting deposit</option>
             <option value="paused">Paused</option>
             <option value="cleared">Cleared</option>
             <option value="lost">Lost</option>
           </select>
-          <select aria-label="Purchase readiness" value={readiness} onChange={event => setReadiness(event.target.value)}
-            className="h-10 rounded-md border border-white/15 bg-black px-3 text-sm focus:border-[#E55125]">
-            <option value="">All purchase timelines</option>
-            {priorities.map(priority => <option key={priority}>{priority}</option>)}
-          </select>
-          <label className="inline-flex items-center gap-2 text-sm text-white/85">
-            <input
-              checked={flaggedOnly}
-              onChange={(event) => setFlaggedOnly(event.target.checked)}
-              type="checkbox"
-            />
-            Flagged only
-          </label>
-        </section>
+        </DashboardTools>
 
         {error ? <p className="mb-4 text-sm text-red-400">{error}</p> : null}
 
@@ -756,16 +731,17 @@ export default function AdminDashboardClient({ initialDockets }: Props) {
             return (
               <article className="overflow-hidden rounded-xl border border-white/12 bg-[#171717] shadow-lg" key={docket.id}>
                 <div className="p-5">
-                  <div className="mb-4 flex items-start justify-between gap-4">
+                  <div className="mb-4 flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
                     <div className="min-w-0">
                       <h2 className="truncate text-xl font-semibold text-white">{getCustomerName(docket)}</h2>
+                      <p className="mt-1 text-sm text-white/80 [overflow-wrap:anywhere]">{requestLine(docket)}</p>
                       <div className="mt-2 flex flex-wrap gap-2">
                         <LeadOriginBadge docket={docket} />
-                        {readinessOf(docket) && <span className="break-words text-sm text-[#f47a55]">{briefSummary(docket)}</span>}
+                        <ReadinessBadge docket={docket} />
                       </div>
                     </div>
                     <button
-                      className="shrink-0 rounded-lg bg-[#E55125] px-4 py-2 text-sm font-medium text-white transition hover:brightness-110"
+                      className="shrink-0 rounded-lg bg-[#E55125] px-4 py-2 text-sm font-semibold text-black transition hover:brightness-110"
                       onClick={() => handleOpenDrawer(docket.id)}
                       type="button"
                     >
@@ -854,7 +830,7 @@ export default function AdminDashboardClient({ initialDockets }: Props) {
                       </p>
                       {readinessOf(selectedDocket) && (
                         <div className="break-words text-sm text-white/85">
-                          <p className="font-semibold text-[#f47a55]">{briefSummary(selectedDocket)}</p>
+                          <ReadinessBadge docket={selectedDocket} />
                           <p>{guidance[readinessOf(selectedDocket)!]}</p>
                           <p>Permission covers this request only.</p>
                         </div>
@@ -964,7 +940,7 @@ export default function AdminDashboardClient({ initialDockets }: Props) {
                       {(["activity", "notes"] as const).map((tab) => (
                         <button
                           className={`rounded px-3 py-2 text-sm font-medium transition ${
-                            activeDrawerTab === tab ? "bg-[#E55125] text-white" : "text-white/60 hover:bg-white/5 hover:text-white"
+                            activeDrawerTab === tab ? "bg-[#E55125] text-black" : "text-white/60 hover:bg-white/5 hover:text-white"
                           }`}
                           key={tab}
                           onClick={() => handleSelectDrawerTab(tab)}

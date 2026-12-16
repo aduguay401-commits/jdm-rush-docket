@@ -1,4 +1,4 @@
-import { readinessRank } from "./qualification";
+import { guidance, readinessOf, readinessRank } from "./qualification";
 
 export type DashboardDocketStatusHistoryItem = {
   old_status: string | null;
@@ -442,6 +442,22 @@ export function getStatusDisplay(
     className: "font-normal text-[#888]",
   };
 
+  if (normalizedStatus === "new") {
+    const priority = readinessOf(docket);
+    if (unreadCount || latestActivity?.source_type === "customer_question") {
+      return { text: "Reply to the customer’s question", className: "font-semibold text-green-300", stripeColor: ACTION_STRIPE_COLOR, unreadCount };
+    }
+    if (priority) {
+      const waiting = waitingForResearcher(docket);
+      return {
+        text: waiting || priority !== "Researching" ? guidance[priority] : "Review the customer’s reply",
+        className: waiting ? "text-white/75" : "font-semibold text-green-300",
+        stripeColor: waiting ? WAITING_STRIPE_COLOR : ACTION_STRIPE_COLOR,
+        unreadCount,
+      };
+    }
+  }
+
   if (normalizedStatus === "report_sent" || normalizedStatus === "research_in_progress") {
     if (latestActivity?.source_type === "customer_question") {
       return {
@@ -572,6 +588,11 @@ type DocketWithLatestActivity = {
   latestActivity: LatestActivity | null;
 };
 
+export function waitingForResearcher(docket: DashboardDisplayDocket) {
+  return docket.status === "new" && readinessOf(docket) === "Researching" &&
+    !getUnreadCustomerMessageCount(docket) && !hasCustomerEngagement(docket);
+}
+
 function getDocketUrgencyPriority({ docket, latestActivity }: DocketWithLatestActivity) {
   const status = docket.status ?? "new";
   const sourceType = latestActivity?.source_type;
@@ -585,6 +606,8 @@ function getDocketUrgencyPriority({ docket, latestActivity }: DocketWithLatestAc
   }
 
   if (status === "new") {
+    if (getUnreadCustomerMessageCount(docket)) return 0;
+    if (waitingForResearcher(docket)) return 5;
     return 2;
   }
 

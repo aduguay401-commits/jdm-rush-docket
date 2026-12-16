@@ -1,6 +1,9 @@
 "use client";
 
-import { briefSummary, readinessOf } from "@/lib/dockets/qualification";
+import DashboardTools, { ReadinessBadge } from "@/components/DashboardTools";
+import { emptyFilters, matchesFilters, requestLine } from "@/lib/dockets/dashboardFilters";
+import { readinessOf } from "@/lib/dockets/qualification";
+import type { SearchableDocket } from "@/lib/dockets/dashboardFilters";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -20,7 +23,7 @@ import type { DocketGroup, DocketTemperature, DocketTriageBucket } from "@/lib/d
 import { getLeadOriginLabel } from "@/lib/dockets/leadSource";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 
-type Docket = {
+type Docket = SearchableDocket & {
   id: string;
   created_at: string;
   status: string | null;
@@ -109,7 +112,7 @@ const TRIAGE_CHIPS: { id: TriageChipId; label: string }[] = [
 ];
 
 const DOCKET_SELECT =
-  "id, created_at, status, customer_first_name, customer_last_name, customer_id, customer_email, lead_source, lead_source_detail, is_flagged, archived_at, docket_status_history(old_status, new_status, changed_at), marcus_questions(question_text, answer_text, answered_at, created_at), customer_questions(question_text, created_at), email_log(email_type, subject, body_snapshot, sent_at)";
+  "id, created_at, status, customer_first_name, customer_last_name, customer_id, customer_email, customer_phone, vehicle_year, vehicle_make, vehicle_model, vehicle_description, destination_city, destination_province, budget_bracket, deposit_paid, lead_source, lead_source_detail, is_flagged, archived_at, docket_status_history(old_status, new_status, changed_at), marcus_questions(question_text, answer_text, answered_at, created_at), customer_questions(question_text, created_at), email_log(email_type, subject, body_snapshot, sent_at)";
 
 const CLEARED_STRIPE_COLOR = "rgba(168,162,158,0.5)";
 
@@ -229,7 +232,7 @@ function TemperatureBadge({ temperature }: { temperature: DocketTemperature }) {
   if (temperature === "hot") {
     return (
       <span className="inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-full border border-[#E55125]/40 bg-[#E55125]/15 px-2.5 text-[11px] font-semibold uppercase tracking-wide text-[#f47a55]">
-        🔥 Hot
+        Account created
       </span>
     );
   }
@@ -237,14 +240,14 @@ function TemperatureBadge({ temperature }: { temperature: DocketTemperature }) {
   if (temperature === "warm") {
     return (
       <span className="inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-full border border-[#fbbf24]/40 bg-[#fbbf24]/15 px-2.5 text-[11px] font-semibold uppercase tracking-wide text-[#fbbf24]">
-        Warm
+        Engaged
       </span>
     );
   }
 
   return (
     <span className="inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-full border border-white/15 bg-white/5 px-2.5 text-[11px] font-semibold uppercase tracking-wide text-white/55">
-      Cold
+      No replies
     </span>
   );
 }
@@ -349,15 +352,16 @@ function DocketCard({
       }`}
     >
       <div className="p-5">
-        <div className="mb-4 flex items-start justify-between gap-4">
+        <div className="mb-4 flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
           <div className="min-w-0">
             <h2 className="truncate text-xl font-semibold text-white">{getCustomerName(docket)}</h2>
+            <p className="mt-1 text-sm text-white/80 [overflow-wrap:anywhere]">{requestLine(docket)}</p>
             <div className="mt-2 flex flex-wrap gap-2">
               <LeadOriginBadge docket={docket} />
-              {readinessOf(docket) ? <span className="text-xs text-[#f47a55]">{briefSummary(docket)}</span> : <TemperatureBadge temperature={getDocketTemperature(docket)} />}
+              {readinessOf(docket) ? <ReadinessBadge docket={docket} /> : <TemperatureBadge temperature={getDocketTemperature(docket)} />}
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
             <PinButton
               busy={isPending}
               onToggle={() => onTogglePin(docket.id, !docket.is_flagged)}
@@ -372,7 +376,7 @@ function DocketCard({
               Archive
             </button>
             <Link
-              className="rounded-lg bg-[#E55125] px-4 py-2 text-sm font-medium text-white transition hover:brightness-110"
+              className="rounded-lg bg-[#E55125] px-4 py-2 text-sm font-semibold text-black transition hover:brightness-110"
               href={`/agent/docket/${docket.id}`}
             >
               Open Docket
@@ -425,19 +429,20 @@ function ArchivedDocketCard({
 
   return (
     <article className="overflow-hidden rounded-xl border border-white/12 bg-[#141414] p-5 opacity-90">
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
         <div className="min-w-0">
           <h2 className="truncate text-lg font-semibold text-white">{getCustomerName(docket)}</h2>
+          <p className="mt-1 text-sm text-white/80 [overflow-wrap:anywhere]">{requestLine(docket)}</p>
           <div className="mt-2 flex flex-wrap gap-2">
             <LeadOriginBadge docket={docket} />
-            {readinessOf(docket) ? <span className="text-xs text-[#f47a55]">{briefSummary(docket)}</span> : <TemperatureBadge temperature={getDocketTemperature(docket)} />}
+            {readinessOf(docket) ? <ReadinessBadge docket={docket} /> : <TemperatureBadge temperature={getDocketTemperature(docket)} />}
           </div>
           <p className={`mt-2 text-sm ${statusDisplay.className}`}>{statusDisplay.text}</p>
           {docket.archived_at ? (
             <p className="mt-1 text-xs text-white/45">Archived {formatRelativeTime(docket.archived_at)}</p>
           ) : null}
         </div>
-        <div className="flex shrink-0 flex-col items-end gap-2">
+        <div className="flex shrink-0 flex-wrap items-end gap-2 sm:flex-col">
           <button
             className="rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-white transition hover:bg-white/10 disabled:opacity-50"
             disabled={isPending}
@@ -447,7 +452,7 @@ function ArchivedDocketCard({
             {isPending ? "Working…" : "Unarchive"}
           </button>
           <Link
-            className="rounded-lg bg-[#E55125] px-4 py-2 text-sm font-medium text-white transition hover:brightness-110"
+            className="rounded-lg bg-[#E55125] px-4 py-2 text-sm font-semibold text-black transition hover:brightness-110"
             href={`/agent/docket/${docket.id}`}
           >
             Open Docket
@@ -490,11 +495,12 @@ function GroupCard({ members, renderMember }: { members: Docket[]; renderMember:
               ) : null}
               <h2 className="truncate text-xl font-semibold text-white">{getCustomerName(summaryMember)}</h2>
             </div>
+            <p className="mt-1 text-sm text-white/80 [overflow-wrap:anywhere]">{requestLine(summaryMember)}</p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <span className="inline-flex h-6 items-center whitespace-nowrap rounded-full border border-white/20 bg-white/10 px-2.5 text-[11px] font-semibold uppercase tracking-wide text-white/80">
                 {members.length} dockets
               </span>
-              {readinessOf(summaryMember) ? <span className="text-xs text-[#f47a55]">{briefSummary(summaryMember)}</span> : <TemperatureBadge temperature={getGroupTemperature(members)} />}
+              {readinessOf(summaryMember) ? <ReadinessBadge docket={summaryMember} /> : <TemperatureBadge temperature={getGroupTemperature(members)} />}
               {groupUnread > 0 ? <UnreadBadge unreadCount={groupUnread} /> : null}
             </div>
           </div>
@@ -568,7 +574,7 @@ function QuotePoolBand({
           <h3 className="text-sm font-semibold uppercase tracking-wide text-white/70">Quote Pool</h3>
           <p className="mt-1 text-xs text-white/45">
             {stats.poolCount} lead{stats.poolCount === 1 ? "" : "s"} · {stats.conversions} became account
-            {stats.conversions === 1 ? "" : "s"} · {stats.last30} this month
+            {stats.conversions === 1 ? "" : "s"} · {stats.last30} in the last 30 days
           </p>
           <p className="mt-1 text-[11px] text-white/30">
             Unengaged quote leads, nurtured automatically. They promote into your working list the moment they engage.
@@ -628,12 +634,13 @@ export default function AgentDashboardPage() {
   const [role, setRole] = useState<string | null>(null);
   const [agentDisplayName, setAgentDisplayName] = useState("there");
   const [activeTriage, setActiveTriage] = useState<TriageChipId>("needs_you");
+  const [filters, setFilters] = useState(emptyFilters);
+  const [reviewTime, setReviewTime] = useState(() => Date.now());
   const [poolExpanded, setPoolExpanded] = useState(false);
   const [dashboardSuccessMessage, setDashboardSuccessMessage] = useState<string | null>(null);
   const [lastRefreshedAt, setLastRefreshedAt] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [archivedDockets, setArchivedDockets] = useState<Docket[]>([]);
-  const [archivedLoaded, setArchivedLoaded] = useState(false);
   const [archivedLoading, setArchivedLoading] = useState(false);
   const [pendingActionId, setPendingActionId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -738,6 +745,7 @@ export default function AgentDashboardPage() {
       const loadedDockets = await fetchDockets(false);
       setError(null);
       setDockets(sortDocketsByUrgency(loadedDockets));
+      setReviewTime(Date.now());
       setLastRefreshedAt(new Date().toISOString());
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "Failed to load dockets.");
@@ -751,8 +759,9 @@ export default function AgentDashboardPage() {
     setActionError(null);
     try {
       const loaded = await fetchDockets(true);
+      setReviewTime(Date.now());
       setArchivedDockets(sortDocketsByUrgency(loaded));
-      setArchivedLoaded(true);
+      setShowArchived(true);
     } catch (loadError) {
       setActionError(loadError instanceof Error ? loadError.message : "Failed to load archived dockets.");
     } finally {
@@ -810,9 +819,10 @@ export default function AgentDashboardPage() {
     };
   }, [loadDashboard]);
 
-  // The funnel split: working leads (the sales funnel) vs the quote pool.
-  const workingDockets = useMemo(() => dockets.filter((docket) => isWorkingLead(docket)), [dockets]);
-  const poolDockets = useMemo(() => dockets.filter((docket) => !isWorkingLead(docket)), [dockets]);
+  const records = showArchived ? archivedDockets : dockets;
+  const matching = useMemo(() => records.filter(d => matchesFilters(d, filters, reviewTime)), [records, filters, reviewTime]);
+  const workingDockets = useMemo(() => matching.filter(isWorkingLead), [matching]);
+  const poolDockets = useMemo(() => matching.filter(d => !isWorkingLead(d)), [matching]);
 
   // Triage chip counts scope to WORKING leads only — the pool is a separate funnel.
   const triageCounts = useMemo(() => {
@@ -845,7 +855,7 @@ export default function AgentDashboardPage() {
     const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
     // Conversions: quote-origin (non-Find-My-JDM) dockets that claimed an account.
     // They are working leads now, but they are the pool's success metric.
-    const conversions = dockets.filter(
+    const conversions = matching.filter(
       (docket) => docket.lead_source === "exact_quote" && Boolean(docket.customer_id),
     ).length;
     const last30 = poolDockets.filter((docket) => {
@@ -853,9 +863,9 @@ export default function AgentDashboardPage() {
       return Number.isFinite(created) && now - created <= THIRTY_DAYS_MS;
     }).length;
     return { poolCount: poolDockets.length, conversions, last30 };
-  }, [dockets, poolDockets]);
+  }, [matching, poolDockets]);
 
-  const archivedGroups = useMemo(() => groupDocketsForDisplay(archivedDockets), [archivedDockets]);
+  const archivedGroups = useMemo(() => groupDocketsForDisplay(matching), [matching]);
 
   async function patchDocket(docketId: string, body: Record<string, unknown>) {
     const response = await fetch(`/api/agent/docket/${docketId}`, {
@@ -873,10 +883,9 @@ export default function AgentDashboardPage() {
 
   function handleToggleShowArchived() {
     const next = !showArchived;
-    setShowArchived(next);
-    if (next && !archivedLoaded) {
-      void loadArchived();
-    }
+    setFilters(emptyFilters);
+    if (next) void loadArchived();
+    else setShowArchived(false);
   }
 
   async function handleArchive(docketId: string) {
@@ -892,7 +901,6 @@ export default function AgentDashboardPage() {
     try {
       await patchDocket(docketId, { is_archived: true });
       setDockets((prev) => prev.filter((docket) => docket.id !== docketId));
-      setArchivedLoaded(false);
     } catch (archiveError) {
       setActionError(archiveError instanceof Error ? archiveError.message : "Failed to archive docket.");
     } finally {
@@ -957,18 +965,18 @@ export default function AgentDashboardPage() {
   );
 
   return (
-    <main className="min-h-screen bg-[#0d0d0d] px-6 py-8 text-white">
-      <div className="mx-auto w-full max-w-6xl">
-        <header className="relative mb-8 border-b border-white/10 pb-5">
-          <div className="text-center">
+    <main className="min-h-screen bg-[#0d0d0d] px-4 py-5 text-white sm:px-6">
+      <div className="mx-auto w-full max-w-[1400px]">
+        <header className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
+          <div className="text-left">
             <img
               src="https://scfezjqjbzqbtfsveedl.supabase.co/storage/v1/object/public/docket-files/Assets/JDMRUSH_Imports_RGB_Colour-white_png.png"
               alt="JDM Rush Imports"
               style={{ height: "36px", display: "block", marginBottom: "4px" }}
             />
-            <h1 className="mt-2 text-3xl font-semibold">Export Agent Dashboard</h1>
+            <h1 className="mt-2 text-xl font-semibold sm:text-2xl">Export Agent Dashboard</h1>
           </div>
-          <div className="mt-4 flex justify-center sm:absolute sm:right-0 sm:top-0 sm:mt-0">
+          <div className="flex justify-center">
             <div className="flex items-center gap-2">
               {role === "admin" ? (
                 <Link
@@ -1007,6 +1015,7 @@ export default function AgentDashboardPage() {
                   : `${dockets.length} active docket${dockets.length === 1 ? "" : "s"}`}
               </p>
               <button
+                disabled={archivedLoading}
                 aria-pressed={showArchived}
                 className={`rounded-lg border px-4 py-2 text-sm font-medium transition ${
                   showArchived
@@ -1016,16 +1025,24 @@ export default function AgentDashboardPage() {
                 onClick={handleToggleShowArchived}
                 type="button"
               >
-                {showArchived ? "← Back to Active" : "Show Archived"}
+                {archivedLoading ? "Loading…" : showArchived ? "← Back to Active" : "Show Archived"}
               </button>
             </div>
 
+            <DashboardTools flagLabel="Pinned only" records={records} now={reviewTime} archived={showArchived}
+                filters={filters} count={showArchived ? matching.length : triageCounts[activeTriage] + poolDockets.length}
+                resetScope={() => setActiveTriage("all")}
+                onChange={next => {
+                  setFilters(next);
+                  if (next.query !== filters.query || next.readiness !== filters.readiness || next.flagged !== filters.flagged) {
+                    setActiveTriage("all");
+                  }
+                  setPoolExpanded(Boolean(next.query.trim()));
+                }} />
             {showArchived ? (
-              archivedLoading ? (
-                <p className="text-white/70">Loading archived dockets...</p>
-              ) : archivedGroups.length === 0 ? (
+              archivedGroups.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-white/20 bg-white/[0.03] p-8 text-center text-white/70">
-                  No archived dockets.
+                  {archivedDockets.length ? "No archived dockets match these filters." : "No archived dockets."}
                 </div>
               ) : (
                 <div className="grid gap-4">
@@ -1044,7 +1061,11 @@ export default function AgentDashboardPage() {
               </div>
             ) : (
               <>
-                <section className="mb-6 flex flex-wrap gap-2">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-semibold">Working leads</h2>
+                  {lastRefreshedAt && <p className="text-xs text-white/65">{agentDisplayName} · Updated {formatRelativeTime(lastRefreshedAt)}</p>}
+                </div>
+                <section className="mb-4 flex flex-wrap gap-2">
                   {TRIAGE_CHIPS.map((chip) => {
                     const isActiveChip = activeTriage === chip.id;
                     return (
@@ -1052,7 +1073,7 @@ export default function AgentDashboardPage() {
                         aria-pressed={isActiveChip}
                         className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition ${
                           isActiveChip
-                            ? "border-[#E55125] bg-[#E55125] text-white"
+                            ? "border-[#E55125] bg-[#E55125] text-black"
                             : "border-white/15 bg-[#141414] text-white/70 hover:border-white/30 hover:text-white"
                         }`}
                         key={chip.id}
@@ -1062,7 +1083,7 @@ export default function AgentDashboardPage() {
                         {chip.label}
                         <span
                           className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                            isActiveChip ? "bg-black/25" : "bg-white/10"
+                            isActiveChip ? "bg-white/25" : "bg-white/10"
                           }`}
                         >
                           {triageCounts[chip.id]}
@@ -1072,19 +1093,6 @@ export default function AgentDashboardPage() {
                   })}
                 </section>
 
-                <section className="pb-6">
-                  <h2 className="text-2xl font-semibold text-white">
-                    Welcome back, {agentDisplayName}. You&apos;ve got active dockets ready for your attention —
-                    let&apos;s get these deals moving. 🇯🇵
-                  </h2>
-                  {lastRefreshedAt ? (
-                    <p className="mt-1 text-[13px] text-[#888]">Updated {formatRelativeTime(lastRefreshedAt)}</p>
-                  ) : null}
-                  <p className="mt-2 text-base text-[#888]">
-                    Each docket below represents a real buyer ready to find their perfect JDM vehicle. Review each one,
-                    pull your research, and let&apos;s get these deals moving. 🇯🇵
-                  </p>
-                </section>
                 <div className="grid gap-4">
                   {visibleWorkingGroups.map((group) =>
                     group.dockets.length >= 2 ? (

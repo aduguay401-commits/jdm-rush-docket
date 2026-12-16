@@ -1,5 +1,13 @@
 # Progress
 
+## 2026-12-16 — Admin and Agent dashboard workflow
+
+- components/DashboardTools.tsx provides clickable 30-day request, readiness, engagement and deposit counts, filters and colour-coded readiness labels for both roles. lib/dockets/briefMetrics.ts and lib/dockets/dashboardFilters.ts keep counts and drill-downs consistent, including archive scope. Only customer questions and answers recorded in Docket count as engagement.
+- app/agent/dashboard/page.tsx adds vehicle, budget, location and deposit data to the existing role-restricted query. Searches also find quote pool matches. Legacy activity labels describe account creation and replies separately from declared purchase timing.
+- app/admin/dashboard/AdminDashboardClient.tsx adds interactive pipeline shortcuts, excludes paid deposits from pending, and uses a compact source picker on phones. Both lists show request details, support formatted phone, email, vehicle and city searches, and switch archive views after loading.
+- lib/dockets/dashboardDisplay.ts prompts staff to answer new customer questions and keeps unengaged research requests in Working until customer activity. No changes to automatic communications, authentication, schema or stored records.
+- lib/dockets/dashboardFilters.test.ts covers search, combined filters, metric boundaries and researcher behaviour. Type-check, build and 109 tests passed. Lint passed with 13 existing warnings. Local Playwright with simulated Supabase records passed both roles at 375, 390, 768, 1024 and 1280 px including filter resets, archived data and deposits. No customer accounts or live writes used.
+
 ## 2026-12-16 — Personalized sourcing and lead priority
 
 - app/api/system/intake/route.ts validates v2 briefs, stores priority and permission in existing lead_source_detail, and includes contact preferences in staff messages. Researchers receive a guide and calculator. Skip immediate Rush matching for research, future buyers and non-email preferences. Ignore old pre-chat clicks and preserve authenticated conversational leads and unversioned integrations.
