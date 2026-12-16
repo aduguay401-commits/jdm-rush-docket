@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-16 — Staff action centre and sales reporting
+
+- app/admin/dashboard/AdminDashboardClient.tsx and app/agent/dashboard/page.tsx mount components/work/SalesDesk.tsx. Today, Pipeline and Table support keyboard search and browser-local filter presets. Cards retains the original workflow. Admin records a reason on loss.
+- components/work/WorkPreview.tsx and lib/dockets/work.ts combine contact, research and sales history with private staff tasks. components/work/Performance.tsx and lib/dockets/performance.ts summarize outcomes by source, budgets, vehicle demand, recorded outreach, workload, receipts and gross profit.
+- app/api/agent/work/route.ts, app/api/admin/deal-totals/route.ts and lib/dockets/workServer.ts enforce staff or admin checks and version conflicts. supabase/migrations/020_docket_workspace.sql creates separate staff-only storage. See DASHBOARD_GUIDE.md and ISSUES.md for activation and limits.
+- Tests in lib/dockets/work.test.ts and app/api/agent/auth-guards.test.ts. Local lint passed with 13 existing warnings. Type-check, build and 121 tests passed. Browser tests with simulated records passed both roles at 375, 390, 768, 1024 and 1280 px with and without storage. Local PostgreSQL 16 accepted two migration runs and blocked direct anon and authenticated reads. No live accounts or outbound communications used.
+
 ## 2026-12-16 — Admin and Agent dashboard workflow
 
 - components/DashboardTools.tsx provides clickable 30-day request, readiness, engagement and deposit counts, filters and colour-coded readiness labels for both roles. lib/dockets/briefMetrics.ts and lib/dockets/dashboardFilters.ts keep counts and drill-downs consistent, including archive scope. Only customer questions and answers recorded in Docket count as engagement.

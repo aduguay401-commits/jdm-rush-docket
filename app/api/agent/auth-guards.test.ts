@@ -29,6 +29,9 @@ import { POST as proceed } from "./proceed/route";
 import { POST as sendQuestions } from "./send-questions/route";
 import { POST as research } from "./research/[id]/route";
 
+import { POST as saveWork, GET as readWork } from './work/route'
+import { POST as saveTotals, GET as readTotals } from '../admin/deal-totals/route'
+
 const routes = [
   { name: "proceed", post: proceed },
   { name: "send-questions", post: sendQuestions },
@@ -163,3 +166,50 @@ it.each(["admin", "agent"])("allows %s to proceed using mocked writes and email"
   expect(boundary.sendEmail).toHaveBeenCalledWith(expect.objectContaining({ to: "admin@example.invalid" }));
   expect(fetch).not.toHaveBeenCalled();
 });
+
+const owner='11111111-1111-1111-1111-111111111111'
+const record='22222222-2222-2222-2222-222222222222'
+const req=(body:unknown)=>new Request('http://localhost/fixture',{method:'POST',body:JSON.stringify(body)})
+const task={docket_id:record,owner_id:owner,revision:0,actor_id:'spoof',state:'Open',outcome:'',channel:'Internal',action:'Call',note:'',due_at:'2035-04-01T17:00:00Z'}
+function asStaff(role:string){
+  boundary.getUser.mockResolvedValue({data:{user:{id:owner}},error:null})
+  boundary.profile.mockResolvedValue({data:{role},error:null})
+}
+describe('Staff workspace permissions and competing writes',()=>{
+  it.each(['anonymous','customer','agent'])('denies %s access to privileged records',async role=>{
+    if(role!=='anonymous') asStaff(role)
+    const request=req(task)
+    expect((await readTotals()).status).toBe(403)
+    expect((await saveTotals(request)).status).toBe(403)
+    if(role!=='agent'){
+      expect((await readWork(request)).status).toBe(403)
+      expect((await saveWork(request)).status).toBe(403)
+    }
+    expect(request.bodyUsed).toBe(false)
+    expect(boundary.service).not.toHaveBeenCalled()
+  })
+  it('requires valid due times, amounts and contact outcomes',async()=>{
+    asStaff('admin')
+    expect((await saveWork(req({...task,channel:'Phone'}))).status).toBe(400)
+    expect((await saveWork(req({...task,due_at:'invalid'}))).status).toBe(400)
+    expect((await saveTotals(req({revenue_cad:5,cost_cad:-5}))).status).toBe(400)
+    expect(boundary.service).not.toHaveBeenCalled()
+  })
+  it('records the signed-in actor, rejects stale versions and catches simultaneous saves',async()=>{
+    asStaff('agent')
+    const query={select:vi.fn().mockReturnThis(),eq:vi.fn().mockReturnThis(),in:vi.fn().mockReturnThis(),
+      order:vi.fn().mockReturnThis(),limit:vi.fn().mockReturnThis(),maybeSingle:vi.fn(),insert:vi.fn().mockResolvedValue({error:null})}
+    boundary.service.mockReturnValue({from:()=>query})
+    const read=(version:number)=>query.maybeSingle.mockResolvedValueOnce({data:{id:owner}}).mockResolvedValueOnce({data:{revision:version}})
+    read(0)
+    expect((await saveWork(req(task))).status).toBe(200)
+    expect(query.insert).toHaveBeenCalledWith(expect.objectContaining({actor_id:owner,revision:1}))
+    read(1)
+    expect((await saveWork(req(task))).status).toBe(409)
+    expect(query.insert).toHaveBeenCalledTimes(1)
+    read(0)
+    query.insert.mockResolvedValue({error:{code:'23505'}})
+    expect((await saveWork(req(task))).status).toBe(409)
+    expect(boundary.sendEmail).not.toHaveBeenCalled()
+  })
+})

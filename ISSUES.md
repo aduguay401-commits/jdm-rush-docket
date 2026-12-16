@@ -1,5 +1,10 @@
 # Issues
 
+## Staff workspace activation — 2026-12-16
+
+- Owner-run Supabase migration 020 enables team scheduling, manual contact logs and admin deal totals. See DASHBOARD_GUIDE.md. No live migration was applied during development.
+- Calls and WhatsApp use staff-entered summaries. No external message sync or automatic outreach was enabled. External calls and email outside Docket are absent from metrics unless logged.
+
 ## Pending release — 2026-12-16
 
 - Deploy Docket qualification before the Imports form. Verify the first genuine saved brief, preferred contact, staff notification and receipt after launch. Old unversioned integrations retain their prior contract.

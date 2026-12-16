@@ -1,5 +1,6 @@
 "use client";
 
+import SalesDesk from "@/components/work/SalesDesk";
 import DashboardTools, { ReadinessBadge } from "@/components/DashboardTools";
 import { emptyFilters, matchesFilters, requestLine } from "@/lib/dockets/dashboardFilters";
 import { readinessOf } from "@/lib/dockets/qualification";
@@ -1029,6 +1030,7 @@ export default function AgentDashboardPage() {
               </button>
             </div>
 
+            <SalesDesk key={String(showArchived)} records={records} archived={showArchived}>
             <DashboardTools flagLabel="Pinned only" records={records} now={reviewTime} archived={showArchived}
                 filters={filters} count={showArchived ? matching.length : triageCounts[activeTriage] + poolDockets.length}
                 resetScope={() => setActiveTriage("all")}
@@ -1119,6 +1121,7 @@ export default function AgentDashboardPage() {
                 ) : null}
               </>
             )}
+            </SalesDesk>
           </>
         ) : null}
       </div>

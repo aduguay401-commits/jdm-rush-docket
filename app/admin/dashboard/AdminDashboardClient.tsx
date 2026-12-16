@@ -7,6 +7,7 @@ import CustomerCommunicationTimeline from "@/components/CustomerCommunicationTim
 import CustomerInfoEditor from "@/components/CustomerInfoEditor";
 import SuccessToast from "@/components/SuccessToast";
 import VehicleRequestEditor from "@/components/VehicleRequestEditor";
+import SalesDesk from "@/components/work/SalesDesk";
 import DashboardTools, { ReadinessBadge } from "@/components/DashboardTools";
 import { emptyFilters, matchesFilters, requestLine } from "@/lib/dockets/dashboardFilters";
 import { guidance, readinessOf } from "@/lib/dockets/qualification";
@@ -40,6 +41,7 @@ type DrawerTab = "activity" | "notes";
 type PatchPayload = {
   status?: string | null;
   admin_notes?: string | null;
+  lost_reason?: string;
   is_archived?: boolean | null;
   archived_at?: string | null;
   vehicle_description?: string | null;
@@ -508,27 +510,13 @@ export default function AdminDashboardClient({ initialDockets }: Props) {
       return;
     }
 
-    const confirmed = window.confirm(
-      "Mark this docket as lost? This action is for record-keeping; the docket will be hidden from active views."
-    );
-
-    if (!confirmed) {
-      return;
-    }
-
-    setError(null);
-
+    const reason = window.prompt("Why was this sale lost? Enter a reason to mark the docket lost.")
+    if (!reason?.trim()) return
     try {
-      const response = await fetch(`/api/admin/dockets/${selectedDocket.id}/mark-lost`, { method: "POST" });
-      const result = (await response.json()) as { success: boolean; error?: string };
-
-      if (!response.ok || !result.success) {
-        throw new Error(result.error ?? "Failed to mark docket as lost");
-      }
-
-      await refreshDockets(showArchived);
+      await patchDocket(selectedDocket.id,{status:"lost",lost_reason:reason.trim().slice(0,120)})
+      setSelectedDocketId(null)
     } catch (updateError) {
-      setError(updateError instanceof Error ? updateError.message : "Failed to mark docket as lost");
+      setError(updateError instanceof Error ? updateError.message : "Failed to mark docket as lost")
     }
   }
 
@@ -651,6 +639,9 @@ export default function AdminDashboardClient({ initialDockets }: Props) {
           </div>
         </header>
 
+        {error && <p role="alert" className="mb-4 text-sm text-red-400">{error}</p>}
+        <SalesDesk key={String(showArchived)} records={dockets} archived={showArchived} openAdmin={handleOpenDrawer}
+          setLost={(id,reason)=>patchDocket(id,{status:"lost",lost_reason:reason})}>
         <select className="mb-3 h-11 w-full rounded-lg border border-white/20 bg-[#141414] px-3 text-sm md:hidden"
           aria-label="Lead source" value={activeLeadView} onChange={event => setActiveLeadView(event.target.value as LeadView)}>
           {LEAD_VIEWS.map(view => <option key={view.id} value={view.id}>{view.id === "all" ? "All sources" : view.label} ({leadViewCounts[view.id]})</option>)}
@@ -719,7 +710,6 @@ export default function AdminDashboardClient({ initialDockets }: Props) {
           </select>
         </DashboardTools>
 
-        {error ? <p className="mb-4 text-sm text-red-400">{error}</p> : null}
 
         <section className="grid gap-4">
           {filteredDockets.map((docket) => {
@@ -788,6 +778,7 @@ export default function AdminDashboardClient({ initialDockets }: Props) {
           ) : null}
         </section>
 
+        </SalesDesk>
         {loading ? <p className="mt-3 text-sm text-white/60">Refreshing dockets...</p> : null}
       </div>
 
