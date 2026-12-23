@@ -1,0 +1,154 @@
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+
+import { renderJapanMatches } from "./weeklyMatches";
+import { CASL_SENDER_IDENTITY } from "@/lib/nurture/consent";
+import type { Snapshot } from "@/lib/nurture/weeklyTypes";
+
+const unsubscribeUrl = "https://docket.jdmrushimports.ca/nurture/unsubscribe/token-1";
+
+function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
+  return {
+    source: "asnet",
+    ref: "RAW-ASNET-991",
+    sources: [
+      { source: "asnet", ref: "RAW-ASNET-991" },
+      { source: "japan_stock", ref: "RAW-STOCK-552" },
+    ],
+    chassis: "JZX100-0012345",
+    reference: "JRM-28471",
+    year: 1999,
+    make: "Toyota",
+    model: "Chaser",
+    trim: "Tourer V",
+    transmission: "Manual",
+    colour: "White",
+    km: 96000,
+    available: true,
+    eligible: true,
+    destination: "Winnipeg",
+    deliveredCad: 34200,
+    basis: "Includes shipping, duty and GST",
+    photoUrl: "https://photos.example.com/chaser.jpg?w=1&h=2",
+    photoAllowed: true,
+    ...overrides,
+  };
+}
+
+const render = (matches: Snapshot[], firstName = "Sam", url = unsubscribeUrl) =>
+  renderJapanMatches({ firstName, matches, unsubscribeUrl: url });
+
+const mailtos = (html: string) =>
+  [...html.matchAll(/href="(mailto:[^"]*\?[^"]*)"/g)].map(
+    (match) => new URL(match[1].replace(/&#39;/g, "'").replace(/&amp;/g, "&")),
+  );
+
+describe("renderJapanMatches", () => {
+  it("shows the vehicle, delivered estimate, basis and reference in both versions", () => {
+    const { subject, html, text } = render([snapshot()]);
+    expect(subject).toBe("Your Japan match this week: 1999 Toyota Chaser Tourer V");
+    for (const output of [html, text]) {
+      expect(output).toContain("Hi Sam,");
+      expect(output).toContain("1999 Toyota Chaser Tourer V");
+      expect(output).toContain("White · Manual · 96,000 km");
+      expect(output).toContain("Estimated $34,200 CAD delivered to Winnipeg");
+      expect(output).toContain("Includes shipping, duty and GST");
+      expect(output).toContain("Reference JRM-28471");
+    }
+  });
+
+  it.each([1, 2, 3])("renders exactly %i cards in the given order", (count) => {
+    const refs = ["JRM-3", "JRM-1", "JRM-2"].slice(0, count);
+    const { html, text } = render(refs.map((reference) => snapshot({ reference })));
+    expect([...html.matchAll(/>MATCH (\d)</g)].map((m) => Number(m[1]))).toEqual(refs.map((_, i) => i + 1));
+    expect([...html.matchAll(/>Reference (JRM-\d)</g)].map((m) => m[1])).toEqual(refs);
+    expect([...text.matchAll(/^Reference (JRM-\d)$/gm)].map((m) => m[1])).toEqual(refs);
+  });
+
+  it("rejects unusable input", () => {
+    expect(() => render([])).toThrow("1 to 3");
+    expect(() => render(["a", "b", "c", "d"].map((reference) => snapshot({ reference })))).toThrow("1 to 3");
+    expect(() => render([snapshot({ reference: " " })])).toThrow("reference");
+    expect(() => render([snapshot(), snapshot()])).toThrow("unique reference");
+    expect(() => render([snapshot({ deliveredCad: Number.NaN })])).toThrow("delivered estimate");
+    expect(() => render([snapshot()], "Sam", "javascript:alert(1)")).toThrow("unsubscribe");
+  });
+
+  it("puts each reference in its own mailto subject and body", () => {
+    const { html } = render([
+      snapshot({ reference: "JRM-1" }),
+      snapshot({ reference: "JRM-2", model: "Mark II & Co?#" }),
+    ]);
+    const links = mailtos(html);
+    expect(links.map((link) => link.pathname)).toEqual(Array(2).fill("support@jdmrushimports.ca"));
+    links.forEach((link, index) => {
+      expect([...link.searchParams.keys()]).toEqual(["subject", "body"]);
+      expect(link.searchParams.get("subject")).toContain(`JRM-${index + 1}`);
+      expect(link.searchParams.get("body")).toContain(`Reference: JRM-${index + 1}\r\n`);
+    });
+    expect(links[1].searchParams.get("body")).toContain("Mark II & Co?#");
+  });
+
+  it("does not expose raw refs, sources, chassis or inventory links", () => {
+    const { subject, html, text } = render([snapshot()]);
+    expect(subject + html + text).not.toMatch(/RAW-|asnet|japan[_ ]stock|JZX100/i);
+    const hrefs = [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
+    expect(hrefs.filter((href) => !href.startsWith("mailto:support@jdmrushimports.ca"))).toEqual([unsubscribeUrl]);
+  });
+
+  it("uses only approved https photos", () => {
+    const images = (overrides: Partial<Snapshot>) =>
+      [...render([snapshot(overrides)]).html.matchAll(/<img src="([^"]*)"/g)].slice(1).map((m) => m[1]);
+    expect(images({})).toEqual(["https://photos.example.com/chaser.jpg?w=1&amp;h=2"]);
+    expect(images({ photoAllowed: false })).toEqual([]);
+    for (const photoUrl of [
+      undefined,
+      "not a url",
+      "http://photos.example.com/a.jpg",
+      "data:image/svg+xml,<svg/>",
+      "javascript:alert(1)",
+      "https://user:pass@photos.example.com/a.jpg",
+    ]) {
+      expect(images({ photoUrl })).toEqual([]);
+    }
+  });
+
+  it("escapes every customer and listing value", () => {
+    const evil = `"><script>alert('x')</script>`;
+    const { html } = render(
+      [
+        snapshot({
+          make: evil, model: evil, trim: evil, colour: evil, transmission: evil,
+          destination: evil, basis: evil, reference: evil,
+          photoUrl: `https://photos.example.com/a.jpg?q=${evil}`,
+        }),
+      ],
+      evil,
+      `${unsubscribeUrl}?q=${evil}`,
+    );
+    expect(html).not.toContain("<script");
+    expect(html).not.toContain(`"><script`);
+    expect(html).toContain("&lt;script&gt;");
+  });
+
+  it("keeps line breaks out of the subject and handles missing optional details", () => {
+    const { subject, html, text } = render(
+      [snapshot({ make: "Toyota\r\nBcc: x@example.com", colour: undefined, transmission: undefined, km: undefined, trim: undefined })],
+      " ",
+    );
+    expect(subject).not.toMatch(/[\r\n]/);
+    expect(text).toContain("Hi there,");
+    expect(html + text).not.toMatch(/undefined|null|NaN/);
+  });
+
+  it("includes sender identity, sign-off and unsubscribe in both versions", () => {
+    const { html, text } = render([snapshot()]);
+    for (const output of [html, text]) {
+      expect(output).toContain(CASL_SENDER_IDENTITY);
+      expect(output).toContain(unsubscribeUrl);
+    }
+    expect(html).toContain("Adam &amp; the JDM Rush Team");
+    expect(text).toContain("Adam & the JDM Rush Team");
+  });
+});

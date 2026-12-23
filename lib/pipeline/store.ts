@@ -1,4 +1,5 @@
 import "server-only";
+import { weeklyEnabled, type Campaign } from "../nurture/preferences";
 import { createServerClient } from "@/lib/supabase/server";
 import { PipelineError, type PipelineEvent, type StaffRecord } from "./contract";
 import { checkDestination, commsEnabled, sender } from "./history";
@@ -9,7 +10,7 @@ import { LEGACY_COLUMNS, mapRecord, type LegacyRow } from "./mapping";
 import type { Action, Role } from "./types";
 
 type DB = ReturnType<typeof createServerClient>;
-type Row = LegacyRow & { id: string };
+type Row = LegacyRow & { id: string; lead_source_detail?: { transmission?: string; desired_mileage?: string } };
 type StoredEvent = PipelineEvent & { docket_id: string };
 type Signature = { agreement_type?: string; metadata?: { invitation_id?: string; version?: string }; docket_id: string; signed_at: string | null; pdf_hash: string | null };
 
@@ -46,8 +47,10 @@ const unique = <T>(items: T[], key: (item: T) => string) => [
 
 export async function load(db: DB, id?: string) {
   const by = (column: string): [string, string] | undefined => (id ? [column, id] : undefined);
-  const [rows, events, signatures] = await Promise.all([
-    all<Row>(db, "dockets", LEGACY_COLUMNS, ["id"], by("id")),
+  const weekly = weeklyEnabled();
+  const columns = LEGACY_COLUMNS + (weekly ? ",marketing_consent,marketing_unsubscribed_at,lead_source_detail" : "");
+  const [rows, events, signatures, campaigns] = await Promise.all([
+    all<Row>(db, "dockets", columns, ["id"], by("id")),
     all<StoredEvent>(db, "pipeline_events", EVENT_COLUMNS, ["docket_id", "revision"], by("docket_id")),
     all<Signature>(
       db,
@@ -56,7 +59,22 @@ export async function load(db: DB, id?: string) {
       ["docket_id", "signed_at"],
       by("docket_id"),
     ),
+    weekly ? all<Campaign & {docket_id:string;status:string}>(db,"nurture_email_sends",
+      "docket_id,status,sent_at,message_id,inventory_refs,match_config",["id"],by("docket_id")) : [],
   ]);
+  const sent = new Map<string,Campaign[]>();
+  for (const c of campaigns) {
+    if (c.status !== "sent" || !c.message_id || !c.match_config.search) continue;
+    const list = sent.get(c.docket_id) ?? [];
+    list.push(c);
+    sent.set(c.docket_id,list);
+  }
+  if (weekly) for (const row of rows) {
+    const transmission = row.lead_source_detail?.transmission;
+    if (transmission && transmission !== "Either") row.weekly_transmission = transmission;
+    row.weekly_mileage = row.lead_source_detail?.desired_mileage;
+    row.campaigns = sent.get(row.id) ?? [];
+  }
   const invitations = new Map(events.flatMap(e => e.action.type === "dispatch" && e.action.invitation
     ? [[e.docket_id, e.action.invitation] as const] : []));
   const evidenced = new Set(
@@ -109,7 +127,14 @@ export async function writePipeline(
 
   let persisted: PipelineEvent["action"] = action;
   if (action.type === "lost" && !order.purchases) throw new PipelineError("Purchases unavailable.", 403);
-  if (action.type === "invite" || action.type === "offer") {
+  if (action.type === "weekly" && action.invite) {
+    const contact = checkDestination(order, "Email");
+    if (row.customer_email && row.customer_email.trim().toLowerCase() !== contact)
+      throw new PipelineError("Verify the email against the original lead first.", 400);
+    persisted = { type: "dispatch", channel: "Email", contact, weekly: action.search,
+      requestId: action.requestId, sender: sender(actor.role,"Email"), files: [],
+      text: "As requested, confirm Weekly Japan Matches to receive up to three vehicles by email each week. You can unsubscribe anytime." };
+  } else if (action.type === "invite" || action.type === "offer") {
     persisted = await purchaseDispatch(docketId, row.customer_email, order, action, actor.role);
   } else if (action.type === "send" && action.channel !== "Note") {
     if (!commsEnabled() || !action.requestId) throw new PipelineError("Messaging unavailable.", 403);

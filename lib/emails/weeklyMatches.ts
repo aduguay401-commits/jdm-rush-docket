@@ -1,179 +1,172 @@
 import "server-only";
 
+import { escapeHtml } from "@/lib/html";
 import { CASL_SENDER_IDENTITY } from "@/lib/nurture/consent";
-import type { NurtureMatchCandidate } from "@/lib/nurture/matching";
-import { getNurtureUnsubscribeUrl } from "@/lib/urls";
+import type { Snapshot } from "@/lib/nurture/weeklyTypes";
 
 const LOGO_URL =
   "https://scfezjqjbzqbtfsveedl.supabase.co/storage/v1/object/public/docket-files/Assets/JDMRUSH_Imports_RGB_Colour-white_png.png";
-const DEFAULT_BROWSE_URL = "https://www.jdmrushimports.ca/browse-japan-stock";
 const SUPPORT_EMAIL = "support@jdmrushimports.ca";
+const FONT = "font-family:Outfit,Arial,Helvetica,sans-serif;";
+const MAX_MATCHES = 3;
 
-export type WeeklyMatchEmailCar = Pick<
-  NurtureMatchCandidate,
-  "ref" | "url" | "year" | "make" | "model" | "card_estimate_cad"
-> & {
-  imageUrl: string | null;
-};
-
-export type WeeklyMatchesEmail = {
-  subject: string;
-  html: string;
-  text: string;
+export type RenderJapanMatchesInput = {
+  firstName: string;
+  matches: Snapshot[];
   unsubscribeUrl: string;
 };
 
-export type RenderWeeklyMatchesEmailInput = {
-  anchorVehicleLabel: string;
-  matches: WeeklyMatchEmailCar[];
-  unsubscribeToken: string;
-  devMode?: boolean;
-  originalRecipient?: string | null;
-  browseUrl?: string;
+export type JapanMatchesEmail = { subject: string; html: string; text: string };
+
+type Card = {
+  rank: number;
+  label: string;
+  details: string;
+  estimate: string;
+  basis: string;
+  reference: string;
+  photoUrl: string | null;
+  mailto: string;
 };
 
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
+// Collapses line breaks and control characters so values stay on one line in the
+// subject header, the mailto link and the plain text version.
+function clean(value: string | number | null | undefined): string {
+  return String(value ?? "")
+    .replace(/[\s\u0000-\u001f\u007f]+/g, " ")
+    .trim();
 }
 
-function formatCadAmount(value: number): string {
-  return `$${Math.round(value).toLocaleString("en-CA")} CAD`;
+function parseUrl(value: string | undefined, protocols: string[]): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return protocols.includes(url.protocol) && !url.username && !url.password ? url.href : null;
+  } catch {
+    return null;
+  }
 }
 
-function vehicleLabel(match: WeeklyMatchEmailCar): string {
-  return [match.year, match.make, match.model]
-    .filter((value) => String(value).trim().length > 0)
-    .join(" ");
+function toCard(match: Snapshot, index: number): Card {
+  const reference = clean(match.reference);
+  if (!reference) throw new Error("Japan matches email requires a reference for every match");
+  if (!Number.isFinite(match.deliveredCad) || match.deliveredCad <= 0) {
+    throw new Error(`Japan matches email requires a delivered estimate for ${reference}`);
+  }
+
+  const label = [match.year, match.make, match.model, match.trim].map(clean).filter(Boolean).join(" ");
+  const km =
+    typeof match.km === "number" && Number.isFinite(match.km) && match.km >= 0
+      ? `${Math.round(match.km).toLocaleString("en-CA")} km`
+      : "";
+  const subject = `Ask about ${reference}: ${label}`;
+  const body = `Hi Adam,\r\n\r\nI'd like to know more about this vehicle.\r\n\r\n${label}\r\nReference: ${reference}\r\n\r\n`;
+
+  return {
+    rank: index + 1,
+    label,
+    details: [clean(match.colour), clean(match.transmission), km].filter(Boolean).join(" · "),
+    estimate: `Estimated $${Math.round(match.deliveredCad).toLocaleString("en-CA")} CAD delivered to ${clean(match.destination)}`,
+    basis: clean(match.basis),
+    reference,
+    photoUrl: match.photoAllowed === true ? parseUrl(match.photoUrl, ["https:"]) : null,
+    mailto: `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`,
+  };
 }
 
-function renderCardHtml(match: WeeklyMatchEmailCar): string {
-  const label = vehicleLabel(match);
-  const safeLabel = escapeHtml(label);
-  const safeListingUrl = escapeHtml(match.url);
-  const safePrice = escapeHtml(formatCadAmount(match.card_estimate_cad));
-  const imageHtml = match.imageUrl
-    ? `<tr>
-    <td style="padding:0;">
-      <img src="${escapeHtml(match.imageUrl)}" width="536" alt="${safeLabel}" style="display:block;width:100%;max-width:536px;height:auto;border:0;" />
-    </td>
-  </tr>`
+function renderCardHtml(card: Card): string {
+  const label = escapeHtml(card.label);
+  const photo = card.photoUrl
+    ? `<tr><td style="padding:0;"><img src="${escapeHtml(card.photoUrl)}" width="536" alt="${label}" style="display:block;width:100%;max-width:536px;height:auto;border:0;" /></td></tr>`
+    : "";
+  const details = card.details
+    ? `<p style="${FONT}font-size:14px;line-height:1.6;color:#bbbbbb;margin:0 0 14px 0;">${escapeHtml(card.details)}</p>`
+    : "";
+  const basis = card.basis
+    ? `<p style="${FONT}font-size:12px;line-height:1.6;color:#999999;margin:0 0 18px 0;">${escapeHtml(card.basis)}</p>`
     : "";
 
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:536px;margin:0 auto 20px auto;background-color:#1a1a1a;border-collapse:collapse;">
-  ${imageHtml}
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:536px;margin:0 auto 24px auto;background-color:#1a1a1a;border:1px solid #2a2a2a;border-collapse:collapse;">
+  ${photo}
   <tr>
-    <td style="padding:20px 24px 12px 24px;">
+    <td class="card" style="padding:24px;">
+      <p style="${FONT}font-size:12px;font-weight:700;line-height:1.4;color:#E55125;margin:0 0 8px 0;">MATCH ${card.rank}</p>
+      <h2 style="${FONT}font-size:20px;font-weight:700;line-height:1.3;color:#ffffff;margin:0 0 6px 0;">${label}</h2>
+      ${details}
+      <p style="${FONT}font-size:16px;font-weight:700;line-height:1.5;color:#ffffff;margin:0 0 6px 0;">${escapeHtml(card.estimate)}</p>
+      ${basis}
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
         <tr>
-          <td style="font-family:Arial,Helvetica,sans-serif;font-size:17px;font-weight:700;color:#ffffff;line-height:1.35;">
-            ${safeLabel}
-          </td>
-          <td align="right" style="font-family:Arial,Helvetica,sans-serif;font-size:18px;font-weight:800;color:#E55125;white-space:nowrap;line-height:1.35;">
-            ${safePrice}
+          <td align="center" bgcolor="#E55125" style="background-color:#E55125;">
+            <a href="${escapeHtml(card.mailto)}" style="${FONT}display:block;padding:15px 20px;color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;line-height:1.3;">Ask About This Vehicle</a>
           </td>
         </tr>
       </table>
-    </td>
-  </tr>
-  <tr>
-    <td style="padding:4px 24px 20px 24px;">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
-        <tr>
-          <td align="center" bgcolor="#E55125" style="background-color:#E55125;padding:14px 20px;">
-            <a href="${safeListingUrl}" target="_blank" style="display:block;color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:700;text-decoration:none;line-height:1.3;">
-              View Listing &rarr;
-            </a>
-          </td>
-        </tr>
-      </table>
+      <p style="${FONT}font-size:12px;line-height:1.6;color:#999999;text-align:center;margin:12px 0 0 0;">Reference ${escapeHtml(card.reference)}</p>
     </td>
   </tr>
 </table>`;
 }
 
-export function renderWeeklyMatchesEmail({
-  anchorVehicleLabel,
-  matches,
-  unsubscribeToken,
-  devMode = false,
-  originalRecipient = null,
-  browseUrl = DEFAULT_BROWSE_URL,
-}: RenderWeeklyMatchesEmailInput): WeeklyMatchesEmail {
-  const selectedMatches = matches.slice(0, 3);
-  if (selectedMatches.length !== 3) {
-    throw new Error("Weekly matches email requires exactly 3 matches");
+/** Renders the ranked snapshots in the order given. Selection and availability checks belong to the caller. */
+export function renderJapanMatches(input: RenderJapanMatchesInput): JapanMatchesEmail {
+  const { matches } = input;
+  if (matches.length < 1 || matches.length > MAX_MATCHES) {
+    throw new Error(`Japan matches email requires 1 to ${MAX_MATCHES} matches`);
+  }
+  const unsubscribeUrl = parseUrl(input.unsubscribeUrl, ["https:", "http:"]);
+  if (!unsubscribeUrl) throw new Error("Japan matches email requires a valid unsubscribe URL");
+
+  const cards = matches.map(toCard);
+  if (new Set(cards.map((card) => card.reference)).size !== cards.length) {
+    throw new Error("Japan matches email requires a unique reference for every match");
   }
 
-  const unsubscribeUrl = getNurtureUnsubscribeUrl(unsubscribeToken);
-  const safeAnchorVehicleLabel = escapeHtml(anchorVehicleLabel);
-  const subject = `3 Japan Stock matches like your ${anchorVehicleLabel}`;
-  const safeBrowseUrl = escapeHtml(browseUrl);
-  const safeUnsubscribeUrl = escapeHtml(unsubscribeUrl);
-  const cardHtml = selectedMatches.map(renderCardHtml).join("\n");
-  const devBannerHtml =
-    devMode && originalRecipient
-      ? `<tr><td style="padding:0 0 20px 0;"><div style="background:#2a130a;border:1px solid #E55125;padding:12px;color:#f8d1c5;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;">[DEV MODE] This email would normally go to ${escapeHtml(originalRecipient)}</div></td></tr>`
-      : "";
-  const devTextBanner =
-    devMode && originalRecipient
-      ? `[DEV MODE] This email would normally go to ${originalRecipient}\n\n`
-      : "";
+  const single = cards.length === 1;
+  const firstName = clean(input.firstName);
+  const greeting = firstName ? `Hi ${firstName},` : "Hi there,";
+  const heading = single ? "Your Japan match this week" : `Your ${cards.length} Japan matches this week`;
+  const intro = single
+    ? "We found a vehicle in Japan that fits what you asked us to look for."
+    : `We found ${cards.length} vehicles in Japan that fit what you asked us to look for, with the closest match first.`;
+  const help = "Want to change what we look for? Reply to this email and tell us.";
+  const reason = "You're receiving this because you asked for weekly Japan matches from JDM Rush Imports.";
+  const subject = `${heading}: ${cards[0].label}${single ? "" : " and more"}`;
 
   const html = `<!doctype html>
 <html lang="en">
-  <body style="margin:0;background:#0d0d0d;color:#ffffff;font-family:Arial,Helvetica,sans-serif;">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#0d0d0d;border-collapse:collapse;">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>${escapeHtml(subject)}</title>
+    <style>
+      @import url("https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap");
+      @media only screen and (max-width:480px) {
+        .shell { padding:28px 16px !important; }
+        .card { padding:20px 18px !important; }
+      }
+    </style>
+  </head>
+  <body style="margin:0;padding:0;background:#0d0d0d;color:#ffffff;">
+    <div style="display:none;max-height:0;overflow:hidden;">${escapeHtml(cards[0].estimate)}</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#0d0d0d" style="background:#0d0d0d;">
       <tr>
         <td align="center" style="padding:0;">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;margin:0 auto;background:#0d0d0d;padding:40px 32px;border-collapse:collapse;">
-            ${devBannerHtml}
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;margin:0 auto;">
             <tr>
-              <td style="padding:0 0 32px 0;">
-                <img src="${LOGO_URL}" alt="JDM Rush Imports" height="50" style="height:50px;width:auto;display:block;border:0;" />
-              </td>
-            </tr>
-            <tr>
-              <td style="padding:0;">
-                <h1 style="font-family:Arial,Helvetica,sans-serif;font-size:24px;font-weight:700;line-height:1.3;color:#ffffff;margin:0 0 12px 0;">3 Japan Stock matches for you this week</h1>
-                <p style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.7;color:#cccccc;margin:0 0 26px 0;">Cars like the <strong style="color:#ffffff;">${safeAnchorVehicleLabel}</strong> you priced.</p>
-              </td>
-            </tr>
-            <tr>
-              <td style="padding:0;">
-                ${cardHtml}
-              </td>
-            </tr>
-            <tr>
-              <td style="padding:8px 0 0 0;">
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#151515;border:1px solid #2a2a2a;border-collapse:collapse;">
-                  <tr>
-                    <td style="padding:22px 24px;">
-                      <p style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.6;color:#ffffff;font-weight:700;margin:0 0 10px 0;">Reply to this email and we'll help you track down the right one.</p>
-                      <p style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.7;color:#cccccc;margin:0 0 16px 0;">Tell us what you like, what you would change, or where your budget landed after seeing these.</p>
-                      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin:0 0 14px 0;">
-                        <tr>
-                          <td align="center" bgcolor="#E55125" style="background-color:#E55125;padding:15px 20px;">
-                            <a href="mailto:${SUPPORT_EMAIL}" style="display:block;color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:700;text-decoration:none;line-height:1.3;">Reply to contact us</a>
-                          </td>
-                        </tr>
-                      </table>
-                      <p style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.6;color:#aaaaaa;margin:0;"><a href="${safeBrowseUrl}" target="_blank" style="color:#E55125;text-decoration:none;">Browse all Japan Stock &rarr;</a></p>
-                    </td>
-                  </tr>
-                </table>
-              </td>
-            </tr>
-            <tr>
-              <td style="padding:0;">
-                <hr style="border:0;border-top:1px solid #2a2a2a;margin:30px 0;" />
-                <p style="font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.6;color:#888888;margin:0 0 8px 0;">You're receiving this because you asked for weekly Japan Stock matches after getting a quote from us.</p>
-                <p style="font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.6;color:#888888;margin:0 0 8px 0;">${escapeHtml(CASL_SENDER_IDENTITY)}</p>
-                <p style="font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.6;color:#888888;margin:0;"><a href="${safeUnsubscribeUrl}" target="_blank" style="color:#E55125;text-decoration:none;">Unsubscribe from weekly matches</a></p>
+              <td class="shell" align="left" style="padding:40px 32px;">
+                <img src="${LOGO_URL}" alt="JDM Rush Imports" height="50" style="display:block;height:50px;width:auto;border:0;margin:0 0 32px 0;" />
+                <h1 style="${FONT}font-size:26px;font-weight:700;line-height:1.3;color:#ffffff;margin:0 0 16px 0;">${heading}</h1>
+                <p style="${FONT}font-size:15px;line-height:1.7;color:#cccccc;margin:0 0 6px 0;">${escapeHtml(greeting)}</p>
+                <p style="${FONT}font-size:15px;line-height:1.7;color:#cccccc;margin:0 0 28px 0;">${intro}</p>
+                ${cards.map(renderCardHtml).join("\n")}
+                <p style="${FONT}font-size:15px;line-height:1.7;color:#cccccc;margin:4px 0 20px 0;">${help}</p>
+                <p style="${FONT}font-size:15px;line-height:1.7;color:#ffffff;margin:0;">Adam &amp; the JDM Rush Team<br /><a href="mailto:${SUPPORT_EMAIL}" style="color:#E55125;text-decoration:none;">${SUPPORT_EMAIL}</a></p>
+                <hr style="border:0;border-top:1px solid #2a2a2a;margin:30px 0 20px 0;" />
+                <p style="${FONT}font-size:12px;line-height:1.6;color:#888888;margin:0 0 8px 0;">${escapeHtml(reason)}</p>
+                <p style="${FONT}font-size:12px;line-height:1.6;color:#888888;margin:0 0 8px 0;">${escapeHtml(CASL_SENDER_IDENTITY)}</p>
+                <p style="${FONT}font-size:12px;line-height:1.6;color:#888888;margin:0;"><a href="${escapeHtml(unsubscribeUrl)}" target="_blank" style="color:#E55125;text-decoration:underline;">Unsubscribe from weekly matches</a></p>
               </td>
             </tr>
           </table>
@@ -183,25 +176,37 @@ export function renderWeeklyMatchesEmail({
   </body>
 </html>`;
 
-  const textMatches = selectedMatches
-    .map(
-      (match, index) =>
-        `${index + 1}. ${vehicleLabel(match)} - ${formatCadAmount(match.card_estimate_cad)}\nView listing: ${match.url}`,
+  const textCards = cards
+    .map((card) =>
+      [
+        `${card.rank}. ${card.label}`,
+        card.details,
+        card.estimate,
+        card.basis,
+        `Reference ${card.reference}`,
+        `Ask about this vehicle: email ${SUPPORT_EMAIL} with reference ${card.reference}`,
+      ]
+        .filter(Boolean)
+        .join("\n"),
     )
     .join("\n\n");
 
-  const text = `${devTextBanner}3 Japan Stock matches for you this week
+  const text = `${heading}
 
-Cars like the ${anchorVehicleLabel} you priced.
+${greeting}
 
-${textMatches}
+${intro}
 
-Reply to this email and we'll help you track down the right one.
-Browse all Japan Stock: ${browseUrl}
+${textCards}
 
-You're receiving this because you asked for weekly Japan Stock matches after getting a quote from us.
+${help}
+
+Adam & the JDM Rush Team
+${SUPPORT_EMAIL}
+
+${reason}
 ${CASL_SENDER_IDENTITY}
 Unsubscribe from weekly matches: ${unsubscribeUrl}`;
 
-  return { subject, html, text, unsubscribeUrl };
+  return { subject, html, text };
 }

@@ -33,7 +33,7 @@ import {
   calculateCardEstimate,
 } from "@/lib/importCalculator";
 import type { DutyType } from "@/lib/importCalculator";
-import { buildAnchorModelKey, CASL_SENDER_IDENTITY } from "@/lib/nurture/consent";
+import { buildAnchorModelKey, CASL_SENDER_IDENTITY, getConsentRequestMeta, changePermission } from "@/lib/nurture/consent";
 import { createServerClient } from "@/lib/supabase/server";
 import {
   INTAKE_GUARDRAILS,
@@ -45,6 +45,7 @@ import {
   appendNoteToNewestDocketForEmail,
   isUnderWelcomeEmailCap,
 } from "@/lib/intake/guardrails";
+import { formConsent } from "@/lib/nurture/enroll";
 import { getNurtureOptInUrl } from "@/lib/urls";
 
 function isNurtureOptInEnabled(): boolean {
@@ -54,6 +55,7 @@ function isNurtureOptInEnabled(): boolean {
 // ── Request shape ───────────────────────────────────────────────────────
 
 interface QuotePayload {
+  marketing_consent?: boolean;
   ref?: string;
   year?: number | string;
   make?: string;
@@ -304,12 +306,12 @@ export async function POST(request: Request) {
         ? `<div style="background: #151515; border: 1px solid #2a2a2a; padding: 20px; margin: 24px 0;">
     <p style="font-size: 13px; color: #E55125; font-weight: 700; letter-spacing: 0.08em; margin: 0 0 8px 0;">WANT US TO KEEP LOOKING?</p>
     <p style="color: #cccccc; font-size: 14px; line-height: 1.7; margin: 0 0 16px 0;">
-      We can send you 3 similar Japan Stock matches about once a week based on this quote. You are not signed up unless you confirm on the next page.
+      We can send you up to 3 similar vehicles from Japan about once a week based on this quote. You are not signed up unless you confirm on the next page.
     </p>
     <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center" style="border-collapse: separate; margin: 0 auto 14px auto; width: 100%;">
       <tr>
         <td align="center" bgcolor="#E55125" style="background-color: #E55125; padding: 15px 20px;">
-          <a href="${escapeHtml(nurtureOptInUrl)}" target="_blank" style="display: inline-block; color: #ffffff; font-family: Arial, Helvetica, sans-serif; font-size: 15px; font-weight: 700; text-decoration: none; line-height: 1.3;">Send me 3 similar Japan Stock matches each week</a>
+          <a href="${escapeHtml(nurtureOptInUrl)}" target="_blank" style="display: inline-block; color: #ffffff; font-family: Arial, Helvetica, sans-serif; font-size: 15px; font-weight: 700; text-decoration: none; line-height: 1.3;">Send me up to 3 similar vehicles from Japan each week</a>
         </td>
       </tr>
     </table>
@@ -430,7 +432,8 @@ export async function POST(request: Request) {
       email: customerOriginalEmail,
       nextPath: "/account",
     });
-    const nurtureOptInEnabled = isNurtureOptInEnabled();
+    const weekly = process.env.WEEKLY_MATCHES_ENABLED === "true";
+    const nurtureOptInEnabled = isNurtureOptInEnabled() || weekly;
     let nurtureOptInUrl: string | null = null;
 
     if (nurtureOptInEnabled) {
@@ -477,6 +480,10 @@ export async function POST(request: Request) {
         }
 
         nurtureOptInUrl = getNurtureOptInUrl(String(token));
+        if (formConsent(request, body.marketing_consent)) {
+          const enrolled = await changePermission(String(token), getConsentRequestMeta(request.headers), true, "quote_form");
+          if (enrolled) nurtureOptInUrl = null;
+        }
       } catch (savedSearchSeedError) {
         console.error("[Quote] Saved search opt-in seed skipped", savedSearchSeedError);
       }
@@ -486,7 +493,7 @@ export async function POST(request: Request) {
     const htmlBody = makeEmailHtml(nurtureOptInUrl, accountRegisterUrl);
 
     const nurtureOptInText = nurtureOptInUrl
-      ? `\nSend me 3 similar Japan Stock matches each week: ${nurtureOptInUrl}\nConfirming signs you up for weekly vehicle match emails from ${CASL_SENDER_IDENTITY}. You can unsubscribe anytime with one click.\n`
+      ? `\nSend me up to 3 similar vehicles from Japan each week: ${nurtureOptInUrl}\nConfirming signs you up for weekly vehicle match emails from ${CASL_SENDER_IDENTITY}. You can unsubscribe anytime with one click.\n`
       : "";
     const accountUpsellText = renderAccountUpsellEmailTextFooter({ registerUrl: accountRegisterUrl });
 

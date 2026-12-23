@@ -17,6 +17,7 @@ export type Medium = "Email" | "WhatsApp";
 export type Traffic = {
   type: "inbound" | "rush";
   assignedBy?: string;
+  matchContext?: string;
   channel: Medium;
   contact: string;
   threadId: string;
@@ -33,6 +34,7 @@ export type ReceivedFile = {
 };
 export type Dispatch = {
   type: "dispatch";
+  weekly?: import("../nurture/preferences").Criteria;
   invitation?: AgreementSnapshot;
   offer?: Offer;
   approvalKey?: string;

@@ -12,6 +12,7 @@ const id = "340ee500-dfd2-458e-84f1-cb93fb892bbf";
 const people = { adam: "admin", marcus: "agent", buyer: "customer" };
 const events = [];
 const signatures = [];
+const campaigns = [];
 const storedFiles = [];
 const photo = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
 const held = [];
@@ -72,6 +73,7 @@ const db = createServer(async (req, res) => {
     return send(200,events.filter(e => e.action.approvalKey && searchParams.get("action->>approvalKey")==="eq."+e.action.approvalKey));
   const latest = events.findLast(e => ["dispatch","retry","delivery"].includes(e.action.type))?.action;
   const tables = {
+    "/rest/v1/nurture_email_sends": campaigns,
     "/rest/v1/pipeline_unmatched": held,
     "/rest/v1/pipeline_pending": latest && latest.type !== "delivery" ?
       [{ docket_id: id, message_id: latest.requestId ?? latest.messageId }] : [],
@@ -81,6 +83,7 @@ const db = createServer(async (req, res) => {
     "/rest/v1/dockets": [{
       id, created_at: new Date().toISOString(), status: "new",
       customer_first_name: "Test", customer_last_name: "Buyer",
+      destination_city:"Winnipeg",marketing_consent:false,marketing_unsubscribe_token:wrongId,
       vehicle_make: "Honda", vehicle_model: "Fit", agreement_signed: true,
       customer_email: "buyer@example.test", customer_phone: "+12045550123",
     }],
@@ -98,6 +101,7 @@ const startServer = (comms) => spawn(process.execPath, ["node_modules/next/dist/
     PATH: process.env.PATH, NODE_ENV: "production", DEV_MODE: "true",
     NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:59979",
     NEXT_PUBLIC_SUPABASE_ANON_KEY: "preview-only", SUPABASE_SERVICE_ROLE_KEY: "fixture-only",
+    WEEKLY_MATCHES_ENABLED:String(comms),NEXT_PUBLIC_APP_URL:origin,
     PIPELINE_PUBLIC_ORIGIN: origin, PIPELINE_PURCHASES_ENABLED: String(comms),
     PIPELINE_AGREEMENT_VERSION: "universal-draft-1", PIPELINE_DEPOSIT_INSTRUCTIONS: "Fixture instructions",
     DOCKET_BRIDGE_TOKEN: "x".repeat(32),
@@ -309,6 +313,29 @@ try {
     assert.equal(result.status(), status, await result.text());
     return result.json();
   };
+  const weekly = desktop.locator('details[data-s="weekly"]');
+  await weekly.locator("summary").click();
+  await weekly.getByLabel("Required trim").fill("RS");
+  const weeklySaved = desktop.waitForResponse(r => r.url() === endpoint && r.request().method() === "PATCH");
+  await weekly.getByRole("button",{name:"Save criteria"}).click();
+  assert.equal((await weeklySaved).status(),200);
+  assert.equal(events.at(-1).action.search.trim,"RS");
+  const optIn = desktop.waitForResponse(r => r.url() === endpoint && r.request().method() === "PATCH");
+  await weekly.getByRole("button",{name:"Email opt-in link"}).click();
+  const invited = await optIn;
+  assert.equal(invited.status(),200);
+  assert.equal((await invited.json()).record.order.weekly.subscribed,false);
+  const invitation = (await relay({op:"claim"})).job;
+  assert(invitation.text.includes("/nurture/opt-in/"+wrongId));
+  await relay({...failure,messageId:invitation.messageId,status:"sent"});
+  campaigns.push({docket_id:id,status:"sent",sent_at:new Date().toISOString(),message_id:"<weekly-test>",
+    match_config:{search:{make:"Honda",model:"Fit",destination:"Winnipeg"}},
+    inventory_refs:[{reference:"JRM-23842",year:2004,make:"Honda",model:"Fit",deliveredCad:10400,destination:"Winnipeg",basis:"fixture"}]});
+  const answered = await relay({...email,op:"inbound",replyTo:"<weekly-test>",threadId:"test-weekly",
+    providerId:"weekly-reply",text:"The first one",at:Date.now()});
+  assert.equal(answered.active,false);
+  assert.match(events.at(-1).action.matchContext,/JRM-23842/);
+  console.log("Weekly criteria, confirmation invitation and paused reply context passed.");
   await save({type:"move",stage:2});
   await save({type:"invite",channel:"Email",requestId:crypto.randomUUID()});
   const invite = events.at(-1).action.invitation;

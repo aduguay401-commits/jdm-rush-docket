@@ -1,3 +1,4 @@
+import { weeklyEnabled } from '@/lib/nurture/preferences'
 import { automationState } from '@/lib/pipeline/automation'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { sendEmail } from '@/lib/email'
@@ -495,6 +496,12 @@ export async function POST(request: Request) {
         continue
       }
     } else {
+      if (weeklyEnabled() && process.env.WEEKLY_DELIVERY_ENABLED === 'true' && !DEV_MODE) {
+        const claim = await supabase.rpc('claim_outreach', {
+          p_docket: docket.id, p_email: originalRecipient, p_kind: 'follow-up',
+        })
+        if (claim.error || !claim.data) continue
+      }
       const { data: advanced, error: advanceError } = await advanceSequenceForStep({
         supabase,
         sequence,

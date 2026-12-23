@@ -48,8 +48,8 @@ export default async function NurtureOptInPage({ params }: OptInPageProps) {
   if (!lead) {
     return (
       <AuthPageShell
-        title="Get 3 Matches a Week"
-        subtitle="Confirm you'd like weekly picks like the one you just quoted."
+        title="Weekly Japan Matches"
+        subtitle="Confirm your search to get matching vehicles by email."
       >
         <InvalidLinkCard />
       </AuthPageShell>
@@ -62,14 +62,14 @@ export default async function NurtureOptInPage({ params }: OptInPageProps) {
 
   return (
     <AuthPageShell
-      title="Get 3 Matches a Week"
-      subtitle="Confirm you'd like weekly picks like the one you just quoted."
+      title="Weekly Japan Matches"
+      subtitle="Confirm your search to get matching vehicles by email."
     >
       {optedIn ? (
         <SentStateCard
           label="CONFIRMED"
           heading="You're all set"
-          body="We'll email you 3 similar Japan Stock matches about once a week. Unsubscribe anytime."
+          body="We'll email you up to 3 matching vehicles from Japan about once a week. Unsubscribe anytime."
         />
       ) : (
         <div className="flex flex-col gap-4">
@@ -89,7 +89,7 @@ export default async function NurtureOptInPage({ params }: OptInPageProps) {
           <section className="bg-black border border-white/[0.08] px-5 sm:px-6 py-6 flex flex-col gap-4">
             <dl className="flex flex-col gap-3">
               <DetailRow label="Sending to" value={lead.docket.customer_email} />
-              <DetailRow label="Frequency" value="3 similar Japan Stock matches, about once a week." />
+              <DetailRow label="Frequency" value="Up to 3 matching vehicles from Japan, about once a week." />
             </dl>
 
             <p className="text-white/40 text-[12px] leading-relaxed">{CASL_SENDER_IDENTITY}</p>

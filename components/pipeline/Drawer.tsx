@@ -28,6 +28,7 @@ import type {
   OfferChange,
   OfferDraft,
 } from "./PurchaseControls";
+import WeeklyControls from "./WeeklyControls";
 
 export const FILES_ENDPOINT = "/api/agent/pipeline/files";
 export const MAX_ATTACHED = 3;
@@ -70,7 +71,15 @@ type Props = Omit<DrawerProps, "onRole"> &
 
 type Tab = "conv" | "order";
 type Section =
-  "cust" | "veh" | "budget" | "deliv" | "add" | "sel" | "money" | "files";
+  | "cust"
+  | "veh"
+  | "budget"
+  | "deliv"
+  | "add"
+  | "weekly"
+  | "sel"
+  | "money"
+  | "files";
 type TextKey = Exclude<keyof Edits, "alts">;
 
 /** UI state that survives close/reopen. Held in module memory only, never persisted. */
@@ -277,12 +286,20 @@ function LogEntry({ message, now, role, busy, onRetry }: LogEntryProps) {
 interface SectionProps {
   id: Section;
   title: string;
+  icon?: string;
   memory: Memory;
   side?: ReactNode;
   children: ReactNode;
 }
 
-function FormSection({ id, title, memory, side, children }: SectionProps) {
+function FormSection({
+  id,
+  title,
+  icon = id,
+  memory,
+  side,
+  children,
+}: SectionProps) {
   const [open, setOpen] = useState(() => memory.sections.has(id));
   return (
     <details
@@ -296,7 +313,7 @@ function FormSection({ id, title, memory, side, children }: SectionProps) {
       }}
     >
       <summary>
-        <Icon name={id} />
+        <Icon name={icon} />
         <span className="t">{title}</span>
         <span className="side">{side}</span>
         <Icon name="chev" className="chev" />
@@ -1171,6 +1188,29 @@ export default function Drawer({
                   />
                 </label>
               </FormSection>
+
+              {staff && order.weekly && (
+                <FormSection
+                  id="weekly"
+                  title="Weekly Japan Matches"
+                  icon="mail"
+                  memory={initialMemory}
+                  side={
+                    <span className="mut">
+                      {order.weekly.subscribed ? "Subscribed" : "Not subscribed"}
+                    </span>
+                  }
+                >
+                  <WeeklyControls
+                    order={order}
+                    weekly={order.weekly}
+                    docketId={staff.docketId}
+                    now={now}
+                    busy={staff.busy}
+                    onAction={act}
+                  />
+                </FormSection>
+              )}
 
               <FormSection
                 id="sel"

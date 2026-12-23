@@ -146,7 +146,6 @@ export async function fetchNurtureLeadByToken(token: string): Promise<NurtureLea
       "id, customer_email, vehicle_year, vehicle_make, vehicle_model, vehicle_description, destination_city, marketing_consent, marketing_consent_granted_at, marketing_unsubscribed_at"
     )
     .eq("marketing_unsubscribe_token", token)
-    .eq("lead_source", "exact_quote")
     .maybeSingle<NurtureLeadContext["docket"]>();
 
   if (docketError || !docket || !docket.customer_email) {
@@ -159,7 +158,7 @@ export async function fetchNurtureLeadByToken(token: string): Promise<NurtureLea
       "id, anchor_ref, anchor_year, anchor_make, anchor_model, anchor_price_jpy, anchor_card_estimate_cad, active"
     )
     .eq("docket_id", docket.id)
-    .order("created_at", { ascending: true })
+    .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle<NurtureLeadContext["savedSearch"]>();
 
@@ -182,6 +181,8 @@ export async function recordLeadOptIn(
   token: string,
   meta: ConsentRequestMeta,
 ): Promise<NurtureLeadContext | null> {
+  if (process.env.WEEKLY_MATCHES_ENABLED === "true")
+    return changePermission(token, meta, true, "email_confirmation");
   const lead = await fetchNurtureLeadByToken(token);
   if (!lead) {
     return null;
@@ -239,10 +240,21 @@ export async function recordLeadOptIn(
   return fetchNurtureLeadByToken(token);
 }
 
+export async function changePermission(token: string, meta: ConsentRequestMeta, enabled: boolean, source: string) {
+  if (!isNurtureTokenShape(token)) return null;
+  const { data,error } = await createServerClient().rpc("weekly_permission", {
+    p_token:token, p_enabled:enabled, p_ip:meta.ip_hash, p_agent:meta.user_agent, p_source:source,
+  });
+  if (error || !data) return null;
+  return fetchNurtureLeadByToken(token);
+}
+
 export async function recordLeadUnsubscribe(
   token: string,
   meta: ConsentRequestMeta,
 ): Promise<NurtureLeadContext | null> {
+  if (process.env.WEEKLY_MATCHES_ENABLED === "true")
+    return changePermission(token, meta, false, "weekly_email_unsubscribe");
   const lead = await fetchNurtureLeadByToken(token);
   if (!lead) {
     return null;

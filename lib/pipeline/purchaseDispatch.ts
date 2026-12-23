@@ -1,5 +1,8 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
+import { weeklyEnabled } from "../nurture/preferences";
+import { CASL_SENDER_IDENTITY } from "../nurture/consent";
+import { getNurtureOptInUrl } from "../urls";
 import { UNIVERSAL_VERSION } from "@/lib/agreements/universal";
 import { createServerClient } from "@/lib/supabase/server";
 import { PipelineError, type Dispatch } from "./contract";
@@ -55,6 +58,14 @@ export async function deliveryText(id: string, order: Order, action: Dispatch) {
   const { invitation, offer, approvalKey, text } = action;
   const signOff = action.channel === "Email" ? "\n\nAdam & the JDM Rush Team\nsupport@jdmrushimports.ca" : "";
   const stale = () => new PipelineError("This request is no longer available.", 409);
+  if (action.weekly) {
+    if (!weeklyEnabled() || order.weekly?.subscribed) throw stale();
+    const { data,error } = await createServerClient().from("dockets").select("marketing_unsubscribe_token")
+      .eq("id",id).eq("marketing_consent",false).maybeSingle();
+    if (error || !data?.marketing_unsubscribe_token) throw stale();
+    return text + "\n\n" + getNurtureOptInUrl(data.marketing_unsubscribe_token) + "\n" +
+      CASL_SENDER_IDENTITY + signOff;
+  }
   if (offer) {
     if (!approvalKey || !decisionAllowed(order, action.requestId, Date.now())) throw stale();
     return text + "\n\n" + origin() + "/authorize/" + approvalKey + signOff;

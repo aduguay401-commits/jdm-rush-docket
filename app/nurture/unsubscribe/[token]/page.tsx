@@ -34,7 +34,7 @@ export default async function NurtureUnsubscribePage({ params }: UnsubscribePage
   const lead = allowed ? await recordLeadUnsubscribe(token, getConsentRequestMeta(requestHeaders)) : null;
 
   return (
-    <AuthPageShell title="Unsubscribed" subtitle="Weekly Japan Stock matches are now turned off.">
+    <AuthPageShell title={lead ? "Unsubscribed" : "Check your link"} subtitle={lead ? "Weekly Japan Matches are now turned off." : "We could not confirm your request."}>
       {!lead ? (
         <InvalidLinkCard />
       ) : (
@@ -44,7 +44,7 @@ export default async function NurtureUnsubscribePage({ params }: UnsubscribePage
               {"You won't receive weekly matches anymore."}
             </p>
             <p className="text-white/60 text-[13px] leading-relaxed mt-2">
-              {"We've removed "}{lead.docket.customer_email}{" from the weekly matches list. You'll still get transactional emails about your own quote."}
+              {"We've removed "}{lead.docket.customer_email}{" from the weekly matches list. You'll still get emails about your enquiry."}
             </p>
           </div>
         </section>

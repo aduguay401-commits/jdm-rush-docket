@@ -1,3 +1,4 @@
+import { validCriteria } from "../nurture/preferences";
 import { parseOffer } from "./purchaseRules";
 import { purchasesEnabled } from "./purchaseFlags";
 import { uuid } from "@/lib/dockets/workServer";
@@ -19,6 +20,9 @@ function allowed(action: unknown, comms: boolean): action is Action {
   const keys = (...names: string[]) =>
     Object.keys(action).every(key => key === "type" || names.includes(key));
   switch (action.type) {
+    case "weekly":
+      return comms && keys("search","invite","requestId") && validCriteria(action.search) &&
+        typeof action.invite === "boolean" && typeof action.requestId === "string" && uuid.test(action.requestId);
     case "read":
     case "restore":
     case "resolve":

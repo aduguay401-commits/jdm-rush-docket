@@ -335,3 +335,7 @@ body:has(.pipeline){background:#000;touch-action:auto}
   .pipeline #offer label select{font-size:16px}
   .pipeline #ask{min-height:44px}
 }
+
+/* weekly Japan matches: staff only, and only when the order carries weekly data */
+.pipeline .weekly{padding:0}
+.pipeline .weekly .acts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}

@@ -31,9 +31,7 @@ export async function POST(request: Request, context: UnsubscribeRouteContext) {
   const { token } = await context.params;
   const allowed = checkNurtureTokenLookupRateLimit("nurture-unsubscribe-post", request.headers);
 
-  if (allowed) {
-    await recordLeadUnsubscribe(token, getConsentRequestMeta(request.headers));
-  }
-
-  return new NextResponse(null, { status: 204 });
+  if (!allowed) return new NextResponse(null, { status: 429 });
+  const result = await recordLeadUnsubscribe(token, getConsentRequestMeta(request.headers));
+  return new NextResponse(null, { status: result ? 204 : 503 });
 }

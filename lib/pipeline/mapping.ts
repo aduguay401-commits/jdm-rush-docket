@@ -1,11 +1,17 @@
 import { PipelineError, type PipelineEvent, type StaffRecord } from "./contract";
 import { commsEnabled, replayCommunication } from "./history";
+import { currentSearch, intakeLimits, inferCriteria, weeklyEnabled, describe, type Campaign, type Criteria } from "../nurture/preferences";
 import { purchasesEnabled } from "./purchaseFlags";
 import { parseChange } from "./input";
 import { applyAction } from "./logic";
 import type { Order, Stage } from "./types";
 
 export interface LegacyRow {
+  marketing_consent?: boolean;
+  marketing_unsubscribed_at?: string | null;
+  weekly_transmission?: string;
+  weekly_mileage?: string;
+  campaigns?: Campaign[];
   id: string;
   created_at: string | null;
   status: string | null;
@@ -75,7 +81,8 @@ function legacyOrder(row: LegacyRow, signed: boolean): { order: Order; review: s
   const sent = Date.parse(row.agreement_sent_at ?? "");
   const agreement = signed && row.agreement_signed === true ? "Signed" : Number.isFinite(sent) ? "Sent" : "Not sent";
   const description = value(row.vehicle_description);
-  const vehicle = [row.vehicle_year, row.vehicle_make, row.vehicle_model].map(value).filter(Boolean).join(" ");
+  const vehicle = row.vehicle_make || row.vehicle_model
+    ? [row.vehicle_year, row.vehicle_make, row.vehicle_model].map(value).filter(Boolean).join(" ") : "";
   const budget = value(row.budget_bracket);
   // The legacy budget can be a range or free text. Keep the stated value in
   // the requirements until staff confirm a specific target or maximum.
@@ -131,6 +138,10 @@ export function mapRecord(row: LegacyRow, signed: boolean, events: PipelineEvent
       commsEnabled() && row.status === "new" && !legacy.order.archived,
   };
   let revision = 0;
+  let criteria: Criteria | null = null;
+  const initialVehicle = order.vehicle;
+  const subscribed = row.marketing_consent === true && !row.marketing_unsubscribed_at;
+  order.weekly = { subscribed, search: null };
 
   // The first write records the original stage and archive/review state.
   // Later changes in the legacy workflow must not rewrite that event history.
@@ -152,6 +163,11 @@ export function mapRecord(row: LegacyRow, signed: boolean, events: PipelineEvent
     } else if (event.baseline !== null) {
       throw invalidHistory();
     }
+    const action = event.action;
+    if (action.type === "dispatch" && action.weekly) criteria = action.weekly;
+    if (action.type === "weekly") criteria = action.search;
+    if (action.type === "edit" && action.fields?.vehicle !== undefined && action.fields.vehicle !== order.vehicle)
+      criteria = null;
     const communication = replayCommunication(order, event, at);
     if (communication) {
       order = communication;
@@ -173,5 +189,19 @@ export function mapRecord(row: LegacyRow, signed: boolean, events: PipelineEvent
     revision = event.revision;
   }
 
+  if (weeklyEnabled()) {
+    if (!criteria && order.vehicle === initialVehicle && row.vehicle_make && row.vehicle_model)
+      criteria = { make: row.vehicle_make, model: row.vehicle_model,
+        ...(Number(row.vehicle_year) ? { preferredYear: Number(row.vehicle_year) } : {}),
+        ...(row.weekly_transmission ? { transmission: row.weekly_transmission } : {}) };
+    criteria ??= inferCriteria(order.vehicle, row.weekly_transmission);
+    const search = criteria ? currentSearch(order, criteria, row.budget_bracket) : null;
+    order.weekly = { subscribed, search: intakeLimits(search, row.vehicle_year, row.weekly_mileage) };
+    for (const c of row.campaigns ?? []) order.msgs.push({
+      who: "Weekly Japan Matches", dir: "out", channel: "Email", at: Date.parse(c.sent_at),
+      text: c.inventory_refs.map((m,i) => (i+1) + ". " + describe(m)).join("\n"),
+    });
+    if (row.campaigns?.length) order.msgs.sort((a,b) => a.at - b.at);
+  } else delete order.weekly;
   return { docketId: row.id, revision, order: { ...order, purchases: purchasesEnabled() }, review: legacy.review };
 }

@@ -109,6 +109,12 @@ export function applyAction(
   }
 
   switch (action.type) {
+    case "weekly":
+      if (!order.weekly || !order.city.trim() || (action.invite && (order.weekly.subscribed || !order.email.trim())))
+        return { order, status: "Check delivery city, email and subscription first." };
+      return { order: systemMessage({ ...order, weekly: { ...order.weekly,
+        search: { ...action.search, destination: order.city } } }, role + " updated Weekly Japan Matches.", now),
+        status: action.invite ? "Confirmation link queued." : "Weekly search saved." };
     case "invite":
       if (!order.purchases || order.stage !== 2 || order.agreement !== "Not sent")
         return { order, status: "Send the agreement once from Awaiting Deposit." };

@@ -39,7 +39,8 @@ export function recordTraffic(order: Order, action: Traffic): Order {
       unread: order.unread + 1,
       ...(order.archived !== null ? { archived: null, stage: 0 as const, reviewed: false, readBy: "" as const, rush: false } : {}),
     } : {}),
-    msgs: [...order.msgs, {
+    msgs: [...order.msgs, ...(action.matchContext ? [{ who: "System", dir: "sys" as const, at: action.at,
+      channel: null, text: action.matchContext }] : []), {
       ...(inbound ? { messageId: action.channel + ":" + action.providerId } : {}),
       who: inbound ? order.name || action.contact : "Rush",
       at: action.at, channel: action.channel, text: action.text,

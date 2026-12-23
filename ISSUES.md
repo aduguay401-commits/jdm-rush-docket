@@ -1,5 +1,11 @@
 # Issues
 
+## Weekly Japan Matches staging · 2026-12-23
+
+- Keep delivery off pending a synthetic provider test, migration review, verified support mailbox permissions, approved photo origins and confirmation of sender details. Existing Monday sends stop when this release is installed without enabling its replacement.
+- Validate real ASNET labels and source freshness. Unrecognized models, unsupported destinations such as Halifax, uncertain duplicates, unsupported mileage inputs and vehicles on the age boundary can yield fewer or no matches. Review free-text restrictions manually. Photos require a customer-safe public host.
+- Review the proposed minimum price drop of both 5% and CAD 500 for repeats, 24-hour follow-up spacing and the hold on human-led dockets. Confirm unsubscribe scope for multiple dockets sharing one email. Load-test the sequential cron against supplier latency, host execution limits and full history volume before rollout. A timeout after reservation requires manual delivery reconciliation.
+
 ## Purchase release checks · 2026-12-23
 
 - Keep purchases disabled. Obtain review of the combined agreement, especially which schedule governs deposits, refunds and cancellations. Remove draft labels and bump the version together. Confirm the deposit instructions and acceptable evidence for link responses.

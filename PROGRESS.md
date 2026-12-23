@@ -1,5 +1,15 @@
 # Progress
 
+## 2026-12-23 — Phase 5 Weekly Japan Matches
+
+Local feature branches only. Collection, delivery and mailbox discovery remain disabled. No production changes or external sends.
+
+- app/api/system/{intake,quote}, app/nurture, app/api/nurture/unsubscribe and lib/nurture/{consent,enroll} cover explicit form permission, confirmation links and withdrawal. The website companion is 3de7184.
+- components/pipeline/{Drawer,StaffPipeline,WeeklyControls}, pipeline.css and lib/pipeline handle shared criteria, staff invitations, the timeline and customer replies. The Rush relay companion is 533ad66.
+- lib/nurture/{preferences,weeklyTypes,weeklyInventory,rank,weekly,replies}, lib/exchangeRate.ts and lib/emails/weeklyMatches.ts combine feeds, preserve exact selected vehicles and format an email with support enquiry links. The existing calculator supplies delivery estimates. A year without a qualifying month is held at the age boundary.
+- app/api/cron/{nurture-matches,follow-up}, supabase/migrations/20261223193911_weekly_campaigns.sql and 20261223194310_weekly_consent.sql coordinate reservations, permission and a durable ordered history. .env.example, PIPELINE.md and ISSUES.md cover configuration and staging.
+- Tests in lib/nurture and lib/emails plus scripts/staff-pipeline.mjs passed. 377 Docket tests, type-check, lint with 12 existing warnings, isolated production build and browser checks passed. Disposable PGlite verified role denial, enrollment, withdrawal, a rejected stale revision and conflicting sends. Website lint, type-check, build and 174 tests passed. Relay passed 367 existing checks, 64 bridge checks, 7 outbox tests and 9 media tests.
+
 ## 2026-12-23 — Phase 4 purchase workflow
 
 Status — local implementation on the docket-pipeline feature branch. Disabled by default. No live customer, provider, deployment or production schema changes.

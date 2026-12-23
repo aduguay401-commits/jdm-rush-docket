@@ -38,6 +38,7 @@ import { sendWhatsAppNotification } from '@/lib/whatsapp'
 import { postLeadToRush, rushWillEmail } from '@/lib/rushLead'
 import { normalizePhoneToE164 } from '@/lib/sms'
 import { getAppBaseUrl, getCustomerHomeBaseUrl } from '@/lib/urls'
+import { enrollForWeeklyMatches, formConsent } from '@/lib/nurture/enroll'
 
 type IntakePayload = {
   customer_first_name?: string
@@ -381,6 +382,13 @@ export async function POST(request: Request) {
         { status: 500 }
       )
     }
+
+    if (qualification && formConsent(request, payload.marketing_consent, isRushWhatsApp)) {
+      await enrollForWeeklyMatches(request, docket.id).catch(() => {
+        console.error('[Intake] Weekly enrollment failed', { docketId: docket.id })
+      })
+    }
+
     const fromEmail = process.env.FROM_EMAIL
     const devMode = process.env.DEV_MODE === 'true'
     const marcusEmail = devMode ? process.env.ADMIN_EMAIL : process.env.MARCUS_EMAIL

@@ -1,4 +1,6 @@
 import "server-only";
+import { weeklyEnabled } from "../nurture/preferences";
+import { identify, replyContext } from "../nurture/replies";
 import { randomUUID } from "node:crypto";
 import { uuid } from "@/lib/dockets/workServer";
 import { createServerClient } from "@/lib/supabase/server";
@@ -74,7 +76,19 @@ async function traffic(db: DB, body: Body) {
     return { docketId: d.row.id, email: order.email, phone: order.phone };
   });
   const known = all.flatMap(threads);
-  const match = routeInbound(contacts, known, { contact: raw, channel, threadId, docketId });
+  const enquiry = action?.type === "inbound" && weeklyEnabled() ? {
+    text: action.text, subject: typeof body.subject === "string" ? body.subject.slice(0,512) : undefined,
+    replyTo: typeof body.replyTo === "string" ? body.replyTo.slice(0,512) : undefined,
+  } : null;
+  // References may disambiguate two searches only after contact and thread validation.
+  const related = enquiry && (enquiry.replyTo?.startsWith("<weekly-") ||
+      /JRM-/i.test(enquiry.subject + " " + enquiry.text)) ? all.filter(d => {
+    const candidate = identify(d.row.campaigns ?? [],enquiry);
+    return candidate !== null && typeof candidate === "object";
+  }) : [];
+  const suggested = related.length === 1 ? related[0].row.id : undefined;
+  const match = related.length > 1 || (suggested && docketId && suggested !== docketId) ? null :
+    routeInbound(contacts, known, { contact: raw, channel, threadId, docketId: suggested ?? docketId });
   let docket = all.find(d => d.row.id === match);
   if (action && all.some(d => d.events.some(({ action: a }) =>
     (a.type === "inbound" || a.type === "rush") && a.channel === channel && a.providerId === action.providerId)))
@@ -97,8 +111,12 @@ async function traffic(db: DB, body: Body) {
   }
   if (!action) return gate(docket);
   const before = gate(docket);
+  if (enquiry) {
+    const context = await replyContext(docket.row.campaigns ?? [], enquiry, before.active);
+    if (context) action.matchContext = context;
+  }
   await appendEvent(db, docket, action, relay);
-  return before;
+  return before.active && action.matchContext ? { ...before, matchContext: action.matchContext } : before;
 }
 
 async function claim(db: DB) {

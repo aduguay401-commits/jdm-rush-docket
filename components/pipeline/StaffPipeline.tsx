@@ -193,6 +193,7 @@ function settle(entry: Entry): Entry {
 
 const reachesCustomer = (action: Action) =>
   action.type === "retry" ||
+  (action.type === "weekly" && action.invite) ||
   action.type === "invite" ||
   action.type === "offer" ||
   (action.type === "send" && action.channel !== "Note");
@@ -205,6 +206,7 @@ function delivery(order: Order, action: Action): string {
       ? action.messageId
       : action.type === "send" ||
           action.type === "invite" ||
+          action.type === "weekly" ||
           action.type === "offer"
         ? action.requestId
         : undefined;

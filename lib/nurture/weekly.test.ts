@@ -1,0 +1,115 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { Campaign } from "./preferences";
+import type { Listing, Snapshot } from "./weeklyTypes";
+
+vi.mock("server-only", () => ({}));
+const mock = vi.hoisted(()=>({ load:vi.fn(), inventory:vi.fn(), send:vi.fn() }));
+vi.mock("@/lib/email",()=>({sendEmail:mock.send}));
+vi.mock("@/lib/pipeline/store",()=>({load:mock.load}));
+vi.mock("./weeklyInventory",()=>({inventory:mock.inventory}));
+
+import { currentSearch, inferCriteria } from "./preferences";
+import { identify, replyContext } from "./replies";
+import { runSubscription, shortlist, weeklyCron } from "./weekly";
+import { mapRecord, type LegacyRow } from "../pipeline/mapping";
+
+const search = {make:"Toyota", model:"Chaser", destination:"Winnipeg"};
+const car:Listing = {...search,source:"japan_stock",ref:"secret-id",year:1999,available:true,
+  eligible:true,deliveredCad:22500,basis:"fixture",photoAllowed:false};
+const sub = {id:"search", docket_id:"11111111-1111-4111-8111-111111111111",email:"buyer@example.test"};
+const row = {id:sub.docket_id, status:"new", customer_email:sub.email,vehicle_make:search.make,
+  vehicle_model:search.model,destination_city:search.destination,marketing_consent:true} as LegacyRow;
+const item = {row,events:[],signed:false};
+const saved = vi.fn();
+const query = {
+  select:()=>query,eq:()=>query,is:()=>query,update:(values:unknown)=>{saved(values);return query;},
+  maybeSingle:async()=>({data:{marketing_unsubscribe_token:"fixture"}}),
+  single:async()=>({data:{id:"claim"}}),
+};
+const rpc = vi.fn();
+const db = {from:()=>query,rpc} as unknown as Parameters<typeof runSubscription>[0];
+
+beforeEach(()=>{
+  vi.resetAllMocks();
+  for(const key of ["DOCKET_PIPELINE_ENABLED","PIPELINE_COMMS_ENABLED","WEEKLY_MATCHES_ENABLED"])
+    vi.stubEnv(key,"true");
+  vi.stubEnv("NEXT_PUBLIC_APP_URL","https://example.test");
+  mock.load.mockResolvedValue([item]);
+  mock.inventory.mockResolvedValue([car]);
+  rpc.mockResolvedValue({data:"claim"});
+  mock.send.mockResolvedValue({data:{accepted:[sub.email]}});
+});
+afterEach(()=>vi.unstubAllEnvs());
+
+it("disables the scheduler without the delivery flag",async()=>{
+  vi.stubEnv("WEEKLY_DELIVERY_ENABLED","false");
+  expect(await (await weeklyCron()).json()).toEqual({disabled:true});
+});
+it("does not send when inventory is empty or removed during recheck",async()=>{
+  mock.inventory.mockResolvedValueOnce([car]).mockResolvedValue([]);
+  expect(await shortlist(search,[])).toEqual([]);
+  expect(await runSubscription(db,sub)).toBe("skipped");
+  expect(rpc).not.toHaveBeenCalled();
+});
+it("consent withdrawn during a search prevents sending",async()=>{
+  mock.load.mockResolvedValueOnce([item]).mockResolvedValue([{...item,row:{...row,marketing_consent:false}}]);
+  expect(await runSubscription(db,sub)).toBe("skipped");
+  expect(mock.send).not.toHaveBeenCalled();
+});
+it("preserves manual takeover even on an archived subscription",async()=>{
+  mock.load.mockResolvedValue([{...item,events:[{actor_role:"Adam",created_at:new Date().toISOString(),
+    revision:1,baseline:{stage:0,archived:null,reviewed:true,rush:false},action:{type:"archive",reason:"later"}}]}]);
+  expect(await runSubscription(db,sub)).toBe("skipped");
+  expect(mock.inventory).not.toHaveBeenCalled();
+});
+it("reserves a snapshot for an archived subscriber, binds message ID and suppresses retries",async()=>{
+  mock.load.mockResolvedValue([{...item,events:[{actor_role:"Adam",created_at:new Date().toISOString(),
+    revision:1,baseline:{stage:0,archived:null,reviewed:true,rush:true},action:{type:"archive",reason:"later"}}]}]);
+  expect(await runSubscription(db,sub)).toBe("sent");
+  const claim=rpc.mock.calls[0][1];
+  const sent=mock.send.mock.calls[0][0];
+  expect(sent.headers["Message-ID"]).toBe(claim.p_message);
+  expect(sent.text).toContain(claim.p_snapshots[0].reference);
+  expect(sent.html).not.toContain(car.ref);
+  expect(sent.listUnsubscribe.url).toBe("https://example.test/api/nurture/unsubscribe/fixture");
+  rpc.mockResolvedValue({data:null});
+  expect(await runSubscription(db,sub)).toBe("skipped");
+  expect(mock.send).toHaveBeenCalledOnce();
+});
+it("persists an uncertain SMTP result for reconciliation",async()=>{
+  mock.send.mockRejectedValue(new Error("timeout"));
+  expect(await runSubscription(db,sub)).toBe("unknown");
+  expect(saved).toHaveBeenCalledWith({status:"unknown",sent_at:null});
+});
+it("respects manual limits and rejects an unreadable ceiling",()=>{
+  const order=mapRecord(row,false,[]).order;
+  expect(currentSearch(order,{make:"Toyota",model:"Chaser"},"$20,000–$29,999")?.maxCad).toBe(29999);
+  expect(currentSearch({...order,max:"25k"},{make:"Toyota",model:"Chaser"})?.maxCad).toBe(25000);
+  expect(currentSearch({...order,max:"unknown"},{make:"Toyota",model:"Chaser"})).toBeNull();
+  expect(inferCriteria("Toyota Chaser Tourer V","Manual")).toMatchObject({trim:"Tourer V",transmission:"Manual"});
+});
+
+const snap = (reference:string):Snapshot=>({...car,reference,sources:[{source:car.source,ref:car.ref}]});
+const campaigns:Campaign[] = ["old","new"].map(id=>({message_id:"<weekly-"+id+">",
+  sent_at:"2026-12-01",match_config:{search},inventory_refs:[snap("JRM-A"+id.toUpperCase()),snap("JRM-B"+id.toUpperCase())]}));
+it("resolves an ordinal against its original email and asks when ambiguous",async()=>{
+  const text="What about the second one?";
+  expect(identify(campaigns,{text})).toMatch(/ask which/i);
+  expect(identify(campaigns,{text,replyTo:"<weekly-old>"})).toMatchObject({selected:{reference:"JRM-BOLD"}});
+  expect(identify(campaigns,{text,subject:"JRM-ANEW"})).toMatch(/ask which/i);
+  expect(await replyContext(campaigns,{text,replyTo:"<weekly-old>"},false)).toContain("JRM-BOLD");
+  expect(mock.inventory).not.toHaveBeenCalled();
+  mock.inventory.mockRejectedValue(new Error("offline"));
+  const result = await replyContext(campaigns,{text:"Is JRM-ANEW available?"},true);
+  expect(result).toContain("availability unconfirmed");
+  expect(result).not.toContain(car.ref);
+});
+
+it("keeps the Find My JDM description, year range, mileage and transmission together",async()=>{
+  const {order}=mapRecord({...row,vehicle_make:null,vehicle_model:null,vehicle_description:"Toyota Chaser",
+    vehicle_year:"1998–2001",weekly_mileage:"120,000 km",weekly_transmission:"Manual"},false,[]);
+  expect(order.weekly?.search).toMatchObject({make:"Toyota",model:"Chaser",minYear:1998,maxYear:2001,
+    maxKm:120000,transmission:"Manual"});
+  mock.inventory.mockResolvedValue([{...car,transmission:"Manual",km:120001}]);
+  expect(await shortlist(order.weekly!.search!,[])).toEqual([]);
+});
