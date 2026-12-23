@@ -16,7 +16,7 @@ import { mapRecord, type LegacyRow } from "../pipeline/mapping";
 const search = {make:"Toyota", model:"Chaser", destination:"Winnipeg"};
 const car:Listing = {...search,source:"japan_stock",ref:"secret-id",year:1999,available:true,
   eligible:true,deliveredCad:22500,basis:"fixture",photoAllowed:false};
-const sub = {id:"search", docket_id:"11111111-1111-4111-8111-111111111111",email:"buyer@example.test"};
+const sub = {id:"search", anchor_ref:null, docket_id:"11111111-1111-4111-8111-111111111111",email:"buyer@example.test"};
 const row = {id:sub.docket_id, status:"new", customer_email:sub.email,vehicle_make:search.make,
   vehicle_model:search.model,destination_city:search.destination,marketing_consent:true} as LegacyRow;
 const item = {row,events:[],signed:false};

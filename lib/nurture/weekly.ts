@@ -12,13 +12,13 @@ import { inventory } from "./weeklyInventory";
 import type { Match, Search, Snapshot } from "./weeklyTypes";
 
 type DB = ReturnType<typeof createServerClient>;
-type Subscription = { id:string; docket_id:string; email:string };
+type Subscription = { id:string; docket_id:string; email:string; anchor_ref:string|null };
 type Outcome = "sent" | "skipped" | "failed" | "unknown";
 
-export async function shortlist(search: Search, prior: Match[]): Promise<Snapshot[]> {
-  const initial = rank(search, await inventory(search), prior);
+export async function shortlist(search: Search, prior: Match[], anchorRef?: string | null): Promise<Snapshot[]> {
+  const initial = rank(search, await inventory(search), prior, anchorRef);
   if (!initial.length) return [];
-  const fresh = rank(search, await inventory(search, true), prior);
+  const fresh = rank(search, await inventory(search, true), prior, anchorRef);
   return fresh.filter(m => initial.some(old => old.source === m.source && old.ref === m.ref &&
     old.chassis === m.chassis && old.year === m.year)).map(m => ({
       ...m, reference: "JRM-" + randomBytes(6).toString("hex").toUpperCase(),
@@ -39,7 +39,7 @@ async function eligible(db: DB, sub: Subscription) {
 export async function runSubscription(db: DB, sub: Subscription): Promise<Outcome> {
   const before = await eligible(db,sub);
   if (!before) return "skipped";
-  const matches = await shortlist(before.search,before.prior);
+  const matches = await shortlist(before.search,before.prior,sub.anchor_ref);
   if (!matches.length) return "skipped";
   const latest = await eligible(db,sub);
   if (!latest || JSON.stringify(before) !== JSON.stringify(latest)) return "skipped";
@@ -86,7 +86,7 @@ export async function weeklyCron() {
   const cutoff = new Date(Date.now()-167*3600000).toISOString();
   let cursor = "";
   for (;;) {
-    let query = db.from("lead_saved_searches").select("id,docket_id,email,dockets!inner(id)")
+    let query = db.from("lead_saved_searches").select("id,docket_id,email,anchor_ref,dockets!inner(id)")
       .eq("active",true).eq("dockets.marketing_consent",true).is("dockets.marketing_unsubscribed_at",null)
       .or("last_sent_at.is.null,last_sent_at.lt."+cutoff).order("id").limit(100);
     if (cursor) query = query.gt("id",cursor);

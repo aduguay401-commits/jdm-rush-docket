@@ -181,12 +181,15 @@ function toMatch(listing: Listing, group: Listing[]): Match {
   };
 }
 
-export function rank(search: Search, listings: Listing[], prior: Match[]): Match[] {
+export function rank(search: Search, listings: Listing[], prior: Match[], anchorRef?: string | null): Match[] {
   // Keep the other feed's record even if it does not independently meet the
   // search, so aliases and conflicting vehicle details are still considered.
   const groups = groupListings(listings).filter(group => group.some(listing => sameModel(listing, search)));
   const matches: Match[] = [];
+  const quoted = anchorRef?.trim().toLowerCase();
   for (const group of groups) {
+    // The original quote already introduced this car, including any known ASNET alias.
+    if (quoted && group.some(item => item.source === "japan_stock" && item.ref.trim().toLowerCase() === quoted)) continue;
     if (!consistent(group) || groups.some(other => other !== group && mayOverlap(group, other))) continue;
     const candidates = group.filter(listing => meetsSearch(search, listing))
       .map(listing => toMatch(listing, group))

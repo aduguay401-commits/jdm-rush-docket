@@ -91,6 +91,17 @@ describe("rank weekly Japan matches", () => {
     ]);
   });
 
+  it("excludes the quoted car and its cross-feed alias before selecting three alternatives", () => {
+    const quoted = listing("JS0", { source: "japan_stock", chassis: "JZX100-1234567" });
+    const alias = listing("A1", { chassis: quoted.chassis });
+    const alternatives = [8, 9, 0].map(n => listing("JS" + (n + 1), {
+      source: "japan_stock", chassis: "JZX100-123456" + n, deliveredCad: 34_000,
+    }));
+    const cars = [quoted, alias, ...alternatives];
+    expect(rank(search, cars, [], " js0 ").map(car => car.ref).sort()).toEqual(["JS1", "JS9", "JS10"].sort());
+    expect(rank(search, cars, [], null)[0].sources).toHaveLength(2);
+  });
+
   it("withholds unresolved cross-source duplicate candidates", () => {
     const a = listing("A1", { chassis: "JZX100" });
     const b = listing("B1", { source: "japan_stock", chassis: "JZX100" });

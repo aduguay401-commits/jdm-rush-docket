@@ -69,6 +69,8 @@ Reviewer found that `public.customers` RLS had no authenticated self-select poli
 Stage 0.4 customer portal child-table reads and message inserts depend on `supabase/migrations/009_customer_dashboard_child_rls.sql`. Codex wrote the migration but did not apply SQL to production. Adam must apply 009 before QA performs runtime verification of `/account/research`, `/account/messages`, and customer message posting.
 
 ## Resolved
+
+- 2026-12-23 — Weekly matches repeated the vehicle from the originating quote. After excluding its group, three simultaneous local runs sent one captured email containing two distinct alternatives. The original reference was absent.
 ### 2026-07-09 - Agreement engine could send a defaulted Auction contract on quote-only dockets
 
 QA-confirmed on prod: a docket with only selected_path="quote-endpoint" (no customer path choice) showed an enabled Send Agreement button and, if sent, generated a legally-binding Auction agreement by default (pickTemplate defaulted everything non-private_dealer to Auction; the send/sign guards only checked for a truthy path). Fixed on fix/agreement-path-guard via a canonical resolveChosenPath() threaded through all five agreement path gates; quote-endpoint/null now resolve to no-path and are refused at the dashboard button, the send API, the customer sign API, and the sign page. Pending isolated gate + review + merge.

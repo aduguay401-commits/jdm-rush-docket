@@ -1,5 +1,16 @@
 # Progress
 
+## 2026-12-23 — Local customer lifecycle validation
+
+Local integration checks passed. Hosted staging remains open. Website 3de7184 and relay 533ad66 were paired with Docket 768d168 and the quote correction below.
+
+- lib/nurture/weekly.ts passes the quote reference to both inventory checks. lib/nurture/rank.ts drops the group containing that Japan Stock reference before limiting results. The original quote has no comparable delivered price history, so we exclude it even on a price change.
+- lib/nurture/rank.test.ts covers known ASNET aliases, filling three remaining places and an unrelated search. lib/nurture/weekly.test.ts supplies the nullable reference. ISSUES.md records the reproduction and retest.
+- Local Supabase services and a reconstructed baseline exercised actual migrations, staff access, shared email and WhatsApp threads, file privacy, handoff, competing saves, outbox retries and ambiguous reply assignment. Browser checks covered Adam at 1280px and Marcus at 390px.
+- Both website forms reached Docket. Captured weekly mail resolved a reply about the second vehicle. Unsubscribe preserved archive status. A real inbound reply restored the card with Rush paused. A manually linked test buyer signed in Garage. We verified the PDF hash, deposit and approval gates, a revised bid, a lost auction and a dealer purchase.
+- Real Gmail, WhatsApp, Langflow, supplier and FX integrations remain unverified. The local test used synthetic identities, inventory and provider responses. No live customer data, external delivery or deployment.
+- Verification passed with 378 tests, type-check, lint (12 warnings), an isolated production build and the staff pipeline browser suite.
+
 ## 2026-12-23 — Phase 5 Weekly Japan Matches
 
 Local feature branches only. Collection, delivery and mailbox discovery remain disabled. No production changes or external sends.
