@@ -1,5 +1,11 @@
 # Issues
 
+## Sales pipeline integration — 2026-12-23
+
+- Before connecting real data, verify effective customer column grants, agent deposit permissions and generic status handlers against the designated Adam-only activation rule. Current migration 008 is record-scoped and the existing agent docket endpoint permits a deposit update. Production permissions were not inspected.
+- Replace report-based method selection before retiring legacy report entry points. Preserve historical agreement versions, completed purchases and customer-facing links.
+- Complete a real-device review of the mobile keyboard and swipe behaviour. See PIPELINE.md for remaining integration and retirement gates.
+
 ## Staff workspace activation — 2026-12-16
 
 - Owner-run Supabase migration 020 enables team scheduling, manual contact logs and admin deal totals. See DASHBOARD_GUIDE.md. No live migration was applied during development.

@@ -1,5 +1,18 @@
 # Progress
 
+## 2026-12-23 — V2.1 sales pipeline development preview
+
+Status — implemented locally using fictional data. Staff login, role destinations, live dashboards, databases and outbound services remain unchanged.
+
+- app/preview/pipeline/page.tsx limits the new preview to development.
+- components/pipeline/{PipelinePreview,Board,Drawer,Icons}.tsx and pipeline.css implement the shared board, mobile drawer, form editing and simulated role interactions.
+- public/pipeline/ contains the Imports logo, Rush avatar, Manrope font and licence.
+- lib/pipeline/{types,fixtures,time,logic}.ts and logic.test.ts define the shared model, simulated actions and 15 new unit tests.
+- scripts/preview-board.mjs and scripts/preview-login.mjs cover desktop and mobile behaviour and mocked sign-in destinations. package.json and package-lock.json pin Playwright for local tests.
+- PIPELINE.md, README.md and ISSUES.md document setup, implementation boundaries, later integration and retirement work.
+
+Local verification passed with 136 tests, type-check, lint (13 pre-existing warnings), Chromium at 360, 375, 390, 768, 1280 and 1440 px, both simulated sign-in destinations, and an isolated production build with HTTP 404 for the preview route. Physical phones and real account sessions were not tested.
+
 ## 2026-12-16 — Inline task completion
 
 - components/work/SalesDesk.tsx adds a confirmation for owners to complete a task directly in Today, Pipeline or Table using the existing version check. It records an internal change without sending a message or counting a contact. DASHBOARD_GUIDE.md documents the shortcut.

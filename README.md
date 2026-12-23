@@ -1,3 +1,7 @@
+# JDM Rush Docket
+
+See the [sales pipeline development preview](PIPELINE.md) for local setup, browser checks and the rollout plan.
+
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
 ## Getting Started
