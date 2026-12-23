@@ -1,5 +1,16 @@
 # Progress
 
+## 2026-12-23 — Phase 4 purchase workflow
+
+Status — local implementation on the docket-pipeline feature branch. Disabled by default. No live customer, provider, deployment or production schema changes.
+
+- components/pipeline/{Drawer,StaffPipeline,PurchaseControls}.tsx and pipeline.css add invitations, offer review, photos, approval status and lost auctions.
+- lib/agreements/universal.ts, app/account/docket/[id]/sign, app/api/customer/docket/[id]/sign and lib/storage/agreements.ts reuse Garage signing with a versioned draft, ownership checks and duplicate upload cleanup.
+- app/authorize/[token] and app/api/customer/authorization/[token] provide a single-use response and private photo. lib/pipeline handles dispatch, event replay, activation, signature matching and exact-offer checks.
+- supabase/migrations/20261223180526_pipeline_purchases.sql records Garage readiness and signed evidence atomically with their respective inserts. Verified repeat installation, stale signatures, altered prices, duplicate decisions and expiry with disposable PGlite fixtures.
+- scripts/staff-pipeline.mjs and tests in lib/agreements, lib/pipeline and the signing route cover staff controls, mobile and desktop responses, competing decisions, PDF generation and evidence. The browser fixture injects signature evidence. Provider and Garage staging checks remain in ISSUES.md.
+- PIPELINE.md and .env.example document configuration and rollback. Show customer deadlines in Eastern time with the zone displayed. Only reuse a previous JPY quote for the same vehicle. Never infer a bid from the landed CAD budget.
+
 ## 2026-12-23 — Phase 3 shared communication hub
 
 Status — local implementation behind both staff and communications flags. No production migration, deployment, live messaging or account changes.

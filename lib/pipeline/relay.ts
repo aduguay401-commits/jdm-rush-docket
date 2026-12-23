@@ -6,6 +6,7 @@ import { PipelineError, type Receipt, type Traffic } from "./contract";
 import { FILE_BUCKET, MAX_FILE_BYTES, MAX_FILES_PER_MESSAGE, storeAttachment } from "./files";
 import { checkDestination, recordDelivery } from "./history";
 import { mapRecord } from "./mapping";
+import { deliveryText } from "./purchaseDispatch";
 import { normalizeContact, routeInbound, type Thread } from "./routing";
 import { appendEvent, load, type Loaded } from "./store";
 
@@ -109,14 +110,16 @@ async function claim(db: DB) {
   if (!docket) return { job: null };
   const messageId = id(data.message_id);
   const original = docket.events.find(e => e.action.type === "dispatch" && e.action.requestId === messageId);
-  if (!original || original.action.type !== "dispatch" || original.actor_role === "Relay") throw missing();
-  const { channel, contact, sender, text, files } = original.action;
+  if (!original || original.action.type !== "dispatch" || original.actor_role === "Relay" || original.actor_role === "CustomerLink") throw missing();
+  const { channel, contact, sender, files } = original.action;
+  let text: string;
   const order = snapshot(docket);
   const message = order.msgs.find(m => m.messageId === messageId);
   if (message?.deliveryStatus !== "queued") return { job: null };
   try {
     checkDestination(order, channel, contact);
     if (order.archived !== null) throw invalid();
+    text = await deliveryText(docket.row.id, order, original.action);
   } catch (e) {
     if (!(e instanceof PipelineError)) throw e;
     await appendEvent(db, docket, { type: "delivery", messageId, status: "failed" }, relay);
@@ -130,7 +133,7 @@ async function claim(db: DB) {
   const thread = threads(docket).findLast(t => t.channel === channel && t.contact === contact &&
     (t.sender === sender || (!t.sender && original.actor_role === "Marcus")));
   return { job: { docketId: docket.row.id, messageId: attemptId, channel, contact, sender, who: original.actor_role,
-    text, files, threadId: thread?.threadId ?? null } };
+    text, files: original.action.offer ? [] : files, threadId: thread?.threadId ?? null } };
 }
 
 async function delivery(db: DB, body: Body) {
@@ -152,6 +155,9 @@ async function delivery(db: DB, body: Body) {
   const message = order.msgs.find(m => m.messageId === messageId && m.dir === "out");
   if (!message) throw missing();
   if (body.op === "file") {
+    // Offer photos are available to the customer only on the active approval page.
+    if (docket.events.some(e => e.action.type === "dispatch" && e.action.requestId === messageId && e.action.offer))
+      throw missing();
     const fileId = id(body.id);
     const file = message.files?.find(f => f.id === fileId);
     if (message.deliveryStatus !== "sending" || !file || file.size > MAX_FILE_BYTES) throw missing();

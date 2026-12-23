@@ -15,7 +15,7 @@ const MAX_LICENSE_BYTES = 10 * 1024 * 1024;
 
 type SubmitState = "idle" | "submitting" | "signed";
 type WizardStep = 1 | 2 | 3 | 4;
-type AgreementType = "auction" | "dealer";
+type AgreementType = "auction" | "dealer" | "universal";
 
 type SignClientProps = {
   docketId: string;
@@ -24,6 +24,7 @@ type SignClientProps = {
   agreementText: string;
   agreementLabel: string;
   agreementType: AgreementType;
+  invitation?: { id: string; version: string };
 };
 
 function todayIsoDate() {
@@ -213,7 +214,7 @@ function BackButton({ disabled, onClick }: { disabled?: boolean; onClick: () => 
   );
 }
 
-export function SignClient({ docketId, vehicle, customerName, agreementText, agreementLabel, agreementType }: SignClientProps) {
+export function SignClient({ docketId, vehicle, customerName, agreementText, agreementLabel, agreementType, invitation }: SignClientProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const drawingRef = useRef(false);
   const agreementEndRef = useRef<HTMLDivElement | null>(null);
@@ -423,6 +424,10 @@ export function SignClient({ docketId, vehicle, customerName, agreementText, agr
     formData.set("signedDate", signedDate);
     formData.set("signatureDataUrl", signatureDataUrl);
     formData.set("license", license);
+    if (invitation) {
+      formData.set("invitationId", invitation.id);
+      formData.set("version", invitation.version);
+    }
 
     const response = await fetch(`/api/customer/docket/${encodeURIComponent(docketId)}/sign`, {
       method: "POST",
@@ -447,7 +452,7 @@ export function SignClient({ docketId, vehicle, customerName, agreementText, agr
         </div>
         <h2 className="text-white text-[24px] font-extrabold tracking-tight">Agreement Signed</h2>
         <p className="mt-3 text-white/55 text-[13px] leading-relaxed">
-          Your signed agreement for {vehicle} has been stored securely. A copy was emailed to you.
+          Your signed agreement for {vehicle} has been stored securely. {invitation ? "Find it in your document vault." : "A copy was emailed to you."}
         </p>
         <div className="mt-6 grid gap-3 sm:grid-cols-2">
           <a href="/account" className="inline-flex items-center justify-center gap-2 border border-[#E55125] bg-[#E55125] px-4 py-3 text-[13px] font-bold uppercase text-white transition hover:brightness-110">
@@ -654,7 +659,7 @@ export function SignClient({ docketId, vehicle, customerName, agreementText, agr
               </div>
 
               <div className="mt-5 border border-[#E55125]/20 bg-[#E55125]/10 p-4 text-[12px] leading-relaxed text-white/70">
-                Your signed agreement will be saved to Documents in your My JDM Garage and emailed to you.
+                Your signed agreement will be saved to Documents in your My JDM Garage{invitation ? "." : " and emailed to you."}
               </div>
 
               {submitError && <p className="mt-4 text-[12px] text-red-300">{submitError}</p>}

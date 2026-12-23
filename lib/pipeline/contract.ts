@@ -1,4 +1,4 @@
-import type { Action, Attachment, Edits, Order, Role, Stage } from "./types";
+import type { Action, AgreementSnapshot, Attachment, Edits, Offer, Order, Role, Stage } from "./types";
 
 export interface StaffRecord {
   docketId: string;
@@ -33,6 +33,9 @@ export type ReceivedFile = {
 };
 export type Dispatch = {
   type: "dispatch";
+  invitation?: AgreementSnapshot;
+  offer?: Offer;
+  approvalKey?: string;
   channel: Medium;
   contact: string;
   requestId: string;
@@ -48,10 +51,16 @@ export type Receipt = {
   providerId?: string;
   threadId?: string;
 };
+export interface Decision {
+  type: "decision";
+  approvalId: string;
+  decision: "authorized" | "declined";
+  offer: Offer;
+}
 export interface PipelineEvent {
   revision: number;
-  actor_role: Role | "Relay";
-  action: Action | Traffic | Receipt | Dispatch | ReceivedFile | { type: "handoff"; fields: Edits };
+  actor_role: Role | "Relay" | "CustomerLink";
+  action: Action | Decision | Traffic | Receipt | Dispatch | ReceivedFile | { type: "handoff"; fields: Edits };
   created_at: string;
   baseline: { rush?: boolean; stage: Stage; archived: string | null; reviewed: boolean } | null;
 }

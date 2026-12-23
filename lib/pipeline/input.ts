@@ -1,3 +1,5 @@
+import { parseOffer } from "./purchaseRules";
+import { purchasesEnabled } from "./purchaseFlags";
 import { uuid } from "@/lib/dockets/workServer";
 import { STAGES } from "./types";
 import { EDITABLE_TEXT_FIELDS } from "./logic";
@@ -26,6 +28,15 @@ function allowed(action: unknown, comms: boolean): action is Action {
         Number.isInteger(action.stage) && action.stage >= 0 && action.stage < STAGES.length;
     case "readiness":
       return keys("ready") && typeof action.ready === "boolean";
+    case "lost":
+      return keys("approvalId") && typeof action.approvalId === "string" && uuid.test(action.approvalId);
+    case "invite":
+    case "offer":
+      return comms && purchasesEnabled() &&
+        (action.channel === "Email" || action.channel === "WhatsApp") &&
+        typeof action.requestId === "string" && uuid.test(action.requestId) &&
+        (action.type === "invite" ? keys("channel", "requestId") :
+          keys("channel", "requestId", "offer") && !!parseOffer(action.offer, Date.now()));
     case "take":
     case "resume":
       return comms && keys();

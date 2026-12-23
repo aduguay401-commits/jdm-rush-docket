@@ -11,7 +11,9 @@ const origin = "http://127.0.0.1:3423";
 const id = "340ee500-dfd2-458e-84f1-cb93fb892bbf";
 const people = { adam: "admin", marcus: "agent", buyer: "customer" };
 const events = [];
+const signatures = [];
 const storedFiles = [];
+const photo = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
 const held = [];
 const wrongId = "640ee500-dfd2-458e-84f1-cb93fb892bbf";
 const db = createServer(async (req, res) => {
@@ -42,6 +44,13 @@ const db = createServer(async (req, res) => {
     for await (const chunk of req) assert(chunk.length > 0);
     return send(200, { Key: pathname });
   }
+  if (pathname.startsWith("/storage/v1/object/") && req.method === "GET" &&
+      storedFiles.some(file => file.mime === "image/png" && pathname.endsWith("/"+id+"/"+file.id))) {
+    res.writeHead(200, {"content-type":"image/png"});
+    return res.end(photo);
+  }
+  if (pathname === "/rest/v1/pipeline_files" && req.method === "GET")
+    return send(200,storedFiles.filter(f => searchParams.get("id")?.includes(f.id)));
   if (pathname === "/rest/v1/pipeline_files" && req.method === "POST") {
     let raw = "";
     for await (const chunk of req) raw += chunk;
@@ -59,13 +68,16 @@ const db = createServer(async (req, res) => {
       searchParams.get("action->>" + k) === "eq." + e.action[k]));
     return send(200, found.map(({ docket_id }) => ({ docket_id })));
   }
+  if (pathname === "/rest/v1/pipeline_events" && searchParams.has("action->>approvalKey"))
+    return send(200,events.filter(e => e.action.approvalKey && searchParams.get("action->>approvalKey")==="eq."+e.action.approvalKey));
   const latest = events.findLast(e => ["dispatch","retry","delivery"].includes(e.action.type))?.action;
   const tables = {
     "/rest/v1/pipeline_unmatched": held,
     "/rest/v1/pipeline_pending": latest && latest.type !== "delivery" ?
       [{ docket_id: id, message_id: latest.requestId ?? latest.messageId }] : [],
     "/rest/v1/pipeline_events": events,
-    "/rest/v1/agreement_signatures": [],
+    "/rest/v1/agreement_signatures": signatures,
+    "/rest/v1/customers": [],
     "/rest/v1/dockets": [{
       id, created_at: new Date().toISOString(), status: "new",
       customer_first_name: "Test", customer_last_name: "Buyer",
@@ -86,6 +98,8 @@ const startServer = (comms) => spawn(process.execPath, ["node_modules/next/dist/
     PATH: process.env.PATH, NODE_ENV: "production", DEV_MODE: "true",
     NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:59979",
     NEXT_PUBLIC_SUPABASE_ANON_KEY: "preview-only", SUPABASE_SERVICE_ROLE_KEY: "fixture-only",
+    PIPELINE_PUBLIC_ORIGIN: origin, PIPELINE_PURCHASES_ENABLED: String(comms),
+    PIPELINE_AGREEMENT_VERSION: "universal-draft-1", PIPELINE_DEPOSIT_INSTRUCTIONS: "Fixture instructions",
     DOCKET_BRIDGE_TOKEN: "x".repeat(32),
     DOCKET_PIPELINE_ENABLED: "true", PIPELINE_COMMS_ENABLED: String(comms), PIPELINE_ADAM_USER_ID: "adam", PIPELINE_MARCUS_USER_ID: "marcus",
   },
@@ -287,6 +301,92 @@ try {
   });
   assert.equal(rejected.status(), 409);
   console.log("Enabled communications: inbound, takeover, drafts, notes, queued email, delivery errors and layouts passed.");
+  const save = async (action, status = 200, page = desktop) => {
+    const result = await page.request.patch(endpoint, {
+      headers: { "X-Pipeline-Role": page === desktop ? "Adam" : "Marcus" },
+      data: { docketId: id, revision: events.length, action },
+    });
+    assert.equal(result.status(), status, await result.text());
+    return result.json();
+  };
+  await save({type:"move",stage:2});
+  await save({type:"invite",channel:"Email",requestId:crypto.randomUUID()});
+  const invite = events.at(-1).action.invitation;
+  const invitationJob = (await relay({op:"claim"})).job;
+  assert(invitationJob.text.includes("/account/register?") && invitationJob.text.includes("Fixture instructions"));
+  await relay({...failure,messageId:invitationJob.messageId,status:"sent"});
+  await save({type:"deposit",amount:"500",date:"2026-01-01"});
+  await save({type:"move",stage:3},400);
+  signatures.push({docket_id:id,signed_at:new Date().toISOString(),pdf_hash:"a".repeat(64),
+    agreement_type:"universal",metadata:{invitation_id:invite.id,version:invite.version}});
+  await save({type:"move",stage:3},403,mobile);
+  await save({type:"move",stage:3});
+  await save({type:"move",stage:4},400);
+  await desktop.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await desktop.locator("#ask").click();
+  await desktop.getByLabel("Exact vehicle").fill("Honda Fit");
+  await desktop.getByLabel("Vehicle identifier").fill("LOT-250");
+  await desktop.getByRole("combobox",{name:"Method"}).selectOption("auction");
+  await desktop.getByLabel(/JPY/).first().fill("750000");
+  await desktop.getByLabel("Send approval request through").selectOption("Email");
+  await desktop.locator('#offer input[type=file]').setInputFiles({name:"fit.png",mimeType:"image/png",buffer:photo});
+  await desktop.getByRole("button",{name:"Review",exact:true}).click();
+  await delay(700);
+  const queuedOffer = desktop.waitForResponse(r => r.url() === endpoint && r.request().method() === "PATCH");
+  await desktop.getByRole("button",{name:"Send Email request"}).click();
+  assert.equal((await queuedOffer).status(),200);
+  const customer = await browser.newPage({viewport:{width:390,height:844}});
+  customer.setDefaultTimeout(4500);
+  await customer.route("**/*",route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  const claimOffer = async () => {
+    const dispatch = events.at(-1).action;
+    assert(!JSON.stringify(await (await desktop.request.get(endpoint)).json()).includes(dispatch.approvalKey));
+    const job = (await relay({op:"claim"})).job;
+    assert(job.text.includes("/authorize/"+dispatch.approvalKey));
+    assert.deepEqual(job.files,[]);
+    await relay({...failure,messageId:job.messageId,status:"sent"});
+    const url = origin+"/authorize/"+dispatch.approvalKey;
+    const api = origin+"/api/customer/authorization/"+dispatch.approvalKey;
+    const respond = () => customer.request.post(api,{data:{id:dispatch.requestId,decision:"authorized"}});
+    return {url,api,respond,dispatch};
+  };
+  const bid = await claimOffer();
+  const beforeGet = events.length;
+  await customer.goto(bid.url);
+  assert.equal(events.length,beforeGet);
+  assert(bid.dispatch.offer.photoId);
+  assert.equal((await customer.request.get(bid.api+"/photo")).status(),200);
+  assert(await customer.evaluate(() => document.body.scrollWidth <= innerWidth));
+  assert.equal((await customer.request.post(bid.api,{data:{id:bid.dispatch.requestId,decision:"authorized",jpy:1}})).status(),400);
+  await customer.getByText("Authorize Bid",{exact:true}).click();
+  await customer.getByText("Bid authorized",{exact:true}).waitFor();
+  assert.equal((await bid.respond()).status(),409);
+  assert.equal((await customer.request.get(bid.api+"/photo")).status(),404);
+  await save({type:"lost",approvalId:bid.dispatch.requestId},200,mobile);
+  await save({type:"move",stage:4},400);
+  const dealer = async jpy => {
+    await save({type:"offer",channel:"Email",requestId:crypto.randomUUID(),
+      offer:{method:"dealer",vehicle:"Honda Fit",identifier:"STOCK-3",jpy}});
+    return claimOffer();
+  };
+  const old = await dealer(780000);
+  const revised = await dealer(800000);
+  assert.equal((await old.respond()).status(),409);
+  await customer.setViewportSize({width:1280,height:900});
+  await customer.goto(revised.url);
+  await customer.getByText("Decline",{exact:true}).click();
+  await customer.getByText("Offer declined",{exact:true}).waitFor();
+  await save({type:"move",stage:4},400);
+  const accepted = await dealer(760000);
+  assert.deepEqual((await Promise.all([accepted.respond(),accepted.respond()])).map(r=>r.status()).sort(),[200,409]);
+  const purchased = await save({type:"move",stage:4},200,mobile);
+  assert.equal(purchased.record.order.approval.jpy,760000);
+  assert.equal(purchased.record.order.approval.status,"authorized");
+  assert(purchased.record.order.msgs.some(m => m.files?.some(f => f.id === bid.dispatch.offer.photoId)));
+  await save({type:"edit",fields:{selected:"Different vehicle"}},400);
+  const archived = await save({type:"archive",reason:"Complete"});
+  assert.equal(archived.record.order.approval.status,"authorized");
+  console.log("Invitation, activation, mobile approval, lost auction, supersession, decline, simultaneous decisions and purchase passed.");
 } finally {
   server.kill();
   db.close();

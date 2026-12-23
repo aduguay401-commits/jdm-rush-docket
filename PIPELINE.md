@@ -86,3 +86,17 @@ This section supersedes the staff milestone's notes-only limitation when communi
 ### Verification
 
 Run the offline staff fixture as described above. It checks both feature states and uses the real Next.js API against loopback services. The relay repository contains separate offline provider tests. Never use the fixture against a production build configured for real providers.
+
+## Phase 4 · Purchase agreement and vehicle approval
+
+Keep the workflow disabled for production. Use synthetic accounts and loopback providers for local review. Apply `20261223180526_pipeline_purchases.sql` after 022 in an isolated database. This adds event constraints, unique indexes and triggers. Check the staging signature schema accepts universal as text, confirm service-role grants and verify that customer roles cannot write signature evidence. Never reapply 022 over the purchase migration.
+
+With the staff and communications flags enabled, set `PIPELINE_PURCHASES_ENABLED=true`. Configure `PIPELINE_PUBLIC_ORIGIN` as the HTTPS Garage origin without a trailing slash. Local fixtures may use HTTP on loopback. Set `PIPELINE_AGREEMENT_VERSION` to the reviewed document version and supply the approved `PIPELINE_DEPOSIT_INSTRUCTIONS`. The current universal-draft-1 is for fixtures only. Review and version both schedules together before release.
+
+1. In Awaiting Deposit, send the agreement invitation and instructions together. Check the customer's Garage email first. The invitation freezes customer and vehicle details. Garage shows it as ready when queued. Delivery receipts appear separately in the conversation. A failed dispatch can be retried by its sender.
+2. The invited customer signs through Garage and provides their licence. The signed PDF stays in the document vault. The signature and signed flag are recorded in one database transaction. Existing legacy agreements retain their original path. Only Adam can confirm a deposit and activate a signed, funded order.
+3. Request approval on the active order. A prior JPY quote can prefill a revision of the same vehicle. Changing vehicle, identifier or method clears the price. Review the exact offer and send through email or an open WhatsApp conversation. The relay receives the unique link. Keep approval URLs out of logs and analytics.
+4. A GET displays the offer. Only an explicit POST records a decision. The link and optional private photo stop working after a response, replacement or expiry. Expiry limits response time. An accepted offer remains authorized after its response deadline. A link records possession and cannot independently identify the person responding.
+5. Both staff members see decisions. Either can mark an authorized auction lost and continue searching, or record a purchase against the approved offer. Historical messages and photos remain on file.
+
+Run `node scripts/staff-pipeline.mjs` from an isolated production build using loopback fixtures as described above. It simulates signature evidence. Signing tests separately verify identity checks and PDF generation. For rollback, stop new sends, reconcile pending jobs and outstanding links, and disable purchases. Retain the event history and migration. Disabling purchases also disables public links and returns the board to earlier stage rules for orders without offers. Pause staff writes during rollback.

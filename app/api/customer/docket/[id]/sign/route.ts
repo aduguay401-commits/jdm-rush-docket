@@ -3,8 +3,12 @@ import { headers } from "next/headers";
 import { signAgreementPdf } from "@/lib/agreements/sign";
 import { fillAgreementTemplate } from "@/lib/agreements/fillTemplate";
 import { pickTemplate, resolveChosenPath } from "@/lib/agreements/templates";
+import { UNIVERSAL_VERSION, universalText } from "@/lib/agreements/universal";
+import { getCurrentCustomerSession } from "@/lib/customer/auth";
+import { getInvitation } from "@/lib/pipeline/agreementServer";
+import type { AgreementSnapshot } from "@/lib/pipeline/types";
 import { MAX_LICENSE_BYTES, getLicenseExtension, uploadLicenseDocument, uploadSignatureImage } from "@/lib/storage/licenses";
-import { uploadSignedAgreementPdf } from "@/lib/storage/agreements";
+import { removeRejectedSigningUploads, uploadSignedAgreementPdf } from "@/lib/storage/agreements";
 import { buildSignedAgreementEmail } from "@/lib/emails/signedAgreement";
 import { sendEmail } from "@/lib/email";
 import { createServerClient } from "@/lib/supabase/server";
@@ -60,6 +64,21 @@ function getClientIp(headersList: Headers) {
   return headersList.get("x-forwarded-for")?.split(",")[0]?.trim() || headersList.get("x-real-ip") || null;
 }
 
+// Universal signing is for the bound customer only. Staff can read every docket, so RLS is not enough.
+async function isInvitedCustomer(docketId: string, invitationEmail: string) {
+  const { user, isCustomer } = await getCurrentCustomerSession();
+  const email = user?.email?.trim().toLowerCase();
+  if (!user || !isCustomer || !email || email !== invitationEmail.trim().toLowerCase()) return false;
+
+  const supabase = createServerClient();
+  const [customer, docket] = await Promise.all([
+    supabase.from("customers").select("id").eq("auth_user_id", user.id).maybeSingle<{ id: string }>(),
+    supabase.from("dockets").select("customer_id").eq("id", docketId).maybeSingle<{ customer_id: string | null }>(),
+  ]);
+  if (customer.error || docket.error) throw new Error("Unable to verify docket ownership");
+  return Boolean(customer.data) && docket.data?.customer_id === customer.data?.id;
+}
+
 export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> }
@@ -86,12 +105,22 @@ export async function POST(
     return jsonError("Not authorized for this docket", 403);
   }
 
+  let invitation: AgreementSnapshot | null = null;
+  try {
+    invitation = await getInvitation(docket.id);
+    if (invitation && !(await isInvitedCustomer(docket.id, invitation.email))) {
+      return jsonError("Not authorized for this docket", 403);
+    }
+  } catch {
+    return jsonError("Unable to verify the agreement invitation", 500);
+  }
+
   if (docket.agreement_signed) {
     return jsonError("Agreement is already signed", 409);
   }
 
   const chosenPath = resolveChosenPath({ chosen_path: docket.chosen_path, selected_path: docket.selected_path });
-  if (!chosenPath) {
+  if (!invitation && !chosenPath) {
     return jsonError("A purchase path must be selected before this agreement can be signed", 400);
   }
 
@@ -100,6 +129,15 @@ export async function POST(
     formData = await request.formData();
   } catch {
     return jsonError("Unable to read signing form data", 400);
+  }
+
+  if (
+    invitation &&
+    (formString(formData, "invitationId") !== invitation.id ||
+      formString(formData, "version") !== invitation.version ||
+      invitation.version !== UNIVERSAL_VERSION)
+  ) {
+    return jsonError("This agreement has changed. Reload the page and review it again.", 409);
   }
 
   const signedByName = formString(formData, "signedByName");
@@ -134,11 +172,15 @@ export async function POST(
 
   const headersList = await headers();
   const customerEmail = auth.user.email ?? docket.customer_email ?? "unknown@email.com";
-  const template = pickTemplate(docket);
+  const template = invitation
+    ? { type: "universal", label: "Universal", body: "" }
+    : pickTemplate(docket);
   if (!template) {
     return jsonError("A purchase path must be selected before this agreement can be signed", 400);
   }
-  const filledAgreementMarkdown = fillAgreementTemplate(template.body, docket, { customer_address: address.full });
+  const filledAgreementMarkdown = invitation
+    ? universalText(invitation, address.full)
+    : fillAgreementTemplate(template.body, docket, { customer_address: address.full });
   const signedAt = new Date().toISOString();
   const ipAddress = getClientIp(headersList);
   const userAgent = headersList.get("user-agent");
@@ -189,16 +231,25 @@ export async function POST(
     license_path: licensePath,
     metadata: {
       signed_date: signedDate,
-      vehicle: buildVehicle(docket),
+      vehicle: invitation ? invitation.vehicle : buildVehicle(docket),
       template_label: template.label,
+      ...(invitation ? { invitation_id: invitation.id, version: invitation.version } : {}),
     },
   });
 
   if (insertError) {
     if (insertError.code === "23505") {
+      if (invitation) {
+        await removeRejectedSigningUploads({ pdfPath, documentPaths: [licensePath, signatureImagePath] });
+      }
       return jsonError("Agreement is already signed", 409);
     }
     return jsonError(insertError.message, 500);
+  }
+
+  // The universal signature trigger updates the docket atomically. Garage serves the PDF.
+  if (invitation) {
+    return Response.json({ success: true, pdfHash: signedPdf.sha256 });
   }
 
   const { error: updateError } = await serviceSupabase

@@ -4,13 +4,26 @@ import { notFound } from "next/navigation";
 import { AccountHeader } from "@/app/account/_components/header";
 import { fillAgreementTemplate } from "@/lib/agreements/fillTemplate";
 import { pickTemplate, resolveChosenPath } from "@/lib/agreements/templates";
+import { UNIVERSAL_VERSION, universalText } from "@/lib/agreements/universal";
 import {
   getCustomerPortalContext,
   getDocketHref,
   getVehicleLabel,
 } from "@/lib/customer/dashboard";
+import { getInvitation } from "@/lib/pipeline/agreementServer";
 
 import { SignClient } from "./SignClient";
+
+function OutdatedInvitation() {
+  return (
+    <section className="bg-black border border-amber-400/20 p-6 sm:p-8 text-center">
+      <h1 className="text-white text-[24px] font-extrabold tracking-tight">Agreement Not Ready</h1>
+      <p className="mt-3 text-white/55 text-[13px] leading-relaxed">
+        This agreement has been updated since your invitation. Contact support@jdmrushimports.ca for a new one.
+      </p>
+    </section>
+  );
+}
 
 function MissingPurchasePath({ vehicle }: { vehicle: string }) {
   return (
@@ -26,7 +39,7 @@ function MissingPurchasePath({ vehicle }: { vehicle: string }) {
   );
 }
 
-function AlreadySigned({ vehicle }: { vehicle: string }) {
+function AlreadySigned({ vehicle, emailed }: { vehicle: string; emailed: boolean }) {
   return (
     <section className="bg-black border border-emerald-400/20 p-6 sm:p-8 text-center">
       <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center border border-emerald-400/40 bg-emerald-400/10 text-2xl text-emerald-300">
@@ -34,7 +47,7 @@ function AlreadySigned({ vehicle }: { vehicle: string }) {
       </div>
       <h1 className="text-white text-[24px] font-extrabold tracking-tight">Agreement Signed</h1>
       <p className="mt-3 text-white/55 text-[13px] leading-relaxed">
-        The purchase agreement for {vehicle} has already been signed. A copy was emailed to you and is available in your document vault.
+        The purchase agreement for {vehicle} has already been signed. {emailed ? "A copy was emailed to you and is" : "It is"} available in your document vault.
       </p>
       <Link
         href="/account/documents"
@@ -61,12 +74,19 @@ export default async function SignAgreementPage({
 
   if (!docket) notFound();
 
-  const vehicle = getVehicleLabel(docket);
+  // The page context only returns a customer's own dockets; the invitation must also match their email.
+  const invited = await getInvitation(docket.id);
+  if (invited && invited.email.trim().toLowerCase() !== context.user.email?.trim().toLowerCase()) notFound();
+  const invitation = invited?.version === UNIVERSAL_VERSION ? invited : null;
+
+  const vehicle = invited?.vehicle ?? getVehicleLabel(docket);
   const messagesHref = getDocketHref("/account/messages", docket.id);
   const carHref = getDocketHref("/account/car", docket.id);
   const chosenPath = resolveChosenPath({ chosen_path: docket.chosen_path, selected_path: docket.selected_path });
   const template = chosenPath ? pickTemplate(docket) : null;
-  const agreementText = template
+  const agreementText = invitation
+    ? universalText(invitation, "Address provided in the signing form below")
+    : template
     ? fillAgreementTemplate(template.body, docket, {
         customer_address: "Address provided in the signing form below",
       })
@@ -92,7 +112,19 @@ export default async function SignAgreementPage({
       <main id="main-content" className="max-w-[100vw] overflow-x-clip px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
         <div className="max-w-[1200px] mx-auto">
           {docket.agreement_signed ? (
-            <AlreadySigned vehicle={vehicle} />
+            <AlreadySigned vehicle={vehicle} emailed={!invited} />
+          ) : invitation ? (
+            <SignClient
+              docketId={docket.id}
+              vehicle={vehicle}
+              customerName={invitation.name}
+              agreementText={agreementText}
+              agreementLabel="Universal (draft)"
+              agreementType="universal"
+              invitation={{ id: invitation.id, version: invitation.version }}
+            />
+          ) : invited ? (
+            <OutdatedInvitation />
           ) : !template ? (
             <MissingPurchasePath vehicle={vehicle} />
           ) : (

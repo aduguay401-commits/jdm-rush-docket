@@ -23,6 +23,12 @@ import type { StaffMark } from "./Board";
 import Drawer, { FILES_ENDPOINT, MAX_ATTACHED } from "./Drawer";
 import type { StaffDraft, StaffDrawer } from "./Drawer";
 import { IconSprite } from "./Icons";
+import { readOffer, startOffer } from "./PurchaseControls";
+import type {
+  CustomerChannel,
+  OfferChange,
+  OfferDraft,
+} from "./PurchaseControls";
 import "./pipeline.css";
 
 const ENDPOINT = "/api/agent/pipeline";
@@ -51,14 +57,17 @@ const LABELS: Record<FieldKey, string> = {
   selected: "Vehicle",
 };
 
-type CustomerChannel = Exclude<Channel, "Note">;
-
 interface Draft extends StaffDraft {
   /**
    * The last customer send tried from this draft. The same content keeps its id,
    * so trying again after a lost response cannot send it twice.
    */
   request?: { id: string; text: string; fileIds: string[] };
+}
+
+/** An approval request keeps its id while its content is the same, like a message. */
+interface PendingOffer extends OfferDraft {
+  request?: { id: string; key: string };
 }
 
 interface Entry {
@@ -80,6 +89,10 @@ interface Entry {
   error: string;
   /** Unsent messages, one per channel. */
   compose: Record<Channel, Draft>;
+  /** Unsent approval request. */
+  offer: PendingOffer | null;
+  /** The last agreement send tried, reused when the same send is tried again. */
+  invite: { id: string; channel: CustomerChannel } | null;
 }
 
 interface State {
@@ -144,6 +157,7 @@ function accept(entry: Entry, incoming: StaffRecord, saved?: Edits): Entry {
 const EMPTY: Draft = { text: "", files: [], uploading: 0 };
 
 const composing = (entry: Entry) =>
+  Boolean(entry.offer?.touched || entry.offer?.uploading) ||
   Object.values(entry.compose).some(
     (draft) => draft.text.trim() || draft.files.length || draft.uploading,
   );
@@ -158,7 +172,7 @@ function sentFrom(draft: Draft, text: string, fileIds: string[]): Draft {
   };
 }
 
-/** Clears a draft whose send was stored although its response was lost. */
+/** Clears a message or approval draft whose send was stored although its response was lost. */
 function settle(entry: Entry): Entry {
   const compose = { ...entry.compose };
   for (const channel of ["Email", "WhatsApp"] as const) {
@@ -169,11 +183,18 @@ function settle(entry: Entry): Entry {
     )
       compose[channel] = sentFrom(compose[channel], tried.text, tried.fileIds);
   }
-  return { ...entry, compose };
+  const asked = entry.offer?.request?.id;
+  const { approval, msgs } = entry.record.order;
+  const stored =
+    asked !== undefined &&
+    (approval?.id === asked || msgs.some((message) => message.messageId === asked));
+  return { ...entry, compose, offer: stored ? null : entry.offer };
 }
 
 const reachesCustomer = (action: Action) =>
   action.type === "retry" ||
+  action.type === "invite" ||
+  action.type === "offer" ||
   (action.type === "send" && action.channel !== "Note");
 
 /** Describes a customer send from the delivery state the server returned. */
@@ -182,7 +203,9 @@ function delivery(order: Order, action: Action): string {
   const id =
     action.type === "retry"
       ? action.messageId
-      : action.type === "send"
+      : action.type === "send" ||
+          action.type === "invite" ||
+          action.type === "offer"
         ? action.requestId
         : undefined;
   const message = out.find((m) => id && m.messageId === id) ?? out.at(-1);
@@ -321,6 +344,8 @@ class Session {
       conflicts: [],
       error: "",
       compose: { Email: EMPTY, WhatsApp: EMPTY, Note: EMPTY },
+      offer: null,
+      invite: null,
     };
   }
 
@@ -483,6 +508,59 @@ class Session {
     });
   };
 
+  editOffer = (id: number, change: OfferChange | null) => {
+    const entry = this.byId(id);
+    if (entry)
+      this.update(entry.docketId, (e) => ({
+        offer: change && { ...(e.offer ?? startOffer(view(e))), ...change },
+      }));
+  };
+
+  offerPhoto = async (id: number, file: File) => {
+    const entry = this.byId(id);
+    if (!entry?.offer || entry.offer.uploading) return;
+    const { docketId } = entry;
+    const change = (fields: Partial<OfferDraft>) =>
+      this.update(docketId, ({ offer }) => ({
+        offer: offer && { ...offer, ...fields },
+      }));
+    this.say("");
+    change({ uploading: true });
+    const result = await upload(this.state.role, docketId, file);
+    if (typeof result === "string") {
+      change({ uploading: false });
+      this.say(`${file.name}: ${result}`, true);
+    } else change({ uploading: false, touched: true, photo: result });
+  };
+
+  sendOffer = (id: number, channel: CustomerChannel): Promise<boolean> => {
+    const entry = this.byId(id);
+    if (!entry?.offer) return Promise.resolve(false);
+    const offer = readOffer(entry.offer, Date.now());
+    if (typeof offer === "string") {
+      this.say(offer, true);
+      return Promise.resolve(false);
+    }
+    const key = JSON.stringify([channel, offer]);
+    const { request: last } = entry.offer;
+    const tried = last?.key === key ? last : { id: crypto.randomUUID(), key };
+    this.update(entry.docketId, (e) => ({
+      offer: e.offer && { ...e.offer, request: tried },
+    }));
+    return this.act(id, { type: "offer", channel, requestId: tried.id, offer });
+  };
+
+  invite = (id: number, channel: CustomerChannel): Promise<boolean> => {
+    const entry = this.byId(id);
+    if (!entry) return Promise.resolve(false);
+    const tried =
+      entry.invite?.channel === channel
+        ? entry.invite
+        : { id: crypto.randomUUID(), channel };
+    this.update(entry.docketId, () => ({ invite: tried }));
+    return this.act(id, { type: "invite", channel, requestId: tried.id });
+  };
+
   /** Resolves true once the server has stored the action. */
   act = async (id: number, action: Action): Promise<boolean> => {
     const entry = this.byId(id);
@@ -560,6 +638,11 @@ class Session {
       this.draft(docketId, action.channel, (draft) =>
         sentFrom(draft, action.text, action.fileIds ?? []),
       );
+    if (action.type === "offer")
+      this.update(docketId, ({ offer }) => ({
+        offer: offer?.request?.id === action.requestId ? null : offer,
+      }));
+    if (action.type === "invite") this.update(docketId, () => ({ invite: null }));
     const { selected } = this.state;
     this.set({
       now: Date.now(),
@@ -819,6 +902,11 @@ export default function StaffPipeline({
         onDetach: (channel, fileId) =>
           session.detach(active.id, channel, fileId),
         onSend: (channel) => void session.send(active.id, channel),
+        offer: active.offer,
+        onOffer: (change) => session.editOffer(active.id, change),
+        onOfferPhoto: (file) => void session.offerPhoto(active.id, file),
+        onSendOffer: (channel) => void session.sendOffer(active.id, channel),
+        onInvite: (channel) => void session.invite(active.id, channel),
         busy: active.busy,
         saveLine: saveLine(active),
         stale: active.stale,

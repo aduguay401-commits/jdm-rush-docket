@@ -31,7 +31,31 @@ export interface Deposit {
   date: string;
   by: Role;
 }
+export interface AgreementSnapshot {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  vehicle: string;
+  version: string;
+}
+export interface Offer {
+  vehicle: string;
+  identifier: string;
+  method: "auction" | "dealer";
+  jpy: number;
+  photoId?: string;
+  expiresAt?: string;
+}
+export interface Approval extends Offer {
+  id: string;
+  status: "pending" | "authorized" | "declined" | "lost" | "superseded";
+  requestedAt: number;
+  decidedAt?: number;
+}
 export interface Order {
+  purchases?: boolean;
+  approval?: Approval;
   comms?: boolean;
   id: number;
   created: number;
@@ -86,6 +110,9 @@ export type Edits = Partial<
   >
 >;
 export type Action =
+  | { type: "invite"; channel: "Email" | "WhatsApp"; requestId: string }
+  | { type: "offer"; channel: "Email" | "WhatsApp"; requestId: string; offer: Offer }
+  | { type: "lost"; approvalId: string }
   | { type: "move"; stage: Stage }
   | { type: "edit"; fields: Edits }
   | { type: "readiness"; ready: boolean }

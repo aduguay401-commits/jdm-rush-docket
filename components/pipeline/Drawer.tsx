@@ -17,6 +17,17 @@ import type {
   Stage,
 } from "@/lib/pipeline/types";
 import { Icon, Rush } from "./Icons";
+import {
+  ApprovalStep,
+  InviteControls,
+  OfferForm,
+  approvalState,
+} from "./PurchaseControls";
+import type {
+  CustomerChannel,
+  OfferChange,
+  OfferDraft,
+} from "./PurchaseControls";
 
 export const FILES_ENDPOINT = "/api/agent/pipeline/files";
 export const MAX_ATTACHED = 3;
@@ -35,9 +46,15 @@ export interface StaffDrawer {
   review: string | null;
   drafts: Record<Channel, StaffDraft>;
   onDraft: (channel: Channel, text: string) => void;
-  onAttach: (channel: Exclude<Channel, "Note">, files: File[]) => void;
+  onAttach: (channel: CustomerChannel, files: File[]) => void;
   onDetach: (channel: Channel, fileId: string) => void;
   onSend: (channel: Channel) => void;
+  offer: OfferDraft | null;
+  /** Null discards the approval request being written. */
+  onOffer: (change: OfferChange | null) => void;
+  onOfferPhoto: (file: File) => void;
+  onSendOffer: (channel: CustomerChannel) => void;
+  onInvite: (channel: CustomerChannel) => void;
   busy: boolean;
   saveLine: string;
   stale: boolean;
@@ -82,6 +99,7 @@ function recall(key: string, order: Order): Memory {
   if (!memory) {
     const sections = new Set<Section>(["cust", "veh"]);
     if (order.stage === 2 || order.stage === 3) sections.add("money");
+    if (order.approval) sections.add("sel");
     memory = { logTop: 0, stick: true, orderTop: 0, sections };
     memories.set(key, memory);
   }
@@ -202,7 +220,9 @@ function LogEntry({ message, now, role, busy, onRetry }: LogEntryProps) {
               />
             )}
             <b>{message.who}</b>
-            {sender && sender !== message.who && <span>{sender}</span>}
+            {sender && sender !== message.who && sender !== message.channel && (
+              <span>{sender}</span>
+            )}
             {message.channel === "WhatsApp" ? (
               <Icon name="wa" className="wa" />
             ) : (
@@ -294,6 +314,7 @@ interface FieldProps {
   type?: "text" | "email" | "tel" | "number";
   wide?: boolean;
   missing?: boolean;
+  readOnly?: boolean;
 }
 
 function Field({
@@ -304,6 +325,7 @@ function Field({
   type = "text",
   wide,
   missing,
+  readOnly,
 }: FieldProps) {
   return (
     <label className={wide ? "wide" : undefined}>
@@ -314,6 +336,7 @@ function Field({
         className={missing ? "missing" : undefined}
         value={order[name]}
         maxLength={500}
+        readOnly={readOnly}
         onChange={(event) => onEdit({ [name]: event.target.value })}
       />
     </label>
@@ -373,8 +396,9 @@ function StaffNotice({ staff }: { staff: StaffDrawer }) {
 function AgreementStep({
   order,
   staff,
+  channel,
   onAction,
-}: Pick<Props, "order" | "staff" | "onAction">) {
+}: Pick<Props, "order" | "staff" | "onAction"> & { channel: CustomerChannel }) {
   const signed = order.agreement === "Signed";
   return (
     <div className="step">
@@ -385,6 +409,17 @@ function AgreementStep({
           {order.agreement}
         </span>
       </div>
+      {staff &&
+        order.purchases &&
+        order.stage === 2 &&
+        order.agreement === "Not sent" &&
+        order.archived === null && (
+          <InviteControls
+            channel={channel}
+            busy={staff.busy}
+            onInvite={staff.onInvite}
+          />
+        )}
       {!signed && !staff && (
         <div className="acts">
           <button
@@ -506,15 +541,25 @@ export default function Drawer({
       (pickedDraft.text || pickedDraft.files.length || pickedDraft.uploading),
   );
   const comms = !staff || Boolean(order.comms);
+  const purchases = Boolean(staff && order.comms && order.purchases);
+  const offer = purchases && staff?.offer?.open ? staff.offer : null;
   const channel: Channel = !comms
     ? "Note"
-    : picked && (picked.after === lastInAt || writing)
+    : picked && (picked.after === lastInAt || writing || offer)
       ? picked.channel
       : (incoming?.channel ?? "WhatsApp");
   const note = channel === "Note";
+  const customerChannel: CustomerChannel =
+    channel !== "Note"
+      ? channel
+      : incoming?.channel === "Email"
+        ? "Email"
+        : "WhatsApp";
   const draftKey = `${order.id}:${role}:${channel}`;
   const staffDraft = staff?.drafts[channel];
   const text = staffDraft ? staffDraft.text : (drafts.get(draftKey) ?? "");
+
+  const offerOpen = Boolean(offer);
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
@@ -545,7 +590,7 @@ export default function Drawer({
       (active instanceof HTMLButtonElement && active.disabled)
     )
       closeRef.current?.focus();
-  }, [order, role]);
+  }, [order, role, offerOpen]);
 
   useLayoutEffect(() => {
     if (!newAlt.current) return;
@@ -601,6 +646,19 @@ export default function Drawer({
     setNotice("");
     pickChannel(channel);
     staff.onAttach(channel, files);
+  }
+
+  function openOffer() {
+    setNotice("");
+    // Holds the channel, so a new customer message cannot switch it mid-request.
+    pickChannel(customerChannel);
+    staff?.onOffer({ open: true });
+  }
+
+  function sendOffer() {
+    setNotice("");
+    memory.current.stick = true;
+    staff?.onSendOffer(customerChannel);
   }
 
   function archive(event: FormEvent) {
@@ -758,127 +816,150 @@ export default function Drawer({
                 </div>
               )}
             </div>
-            <form
-              id="composer"
-              className={note ? "isnote" : undefined}
-              onSubmit={send}
-            >
-              <div className="line">
-                {!comms ? (
-                  <strong>Internal note</strong>
-                ) : (
-                  <select
-                    id="channel"
-                    aria-label="Send through"
-                    value={channel}
-                    onChange={(event) =>
-                      pickChannel(event.target.value as Channel)
-                    }
-                  >
-                    <option>WhatsApp</option>
-                    <option>Email</option>
-                    <option value="Note">Internal note</option>
-                  </select>
-                )}
-                <span className="mut" id="sender">
-                  {note
-                    ? "Staff only"
-                    : channel === "Email"
-                      ? `From ${role === "Adam" ? "adam" : "support"}@jdmrushimports.ca · signed ${role}`
-                      : `Shared business number · signed ${role}`}
-                </span>
-              </div>
-              <textarea
-                id="text"
-                rows={3}
-                required={!staffDraft?.files.length}
-                maxLength={staff && channel === "WhatsApp" ? 4000 : 8000}
-                aria-label={comms ? "Message" : "Internal note"}
-                placeholder={
-                  note
-                    ? "Private note for the team"
-                    : `Message to ${order.name}`
-                }
-                value={text}
-                onChange={(event) => {
-                  setNotice("");
-                  writeDraft(event.target.value);
-                }}
+            {staff && offer ? (
+              <OfferForm
+                order={order}
+                draft={offer}
+                channel={customerChannel}
+                busy={staff.busy}
+                thumb={(file) => <Thumb file={file} />}
+                onChannel={pickChannel}
+                onChange={staff.onOffer}
+                onPhoto={staff.onOfferPhoto}
+                onSend={sendOffer}
               />
-              {staffDraft &&
-                (staffDraft.files.length > 0 || staffDraft.uploading > 0) && (
-                  <ul className="attached" aria-label="Attachments">
-                    {staffDraft.files.map((file) => (
-                      <li key={file.id}>
-                        <span>{file.name}</span>
-                        <span className="mut">{fileSize(file.size)}</span>
-                        <button
-                          type="button"
-                          aria-label={`Remove ${file.name}`}
-                          disabled={staff?.busy}
-                          onClick={() => staff?.onDetach(channel, file.id)}
-                        >
-                          <Icon name="x" />
-                        </button>
-                      </li>
-                    ))}
-                    {staffDraft.uploading > 0 && (
-                      <li className="mut" role="status">
-                        Uploading {staffDraft.uploading}…
-                      </li>
-                    )}
-                  </ul>
-                )}
-              <div className="line">
-                <span className="mut" id="hint">
-                  {!comms
-                    ? "Never reaches the customer."
-                    : note
-                      ? "Never reaches the customer. Rush unaffected."
-                      : order.rush
-                        ? "Sending pauses Rush."
-                        : "Rush is paused."}
-                </span>
-                {staff && !note && (
-                  <>
-                    <input
-                      ref={fileRef}
-                      type="file"
-                      accept=".pdf,.jpg,.jpeg,.png"
-                      multiple
-                      hidden
-                      onChange={(event) => attach(event.currentTarget)}
-                    />
-                    <button
-                      type="button"
-                      id="attach"
-                      title={`PDF, JPEG or PNG. Up to ${MAX_ATTACHED} files, 3 MB each.`}
-                      disabled={
-                        !staffDraft ||
-                        staffDraft.files.length + staffDraft.uploading >=
-                          MAX_ATTACHED
+            ) : (
+              <form
+                id="composer"
+                className={note ? "isnote" : undefined}
+                onSubmit={send}
+              >
+                <div className="line">
+                  {!comms ? (
+                    <strong>Internal note</strong>
+                  ) : (
+                    <select
+                      id="channel"
+                      aria-label="Send through"
+                      value={channel}
+                      onChange={(event) =>
+                        pickChannel(event.target.value as Channel)
                       }
-                      onClick={() => fileRef.current?.click()}
                     >
-                      <Icon name="plus" />
-                      Attach
-                    </button>
-                  </>
-                )}
-                <button
-                  className="primary"
-                  id="send"
-                  disabled={Boolean(staffDraft?.uploading)}
-                >
-                  <Icon name={note ? "lock" : "send"} />
-                  {note
-                    ? "Save note"
-                    : staff
-                      ? `Send ${channel}`
-                      : `Simulate ${channel} send`}
-                </button>
-              </div>
-            </form>
+                      <option>WhatsApp</option>
+                      <option>Email</option>
+                      <option value="Note">Internal note</option>
+                    </select>
+                  )}
+                  <span className="mut" id="sender">
+                    {note
+                      ? "Staff only"
+                      : channel === "Email"
+                        ? `From ${role === "Adam" ? "adam" : "support"}@jdmrushimports.ca · signed ${role}`
+                        : `Shared business number · signed ${role}`}
+                  </span>
+                </div>
+                <textarea
+                  id="text"
+                  rows={3}
+                  required={!staffDraft?.files.length}
+                  maxLength={staff && channel === "WhatsApp" ? 4000 : 8000}
+                  aria-label={comms ? "Message" : "Internal note"}
+                  placeholder={
+                    note
+                      ? "Private note for the team"
+                      : `Message to ${order.name}`
+                  }
+                  value={text}
+                  onChange={(event) => {
+                    setNotice("");
+                    writeDraft(event.target.value);
+                  }}
+                />
+                {staffDraft &&
+                  (staffDraft.files.length > 0 || staffDraft.uploading > 0) && (
+                    <ul className="attached" aria-label="Attachments">
+                      {staffDraft.files.map((file) => (
+                        <li key={file.id}>
+                          <span>{file.name}</span>
+                          <span className="mut">{fileSize(file.size)}</span>
+                          <button
+                            type="button"
+                            aria-label={`Remove ${file.name}`}
+                            disabled={staff?.busy}
+                            onClick={() => staff?.onDetach(channel, file.id)}
+                          >
+                            <Icon name="x" />
+                          </button>
+                        </li>
+                      ))}
+                      {staffDraft.uploading > 0 && (
+                        <li className="mut" role="status">
+                          Uploading {staffDraft.uploading}…
+                        </li>
+                      )}
+                    </ul>
+                  )}
+                <div className="line">
+                  <span className="mut" id="hint">
+                    {!comms
+                      ? "Never reaches the customer."
+                      : note
+                        ? "Never reaches the customer. Rush unaffected."
+                        : order.rush
+                          ? "Sending pauses Rush."
+                          : "Rush is paused."}
+                  </span>
+                  {staff && !note && (
+                    <>
+                      {purchases &&
+                        order.archived === null &&
+                        (order.stage === 3 || staff.offer) && (
+                          <button type="button" id="ask" onClick={openOffer}>
+                            {staff.offer
+                              ? "Continue approval draft"
+                              : "Request Approval"}
+                          </button>
+                        )}
+                      <input
+                        ref={fileRef}
+                        type="file"
+                        accept=".pdf,.jpg,.jpeg,.png"
+                        multiple
+                        hidden
+                        onChange={(event) => attach(event.currentTarget)}
+                      />
+                      <button
+                        type="button"
+                        id="attach"
+                        title={`PDF, JPEG or PNG. Up to ${MAX_ATTACHED} files, 3 MB each.`}
+                        disabled={
+                          !staffDraft ||
+                          staffDraft.files.length + staffDraft.uploading >=
+                            MAX_ATTACHED
+                        }
+                        onClick={() => fileRef.current?.click()}
+                      >
+                        <Icon name="plus" />
+                        Attach
+                      </button>
+                    </>
+                  )}
+                  <button
+                    className="primary"
+                    id="send"
+                    disabled={Boolean(staffDraft?.uploading)}
+                  >
+                    <Icon name={note ? "lock" : "send"} />
+                    {note
+                      ? "Save note"
+                      : staff
+                        ? `Send ${channel}`
+                        : `Simulate ${channel} send`}
+                  </button>
+                </div>
+              </form>
+            )}
           </section>
           <section
             className="pane"
@@ -1097,14 +1178,32 @@ export default function Drawer({
                   order.stage === 4 ? "Purchased Vehicle" : "Selected Vehicle"
                 }
                 memory={initialMemory}
+                side={
+                  staff &&
+                  order.approval && (
+                    <span className="mut">
+                      {approvalState(order.approval, now).label}
+                    </span>
+                  )
+                }
               >
                 <Field
                   order={order}
                   name="selected"
                   label="Vehicle"
                   onEdit={edit}
+                  readOnly={order.stage === 4 && Boolean(order.approval)}
                   wide
                 />
+                {staff && (
+                  <ApprovalStep
+                    order={order}
+                    now={now}
+                    busy={staff.busy}
+                    thumb={(file) => <Thumb file={file} />}
+                    onLost={(approvalId) => act({ type: "lost", approvalId })}
+                  />
+                )}
               </FormSection>
 
               <FormSection
@@ -1112,7 +1211,12 @@ export default function Drawer({
                 title="Agreement & deposit"
                 memory={initialMemory}
               >
-                <AgreementStep order={order} staff={staff} onAction={act} />
+                <AgreementStep
+                  order={order}
+                  staff={staff}
+                  channel={customerChannel}
+                  onAction={act}
+                />
                 <DepositStep order={order} role={role} onAction={act} />
                 {order.stage < 3 && (
                   <>

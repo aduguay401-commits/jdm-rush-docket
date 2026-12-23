@@ -3,6 +3,7 @@ import { createServerClient } from "@/lib/supabase/server";
 import { PipelineError, type PipelineEvent, type StaffRecord } from "./contract";
 import { checkDestination, commsEnabled, sender } from "./history";
 import { filesFor } from "./files";
+import { deliveryText, purchaseDispatch } from "./purchaseDispatch";
 import { applyAction } from "./logic";
 import { LEGACY_COLUMNS, mapRecord, type LegacyRow } from "./mapping";
 import type { Action, Role } from "./types";
@@ -10,7 +11,7 @@ import type { Action, Role } from "./types";
 type DB = ReturnType<typeof createServerClient>;
 type Row = LegacyRow & { id: string };
 type StoredEvent = PipelineEvent & { docket_id: string };
-type Signature = { docket_id: string; signed_at: string | null; pdf_hash: string | null };
+type Signature = { agreement_type?: string; metadata?: { invitation_id?: string; version?: string }; docket_id: string; signed_at: string | null; pdf_hash: string | null };
 
 const EVENT_COLUMNS = "docket_id,revision,actor_role,action,created_at,baseline";
 
@@ -51,16 +52,21 @@ export async function load(db: DB, id?: string) {
     all<Signature>(
       db,
       "agreement_signatures",
-      "docket_id,signed_at,pdf_hash",
+      "docket_id,signed_at,pdf_hash,agreement_type,metadata",
       ["docket_id", "signed_at"],
       by("docket_id"),
     ),
   ]);
+  const invitations = new Map(events.flatMap(e => e.action.type === "dispatch" && e.action.invitation
+    ? [[e.docket_id, e.action.invitation] as const] : []));
   const evidenced = new Set(
-    signatures.filter((s) =>
-      s.signed_at && Number.isFinite(Date.parse(s.signed_at)) &&
-      s.pdf_hash && /^[a-f0-9]{64}$/i.test(s.pdf_hash),
-    ).map((s) => s.docket_id),
+    signatures.filter((s) => {
+      const invite = invitations.get(s.docket_id);
+      if (invite && (s.agreement_type !== "universal" || s.metadata?.invitation_id !== invite.id ||
+          s.metadata?.version !== invite.version)) return false;
+      return s.signed_at && Number.isFinite(Date.parse(s.signed_at)) &&
+        s.pdf_hash && /^[a-f0-9]{64}$/i.test(s.pdf_hash);
+    }).map((s) => s.docket_id),
   );
   const history = new Map<string, PipelineEvent[]>();
   for (const { docket_id, ...event } of unique(events, (e) => `${e.docket_id}:${e.revision}`)) {
@@ -102,7 +108,10 @@ export async function writePipeline(
   }
 
   let persisted: PipelineEvent["action"] = action;
-  if (action.type === "send" && action.channel !== "Note") {
+  if (action.type === "lost" && !order.purchases) throw new PipelineError("Purchases unavailable.", 403);
+  if (action.type === "invite" || action.type === "offer") {
+    persisted = await purchaseDispatch(docketId, row.customer_email, order, action, actor.role);
+  } else if (action.type === "send" && action.channel !== "Note") {
     if (!commsEnabled() || !action.requestId) throw new PipelineError("Messaging unavailable.", 403);
     persisted = {
       type: "dispatch", requestId: action.requestId, channel: action.channel,
@@ -114,6 +123,7 @@ export async function writePipeline(
     const original = events.find(e => e.action.type === "dispatch" && e.action.requestId === action.messageId);
     if (!original || original.action.type !== "dispatch") throw new PipelineError("Message missing.", 404);
     checkDestination(order, original.action.channel, original.action.contact);
+    await deliveryText(docketId, order, original.action);
   }
   return appendEvent(db, docket, persisted, actor);
 }
@@ -122,7 +132,7 @@ export type Loaded = Awaited<ReturnType<typeof load>>[number];
 
 export async function appendEvent(
   db: DB, docket: Loaded, action: PipelineEvent["action"],
-  actor: { role: Role; id: string } | { role: "Relay"; id: null },
+  actor: { role: Role; id: string } | { role: "Relay" | "CustomerLink"; id: null },
 ) {
   const { row, signed, events } = docket;
   const { order, revision: latest } = mapRecord(row, signed, events);

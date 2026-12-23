@@ -1,5 +1,6 @@
 import { PipelineError, type PipelineEvent, type StaffRecord } from "./contract";
 import { commsEnabled, replayCommunication } from "./history";
+import { purchasesEnabled } from "./purchaseFlags";
 import { parseChange } from "./input";
 import { applyAction } from "./logic";
 import type { Order, Stage } from "./types";
@@ -137,7 +138,7 @@ export function mapRecord(row: LegacyRow, signed: boolean, events: PipelineEvent
     if (!event || typeof event.created_at !== "string") throw invalidHistory();
     const at = Date.parse(event.created_at);
     if (event.revision !== revision + 1 || !Number.isFinite(at) ||
-        (event.actor_role !== "Adam" && event.actor_role !== "Marcus" && event.actor_role !== "Relay")) {
+        (event.actor_role !== "Adam" && event.actor_role !== "Marcus" && event.actor_role !== "Relay" && event.actor_role !== "CustomerLink")) {
       throw invalidHistory();
     }
     if (revision === 0) {
@@ -158,7 +159,8 @@ export function mapRecord(row: LegacyRow, signed: boolean, events: PipelineEvent
       continue;
     }
     const change = parseChange({ docketId: row.id, revision, action: event.action }, true);
-    if (event.actor_role === "Relay" || (change?.action.type === "send" && change.action.channel !== "Note"))
+    if (event.actor_role === "Relay" || event.actor_role === "CustomerLink" ||
+        change?.action.type === "invite" || change?.action.type === "offer" || (change?.action.type === "send" && change.action.channel !== "Note"))
       throw invalidHistory();
     if (!change) throw invalidHistory();
     const result = applyAction(order, change.action, event.actor_role, at);
@@ -171,5 +173,5 @@ export function mapRecord(row: LegacyRow, signed: boolean, events: PipelineEvent
     revision = event.revision;
   }
 
-  return { docketId: row.id, revision, order, review: legacy.review };
+  return { docketId: row.id, revision, order: { ...order, purchases: purchasesEnabled() }, review: legacy.review };
 }

@@ -1,0 +1,182 @@
+body:has(.page) {
+  background: #0d0d0d;
+}
+
+.page {
+  flex: 1;
+  width: 100%;
+  min-height: 100dvh;
+  background: #0d0d0d;
+  color: #fff;
+  color-scheme: dark;
+}
+
+.shell {
+  width: 100%;
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 0 20px max(40px, env(safe-area-inset-bottom));
+}
+
+.header {
+  padding: 24px 0;
+  border-bottom: 1px solid #2a2a2a;
+}
+
+.logo {
+  display: block;
+  width: auto;
+  height: 32px;
+}
+
+.panel {
+  padding-top: 32px;
+  overflow-wrap: anywhere;
+}
+
+.eyebrow {
+  margin-bottom: 8px;
+  color: #e55125;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.title {
+  font-size: clamp(28px, 7vw, 40px);
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.title:focus {
+  outline: none;
+}
+
+.photo {
+  display: block;
+  width: 100%;
+  max-height: 70vh;
+  margin-top: 24px;
+  border: 1px solid #2a2a2a;
+  background: #000;
+  object-fit: contain;
+}
+
+.photoError {
+  margin-top: 24px;
+  padding: 16px;
+  border: 1px solid #2a2a2a;
+  color: #aaa;
+}
+
+.details {
+  margin-top: 24px;
+  border-top: 1px solid #2a2a2a;
+}
+
+.details > div {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 16px;
+  padding: 14px 0;
+  border-bottom: 1px solid #2a2a2a;
+}
+
+.details dt {
+  color: #aaa;
+}
+
+.details dd {
+  font-weight: 500;
+}
+
+.details > .price {
+  display: block;
+  padding: 18px 0;
+}
+
+.price dd {
+  margin-top: 4px;
+  font-size: clamp(28px, 8vw, 38px);
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.copy {
+  margin-top: 20px;
+  color: #ccc;
+  line-height: 1.55;
+}
+
+.contact {
+  margin-top: 20px;
+  color: #aaa;
+  line-height: 1.55;
+}
+
+.contact a {
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.error {
+  margin-top: 20px;
+  padding: 14px 16px;
+  border: 1px solid #e55125;
+  line-height: 1.5;
+}
+
+.actions {
+  display: grid;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.actions button {
+  min-height: 54px;
+  padding: 12px 20px;
+  border: 1px solid #555;
+  border-radius: 0;
+  font-size: 17px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.actions .primary {
+  border-color: #e55125;
+  background: #e55125;
+  color: #0d0d0d;
+}
+
+.actions .secondary {
+  background: transparent;
+  color: #fff;
+}
+
+.actions button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.actions button:focus-visible,
+.contact a:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+@media (hover: hover) {
+  .actions .primary:hover:not(:disabled) {
+    background: #f5683a;
+  }
+
+  .actions .secondary:hover:not(:disabled) {
+    border-color: #fff;
+  }
+}
+
+@media (min-width: 560px) {
+  .actions {
+    grid-template-columns: 2fr 1fr;
+  }
+}

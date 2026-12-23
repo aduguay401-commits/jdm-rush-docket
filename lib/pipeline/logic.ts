@@ -1,3 +1,4 @@
+import { canPurchase } from "./purchaseRules";
 import {
   STAGES,
   type Action,
@@ -25,6 +26,8 @@ export function blocker(order: Order, stage: Stage, role: Role): string {
   }
   if (stage === 4 && order.stage !== 3)
     return "Only an Active Order can be recorded as Purchased.";
+  if (stage === 4 && (order.purchases || order.approval) && !canPurchase(order, Date.now()))
+    return "The customer must authorize this exact vehicle and price first.";
   return "";
 }
 
@@ -84,6 +87,13 @@ function edit(order: Order, fields: Edits): Order {
   return updated;
 }
 
+function invalidate(order: Order): Partial<Order> {
+  if (order.stage === 4) return {};
+  const a = order.approval;
+  if (!a || (a.status !== "pending" && a.status !== "authorized")) return {};
+  return { approval: { ...a, status: "superseded" } };
+}
+
 export function applyAction(
   order: Order,
   action: Action,
@@ -99,21 +109,50 @@ export function applyAction(
   }
 
   switch (action.type) {
+    case "invite":
+      if (!order.purchases || order.stage !== 2 || order.agreement !== "Not sent")
+        return { order, status: "Send the agreement once from Awaiting Deposit." };
+      return { order: { ...order, agreement: "Sent" }, status: "Agreement and deposit instructions queued." };
+    case "offer":
+      if (!order.purchases || order.stage !== 3 || order.agreement !== "Signed" || !order.deposit)
+        return { order, status: "Approval requires a signed, funded Active Order." };
+      return {
+        order: { ...order, selected: action.offer.vehicle, approval: {
+          ...action.offer, id: action.requestId, status: "pending", requestedAt: now,
+        } },
+        status: "Approval request queued.",
+      };
+    case "lost":
+      if (order.stage !== 3 || order.approval?.id !== action.approvalId ||
+          order.approval.method !== "auction" || order.approval.status !== "authorized")
+        return { order, status: "Only an authorized auction can be recorded as lost." };
+      return {
+        order: systemMessage({ ...order, approval: { ...order.approval, status: "lost" } },
+          role + " recorded a lost auction for " + order.approval.identifier + ". Search continues.", now),
+        status: "Auction lost. Order stays active.",
+      };
     case "move": {
       if (action.stage === order.stage) return { order, status: "" };
       const why = blocker(order, action.stage, role);
       if (why) return { order, status: why };
       return {
         order: systemMessage(
-          { ...order, stage: action.stage },
+          { ...order, stage: action.stage, ...(action.stage !== 4 ? invalidate({ ...order, stage: action.stage }) : {}) },
           `${role} moved ${STAGES[order.stage]} → ${STAGES[action.stage]}.`,
           now,
         ),
         status: `${order.name} moved to ${STAGES[action.stage]}.`,
       };
     }
-    case "edit":
-      return { order: edit(order, action.fields), status: "" };
+    case "edit": {
+      const updated = edit(order, action.fields);
+      if (updated.selected !== order.selected && order.stage === 4 && order.approval)
+        return { order, status: "Purchased vehicle details are locked." };
+      if (updated.selected !== order.selected || updated.email !== order.email ||
+          updated.phone !== order.phone || updated.name !== order.name)
+        Object.assign(updated, invalidate(order));
+      return { order: updated, status: "" };
+    }
     case "read":
       return {
         order: { ...order, reviewed: true, unread: 0, readBy: role },
@@ -260,7 +299,7 @@ export function applyAction(
       if (!reason) return { order, status: "Enter a reason for archiving." };
       return {
         order: systemMessage(
-          { ...order, archived: reason },
+          { ...order, ...invalidate(order), archived: reason },
           `${role} archived: ${reason}`,
           now,
         ),

@@ -1,5 +1,11 @@
 # Issues
 
+## Purchase release checks · 2026-12-23
+
+- Keep purchases disabled. Obtain review of the combined agreement, especially which schedule governs deposits, refunds and cancellations. Remove draft labels and bump the version together. Confirm the deposit instructions and acceptable evidence for link responses.
+- Validate Garage registration, account binding, real signing, licence upload, vault download and duplicate submission on isolated Supabase staging. Confirm signature schema, role grants, storage policies, retention and historical records before migration. Review expired or incorrect invitations manually. No automatic replacement of signed agreements.
+- Check email and WhatsApp delivery with approved test recipients, including forwarded and expired links. Exclude authorization URLs from telemetry. Verify handling of replies that quote a link. Retire remaining legacy report and proposal entry points only after staging and cutover review.
+
 ## Communications staging · 2026-12-23
 
 - Disabled pending approval. Test migration 022, bucket policies, mailbox grants, webhook routing, cross-channel handoff and the companion relay on isolated staging. No production schema or live providers were used. Review historical active vs paused orders before enabling. Review storage retention for orphaned uploads and held messages.

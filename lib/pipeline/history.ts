@@ -1,4 +1,5 @@
 import { PipelineError, type Medium, type PipelineEvent, type Receipt, type Traffic } from "./contract";
+import { decisionAllowed } from "./purchaseRules";
 import { applyAction } from "./logic";
 import { canSendWhatsApp, normalizeContact } from "./routing";
 import type { Order, Role } from "./types";
@@ -70,9 +71,28 @@ export function replayCommunication(order: Order, event: PipelineEvent, at: numb
     if (action.type === "delivery") return recordDelivery(order, action);
     throw new PipelineError("Invalid relay history.", 503);
   }
+  if (role === "CustomerLink") {
+    const a = order.approval;
+    if (action.type !== "decision" || !a || !decisionAllowed(order, action.approvalId, at) ||
+        !["authorized", "declined"].includes(action.decision) ||
+        !(["vehicle","identifier","method","jpy","expiresAt","photoId"] as const)
+          .every(key => a[key] === action.offer?.[key]))
+      throw new PipelineError("Invalid authorization history.", 503);
+    return { ...order, approval: { ...a, status: action.decision, decidedAt: at },
+      unread: order.unread + 1, msgs: [...order.msgs, {
+        who: "System", dir: "sys", at, channel: null,
+        text: "Customer link response — " + action.decision + " " + a.vehicle + " (" +
+          a.identifier + "), " + a.method + ", " + a.jpy.toLocaleString("en-CA") + " JPY.",
+      }] };
+  }
   if (action.type !== "dispatch") return null;
   const { requestId, files, channel, text, sender } = action;
   const next = applyAction(order, { type: "send", channel, text, requestId, fileIds: files.map(f => f.id) }, role, at).order;
   if (next === order) throw new PipelineError("Invalid dispatch history.", 503);
-  return { ...next, msgs: next.msgs.map(m => m.messageId === requestId ? { ...m, files, sender } : m) };
+  return { ...next,
+    ...(action.invitation && order.agreement !== "Signed" ? { agreement: "Sent" as const } : {}),
+    ...(action.offer ? { selected: action.offer.vehicle, approval: {
+      ...action.offer, id: requestId, status: "pending" as const, requestedAt: at,
+    } } : {}),
+    msgs: next.msgs.map(m => m.messageId === requestId ? { ...m, files, sender } : m) };
 }
