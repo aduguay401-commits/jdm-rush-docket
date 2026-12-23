@@ -1,5 +1,11 @@
 # Issues
 
+## Communications staging · 2026-12-23
+
+- Disabled pending approval. Test migration 022, bucket policies, mailbox grants, webhook routing, cross-channel handoff and the companion relay on isolated staging. No production schema or live providers were used. Review historical active vs paused orders before enabling. Review storage retention for orphaned uploads and held messages.
+- Check large history performance before rollout. Contact matching currently reconstructs the pipeline, including event history. Reconcile ambiguous contacts and historical mailbox threads separately. Test messages with hidden WhatsApp numbers and multiple open orders. Confirm external owner commands and tools comply with takeover before switching traffic.
+- In-flight provider operations cannot be recalled. Review unknown deliveries against provider records. Inbound media forwarding is best effort. Review the original message when an upload fails. Legacy scheduled follow-ups can advance before their last delivery check. Reconcile skipped sequence entries during staging.
+
 ## Sales pipeline integration — 2026-12-23
 
 - Staff backend remains disabled. Before enabling it, validate the agreement schema, migration 021 grants, history retention on docket deletion and concurrent edits in an isolated staging database. Reconcile legacy records and audit signature provenance. See PIPELINE.md.

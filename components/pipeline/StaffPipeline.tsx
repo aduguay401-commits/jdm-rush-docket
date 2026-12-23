@@ -9,17 +9,26 @@ import {
 } from "react";
 import type { StaffRecord, StaffSnapshot } from "@/lib/pipeline/contract";
 import { applyAction } from "@/lib/pipeline/logic";
-import type { Action, Edits, Order, Role } from "@/lib/pipeline/types";
+import type {
+  Action,
+  Attachment,
+  Channel,
+  Edits,
+  Order,
+  Role,
+} from "@/lib/pipeline/types";
+import HeldMessages from "./HeldMessages";
 import Board from "./Board";
 import type { StaffMark } from "./Board";
-import Drawer from "./Drawer";
-import type { StaffDrawer } from "./Drawer";
+import Drawer, { FILES_ENDPOINT, MAX_ATTACHED } from "./Drawer";
+import type { StaffDraft, StaffDrawer } from "./Drawer";
 import { IconSprite } from "./Icons";
 import "./pipeline.css";
 
 const ENDPOINT = "/api/agent/pipeline";
 const EDIT_DELAY = 1500;
 const TIMEOUT = 30_000;
+const UPLOAD_TIMEOUT = 120_000;
 
 type FieldKey = keyof Edits;
 
@@ -42,6 +51,16 @@ const LABELS: Record<FieldKey, string> = {
   selected: "Vehicle",
 };
 
+type CustomerChannel = Exclude<Channel, "Note">;
+
+interface Draft extends StaffDraft {
+  /**
+   * The last customer send tried from this draft. The same content keeps its id,
+   * so trying again after a lost response cannot send it twice.
+   */
+  request?: { id: string; text: string; fileIds: string[] };
+}
+
 interface Entry {
   /** Stable for the life of the page, whatever id the server sends. */
   id: number;
@@ -59,7 +78,8 @@ interface Entry {
   /** Fields that both this person and someone else changed. */
   conflicts: FieldKey[];
   error: string;
-  note: string;
+  /** Unsent messages, one per channel. */
+  compose: Record<Channel, Draft>;
 }
 
 interface State {
@@ -121,17 +141,76 @@ function accept(entry: Entry, incoming: StaffRecord, saved?: Edits): Entry {
   return { ...entry, record: { ...incoming, order }, drafts, conflicts };
 }
 
-async function request(url: string, init: RequestInit) {
+const EMPTY: Draft = { text: "", files: [], uploading: 0 };
+
+const composing = (entry: Entry) =>
+  Object.values(entry.compose).some(
+    (draft) => draft.text.trim() || draft.files.length || draft.uploading,
+  );
+
+/** Removes what was sent and keeps anything written or attached since. */
+function sentFrom(draft: Draft, text: string, fileIds: string[]): Draft {
+  return {
+    ...draft,
+    text: draft.text.trim() === text ? "" : draft.text,
+    files: draft.files.filter((file) => !fileIds.includes(file.id)),
+    request: undefined,
+  };
+}
+
+/** Clears a draft whose send was stored although its response was lost. */
+function settle(entry: Entry): Entry {
+  const compose = { ...entry.compose };
+  for (const channel of ["Email", "WhatsApp"] as const) {
+    const { request: tried } = compose[channel];
+    if (
+      tried &&
+      entry.record.order.msgs.some((message) => message.messageId === tried.id)
+    )
+      compose[channel] = sentFrom(compose[channel], tried.text, tried.fileIds);
+  }
+  return { ...entry, compose };
+}
+
+const reachesCustomer = (action: Action) =>
+  action.type === "retry" ||
+  (action.type === "send" && action.channel !== "Note");
+
+/** Describes a customer send from the delivery state the server returned. */
+function delivery(order: Order, action: Action): string {
+  const out = order.msgs.filter((message) => message.dir === "out");
+  const id =
+    action.type === "retry"
+      ? action.messageId
+      : action.type === "send"
+        ? action.requestId
+        : undefined;
+  const message = out.find((m) => id && m.messageId === id) ?? out.at(-1);
+  const channel = message?.channel ?? "Message";
+  switch (message?.deliveryStatus) {
+    case "sent":
+      return `${channel} sent.`;
+    case "failed":
+      return `${channel} was not sent. Retry it from the conversation.`;
+    case "unknown":
+      return `${channel} delivery is not confirmed.`;
+    default:
+      return `${channel} saved. Waiting to send.`;
+  }
+}
+
+async function request(url: string, init: RequestInit, timeout = TIMEOUT) {
   const response = await fetch(url, {
     ...init,
     cache: "no-store",
-    signal: AbortSignal.timeout(TIMEOUT),
+    signal: AbortSignal.timeout(timeout),
   });
   const body = (await response.json().catch(() => null)) as {
     error?: unknown;
     record?: StaffRecord;
     records?: StaffRecord[];
     role?: Role;
+    file?: Attachment;
   } | null;
   return { response, body };
 }
@@ -172,6 +251,30 @@ async function patch(role: Role, record: StaffRecord, action: Action): Promise<R
   } catch {
     return lost;
   }
+}
+
+/** Uploads one file and returns it, or the reason it was refused. */
+async function upload(
+  role: Role,
+  docketId: string,
+  file: File,
+): Promise<Attachment | string> {
+  const form = new FormData();
+  form.set("docketId", docketId);
+  form.set("file", file);
+  try {
+    const { response, body } = await request(
+      FILES_ENDPOINT,
+      { method: "POST", headers: { "X-Pipeline-Role": role }, body: form },
+      UPLOAD_TIMEOUT,
+    );
+    if (response.ok && body?.file?.id) return body.file;
+    if (typeof body?.error === "string" && body.error) return body.error;
+    if (response.status === 413) return "The file is too large.";
+  } catch {
+    // Reported below with every other failure.
+  }
+  return "The upload failed. Try again.";
 }
 
 /** Holds server records, unsaved work and one ordered write queue per docket. */
@@ -217,7 +320,7 @@ class Session {
       stale: false,
       conflicts: [],
       error: "",
-      note: "",
+      compose: { Email: EMPTY, WhatsApp: EMPTY, Note: EMPTY },
     };
   }
 
@@ -274,7 +377,7 @@ class Session {
       (entry) =>
         entry.saving ||
         entry.busy ||
-        entry.note.trim() !== "" ||
+        composing(entry) ||
         unsaved(entry).length > 0,
     );
 
@@ -305,9 +408,79 @@ class Session {
     if (this.timers.has(entry.docketId)) this.schedule(entry.docketId, 0);
   };
 
-  setNote = (id: number, note: string) => {
+  private draft(
+    docketId: string,
+    channel: Channel,
+    change: (draft: Draft) => Partial<Draft>,
+  ) {
+    this.update(docketId, ({ compose }) => ({
+      compose: {
+        ...compose,
+        [channel]: { ...compose[channel], ...change(compose[channel]) },
+      },
+    }));
+  }
+
+  write = (id: number, channel: Channel, text: string) => {
     const entry = this.byId(id);
-    if (entry) this.update(entry.docketId, () => ({ note }));
+    if (entry) this.draft(entry.docketId, channel, () => ({ text }));
+  };
+
+  detach = (id: number, channel: Channel, fileId: string) => {
+    const entry = this.byId(id);
+    if (entry)
+      this.draft(entry.docketId, channel, ({ files }) => ({
+        files: files.filter((file) => file.id !== fileId),
+      }));
+  };
+
+  attach = async (id: number, channel: CustomerChannel, picked: File[]) => {
+    const entry = this.byId(id);
+    if (!entry || !picked.length) return;
+    const { docketId } = entry;
+    const draft = entry.compose[channel];
+    if (draft.files.length + draft.uploading + picked.length > MAX_ATTACHED)
+      return this.say(`Attach up to ${MAX_ATTACHED} files per message.`, true);
+    this.say("");
+    this.draft(docketId, channel, ({ uploading }) => ({
+      uploading: uploading + picked.length,
+    }));
+    const failures: string[] = [];
+    for (const file of picked) {
+      const result = await upload(this.state.role, docketId, file);
+      if (typeof result === "string") failures.push(`${file.name}: ${result}`);
+      this.draft(docketId, channel, ({ files, uploading }) => ({
+        uploading: uploading - 1,
+        files: typeof result === "string" ? files : [...files, result],
+      }));
+    }
+    if (failures.length) this.say(failures.join(" "), true);
+  };
+
+  send = (id: number, channel: Channel): Promise<boolean> => {
+    const entry = this.byId(id);
+    if (!entry) return Promise.resolve(false);
+    const draft = entry.compose[channel];
+    const text = draft.text.trim();
+    if (channel === "Note") return this.act(id, { type: "send", channel, text });
+    if (draft.uploading) {
+      this.say("Wait for the upload to finish.", true);
+      return Promise.resolve(false);
+    }
+    const fileIds = draft.files.map((file) => file.id);
+    const tried =
+      draft.request?.text === text &&
+      draft.request.fileIds.join() === fileIds.join()
+        ? draft.request
+        : { id: crypto.randomUUID(), text, fileIds };
+    this.draft(entry.docketId, channel, () => ({ request: tried }));
+    return this.act(id, {
+      type: "send",
+      channel,
+      text,
+      requestId: tried.id,
+      ...(fileIds.length ? { fileIds } : {}),
+    });
   };
 
   /** Resolves true once the server has stored the action. */
@@ -365,24 +538,28 @@ class Session {
     const reply = await patch(this.state.role, entry.record, action);
     if (reply.kind !== "saved") {
       // Nobody asked for the automatic read, so it only triggers the reload.
-      if (action.type !== "read") this.say(reply.message, true);
+      if (action.type !== "read")
+        this.say(
+          reply.kind === "unknown" && reachesCustomer(action)
+            ? "Could not confirm whether the message was sent. Checking the latest version."
+            : reply.message,
+          true,
+        );
       if (reply.kind !== "rejected") {
         this.update(docketId, () => ({ stale: true }));
         void this.reload();
       }
       return false;
     }
-    const status = applyAction(
-      entry.record.order,
-      action,
-      this.state.role,
-      Date.now(),
-    ).status;
-    this.update(docketId, (e) => ({
-      ...accept(e, reply.record),
-      note:
-        action.type === "send" && e.note.trim() === action.text ? "" : e.note,
-    }));
+    const status = reachesCustomer(action)
+      ? delivery(reply.record.order, action)
+      : applyAction(entry.record.order, action, this.state.role, Date.now())
+          .status;
+    this.update(docketId, (e) => accept(e, reply.record));
+    if (action.type === "send")
+      this.draft(docketId, action.channel, (draft) =>
+        sentFrom(draft, action.text, action.fileIds ?? []),
+      );
     const { selected } = this.state;
     this.set({
       now: Date.now(),
@@ -476,7 +653,7 @@ class Session {
           entry.id === this.state.selected ||
           entry.busy ||
           entry.saving ||
-          entry.note.trim() ||
+          composing(entry) ||
           unsaved(entry).length
         )
           entries.push({
@@ -491,7 +668,7 @@ class Session {
         entries.push(entry);
         continue;
       }
-      const next = accept(entry, record);
+      const next = settle(accept(entry, record));
       if (entry.stale) {
         next.stale = false;
         next.sent = null;
@@ -635,8 +812,13 @@ export default function StaffPipeline({
     ? {
         docketId: active.docketId,
         review: active.record.review,
-        note: active.note,
-        onNote: (note) => session.setNote(active.id, note),
+        drafts: active.compose,
+        onDraft: (channel, text) => session.write(active.id, channel, text),
+        onAttach: (channel, files) =>
+          void session.attach(active.id, channel, files),
+        onDetach: (channel, fileId) =>
+          session.detach(active.id, channel, fileId),
+        onSend: (channel) => void session.send(active.id, channel),
         busy: active.busy,
         saveLine: saveLine(active),
         stale: active.stale,
@@ -655,6 +837,7 @@ export default function StaffPipeline({
   return (
     <div className="pipeline staff">
       <IconSprite />
+      {initial.comms && <HeldMessages role={role} onResolved={session.reload} />}
       <Board
         orders={orders}
         role={role}

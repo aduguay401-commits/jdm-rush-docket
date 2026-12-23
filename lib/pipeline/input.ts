@@ -12,7 +12,7 @@ function text(value: unknown, max = 500) {
 }
 
 // Only validated fields may reach the permanent event log, including nested edits.
-function allowed(action: unknown): action is Action {
+function allowed(action: unknown, comms: boolean): action is Action {
   if (!object(action)) return false;
   const keys = (...names: string[]) =>
     Object.keys(action).every(key => key === "type" || names.includes(key));
@@ -26,8 +26,19 @@ function allowed(action: unknown): action is Action {
         Number.isInteger(action.stage) && action.stage >= 0 && action.stage < STAGES.length;
     case "readiness":
       return keys("ready") && typeof action.ready === "boolean";
+    case "take":
+    case "resume":
+      return comms && keys();
+    case "retry":
+      return comms && keys("messageId") && typeof action.messageId === "string" && uuid.test(action.messageId);
     case "send":
-      return keys("channel", "text") && action.channel === "Note" && text(action.text, 8000);
+      if (action.channel === "Note") return keys("channel", "text") && text(action.text, 8000);
+      return comms && keys("channel", "text", "requestId", "fileIds") &&
+        (action.channel === "Email" || action.channel === "WhatsApp") &&
+        text(action.text, action.channel === "WhatsApp" ? 4000 : 8000) &&
+        typeof action.requestId === "string" && uuid.test(action.requestId) &&
+        (action.fileIds === undefined || (Array.isArray(action.fileIds) && action.fileIds.length <= 3 &&
+          action.fileIds.every(id => typeof id === "string" && uuid.test(id))));
     case "deposit":
       return keys("amount", "date") && typeof action.amount === "string" &&
         /^\d{1,10}(?:\.\d{1,2})?$/.test(action.amount) && text(action.date, 10);
@@ -48,11 +59,11 @@ function allowed(action: unknown): action is Action {
   }
 }
 
-export function parseChange(body: unknown) {
+export function parseChange(body: unknown, comms = false) {
   if (!object(body) || Object.keys(body).length !== 3) return null;
   const { docketId, revision, action } = body;
   if (typeof docketId !== "string" || !uuid.test(docketId) ||
       typeof revision !== "number" || !Number.isSafeInteger(revision) ||
-      revision < 0 || !allowed(action)) return null;
+      revision < 0 || !allowed(action, comms)) return null;
   return { docketId, revision, action };
 }

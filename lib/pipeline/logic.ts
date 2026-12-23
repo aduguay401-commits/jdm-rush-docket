@@ -154,9 +154,19 @@ export function applyAction(
         ),
         status: "Rush resumed. Private notes are excluded from his context.",
       };
+    case "retry": {
+      const target = order.msgs.find(m => m.messageId === action.messageId);
+      if (!target || target.deliveryStatus !== "failed" || target.who !== role)
+        return { order, status: "Only the original sender can retry a failed message." };
+      const paused = pause(order, role, now);
+      return {
+        order: { ...paused, msgs: paused.msgs.map(m => m === target ? { ...m, deliveryStatus: "queued" } : m) },
+        status: "Retry queued.",
+      };
+    }
     case "send": {
       const text = action.text.trim();
-      if (!text) return { order, status: "Write a message first." };
+      if (!text && !action.fileIds?.length) return { order, status: "Write a message first." };
       if (action.channel === "Note") {
         return {
           order: append(order, {
@@ -175,11 +185,12 @@ export function applyAction(
         order: append(pause(order, role, now), {
           who: role,
           channel: action.channel,
+          ...(action.requestId ? { messageId: action.requestId, deliveryStatus: "queued" as const } : {}),
           text,
           at: now,
           dir: "out",
         }),
-        status: `Simulated ${action.channel} send. Nothing left this page.`,
+        status: action.requestId ? "Message queued. Rush paused." : `Simulated ${action.channel} send. Nothing left this page.`,
       };
     }
     case "agreement":

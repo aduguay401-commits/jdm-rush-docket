@@ -62,3 +62,27 @@ The separate staff route is `/agent/pipeline` for both people. It has no navigat
 ### Offline verification
 
 In a clean isolated copy with no environment files, install dependencies and build with `NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:59979 NEXT_PUBLIC_SUPABASE_ANON_KEY=preview-only SUPABASE_SERVICE_ROLE_KEY=fixture-only DEV_MODE=true npm run build`. Run `node scripts/staff-pipeline.mjs` in that copy. It starts an ephemeral loopback fixture service and a local production server on ports 59979 and 3423. The in-memory fixture cannot verify actual database grants or Postgres constraints.
+
+## Phase 3 · Shared communication hub · 2026-12-23
+
+This section supersedes the staff milestone's notes-only limitation when communications are explicitly enabled. Existing login destinations and the fictional preview remain separate. The website and the deployed relay have not changed.
+
+### Conversation and controls
+
+- The drawer defaults to the latest incoming channel and keeps distinct drafts for email, WhatsApp and private notes. A staff send records the intended endpoint, sender, text and files in one versioned dispatch. This same event pauses Rush for the whole order. A note, opening the card or changing readiness does not take over.
+- The relay receives only the specific job it claims. Email uses Adam's mailbox for Adam and support for Marcus. WhatsApp uses the existing shared number. A new WhatsApp message can start a lead without email. Only an inbound WhatsApp message opens the 24-hour free-text reply window. Outside it, use email if appropriate. The drawer does not send templates.
+- Rush starts enabled on new leads when the bridge is enabled. Older records without an active baseline are conservative. Staff must explicitly resume. Takeover prevents new turns and blocks stale delivery, including previously approved drafts. An in-flight external search may still finish. Its returned draft cannot send under the old takeover version. Existing LangFlow training, tools and per-channel sessions are preserved. The dashboard unifies message history, not LangFlow memory.
+- Verified channel contacts and known threads determine placement. The relay's bearer credential authenticates the source. Reject conflicting references and hold uncertain messages for staff review. Assignment requires a current matching endpoint. Review up to 100 held items at a time. Unmatched or unsupported file contents may need retrieval from the original provider. Replies on archived orders reopen them under New Leads with Rush paused.
+- Delivery progresses from queued to sending and then sent, failed or unknown. Sent means the provider accepted the message. Only the original sender can retry a definite failure. Never blindly retry an unknown or stuck delivery. Reconcile with the provider first. A retry has its own relay attempt ID and updates the same drawer message. A stale receipt cannot finalize a later attempt.
+- Staff files use a private bucket and authenticated downloads. Allow up to three PDFs, JPEGs or PNGs per message, each at most 3 MiB. Private notes stay outside relay traffic. Never attach identity documents or other sensitive data in development.
+
+### Isolated staging and rollback
+
+1. Back up the current relay and LangFlow configuration. Review the existing permissions and schema checklist above. In approved staging, review and apply 021 then 022. Verify storage policies deny anonymous and customer access even with existing shared bucket policies. Verify service grants, row isolation, effective customer column grants and the ability to create a WhatsApp lead without a placeholder email.
+2. Point only a test relay at the staging origin with the exact path `/api/system/pipeline`. Configure the same high-entropy server-only `DOCKET_BRIDGE_TOKEN` on both sides. Enable `DOCKET_PIPELINE_ENABLED` and `PIPELINE_COMMS_ENABLED` with the literal value `true` only in that environment. Configure the two approved staff identities. The relay needs its own test mailbox grants, test WhatsApp transport and the compatible intake tool from the companion relay branch. Docket DEV_MODE does not control the relay's transport.
+3. Use synthetic identities to repeat the staff browser test. Exercise late takeover, blocked contacts, consent withdrawal, inbound duplicates, lost receipts, concurrent field changes, ambiguous matches, rejected attachments and cross-channel replies. Inspect staff-only review and inbox recovery. Reconcile historic traffic separately before cutover. The bridge captures new traffic and known threads only.
+4. To withdraw, stop relay dispatch and scheduled outreach first. Keep paused orders paused. Save outstanding delivery state and reconcile accepted sends before any restart. Withdraw the staff route using the feature flags. Preserve both event history and the relay journal. Removing bridge settings alone restores the old relay behaviour and loses the Docket pause checks.
+
+### Verification
+
+Run the offline staff fixture as described above. It checks both feature states and uses the real Next.js API against loopback services. The relay repository contains separate offline provider tests. Never use the fixture against a production build configured for real providers.

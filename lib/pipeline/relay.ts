@@ -1,0 +1,218 @@
+import "server-only";
+import { randomUUID } from "node:crypto";
+import { uuid } from "@/lib/dockets/workServer";
+import { createServerClient } from "@/lib/supabase/server";
+import { PipelineError, type Receipt, type Traffic } from "./contract";
+import { FILE_BUCKET, MAX_FILE_BYTES, MAX_FILES_PER_MESSAGE, storeAttachment } from "./files";
+import { checkDestination, recordDelivery } from "./history";
+import { mapRecord } from "./mapping";
+import { normalizeContact, routeInbound, type Thread } from "./routing";
+import { appendEvent, load, type Loaded } from "./store";
+
+type DB = ReturnType<typeof createServerClient>;
+type Body = Record<string, unknown>;
+const relay = { id: null, role: "Relay" } as const;
+const held = { active: false, docketId: null, epoch: 0 };
+const invalid = () => new PipelineError("Invalid relay request.", 400);
+const missing = () => new PipelineError("Message unavailable.", 404);
+const snapshot = ({ row, signed, events }: Loaded) => mapRecord(row, signed, events).order;
+
+function id(value: unknown): string {
+  if (typeof value !== "string" || !uuid.test(value)) throw invalid();
+  return value;
+}
+
+function field(value: unknown, max = 512, empty = false): string {
+  if (typeof value !== "string" || (!empty && !value.trim()) || value.length > max ||
+      value.includes("\0") || (max <= 512 && /[\r\n]/.test(value))) throw invalid();
+  return value;
+}
+
+export function threads(docket: Loaded) {
+  const result: (Thread & { sender?: string })[] = [];
+  const { row, events } = docket;
+  for (const { action } of events) {
+    if (action.type === "inbound" || action.type === "rush") {
+      if (action.threadId) result.push({ docketId: row.id, channel: action.channel,
+        contact: action.contact, threadId: action.threadId });
+    } else if (action.type === "delivery" && action.status === "sent" && action.threadId) {
+      const sent = events.find(e => e.action.type === "dispatch" && e.action.requestId === action.messageId)?.action;
+      if (sent?.type === "dispatch") result.push({ docketId: row.id, channel: sent.channel,
+        contact: sent.contact, sender: sent.sender, threadId: action.threadId });
+    }
+  }
+  return result;
+}
+
+function gate(docket: Loaded) {
+  const order = snapshot(docket);
+  // A takeover followed by a resume must still cancel the previous turn.
+  const epoch = docket.events.findLast(e =>
+    ["take", "resume", "dispatch", "retry", "archive", "restore"].includes(e.action.type))?.revision ?? 0;
+  return { docketId: docket.row.id, active: order.rush && order.archived === null, epoch };
+}
+
+async function traffic(db: DB, body: Body) {
+  const { op, channel } = body;
+  if ((channel !== "Email" && channel !== "WhatsApp") ||
+      (op !== "gate" && op !== "inbound" && op !== "rush")) throw invalid();
+  const raw = field(body.contact);
+  const contact = normalizeContact(channel, raw);
+  const threadId = field(body.threadId, 512, true);
+  const docketId = body.docketId === undefined ? undefined : id(body.docketId);
+  const action: Traffic | null = op === "gate" ? null : {
+    type: op, channel, contact: contact ?? raw, threadId,
+    providerId: field(body.providerId), text: field(body.text, 32000, true), at: Number(body.at),
+  };
+  if (action && (!Number.isSafeInteger(action.at) || action.at <= 0 || action.at > Date.now() + 60000))
+    throw invalid();
+
+  const all = await load(db);
+  const contacts = all.map(d => {
+    const order = snapshot(d);
+    return { docketId: d.row.id, email: order.email, phone: order.phone };
+  });
+  const known = all.flatMap(threads);
+  const match = routeInbound(contacts, known, { contact: raw, channel, threadId, docketId });
+  let docket = all.find(d => d.row.id === match);
+  if (action && all.some(d => d.events.some(({ action: a }) =>
+    (a.type === "inbound" || a.type === "rush") && a.channel === channel && a.providerId === action.providerId)))
+    return held; // Already recorded. Never initiate a second automated reply.
+  if (!docket && action?.type === "inbound" && !docketId && channel === "WhatsApp" && contact &&
+      !contacts.some(c => normalizeContact(channel, c.phone) === contact) &&
+      !known.some(t => t.channel === channel && (t.threadId === threadId || t.contact === contact))) {
+    const { data, error } = await db.rpc("pipeline_whatsapp_lead", { phone_digits: contact });
+    if (error) throw error;
+    if (data) [docket] = await load(db, id(data));
+  }
+  if (!docket) {
+    if (action) {
+      const { error } = await db.from("pipeline_holds").insert({
+        channel, provider_id: action.providerId, payload: { ...action, docketId },
+      });
+      if (error && error.code !== "23505") throw error;
+    }
+    return held;
+  }
+  if (!action) return gate(docket);
+  const before = gate(docket);
+  await appendEvent(db, docket, action, relay);
+  return before;
+}
+
+async function claim(db: DB) {
+  const { data, error } = await db.from("pipeline_pending").select("docket_id,message_id")
+    .order("created_at").limit(1).maybeSingle();
+  if (error) throw error;
+  if (!data) return { job: null };
+  const [docket] = await load(db, id(data.docket_id));
+  if (!docket) return { job: null };
+  const messageId = id(data.message_id);
+  const original = docket.events.find(e => e.action.type === "dispatch" && e.action.requestId === messageId);
+  if (!original || original.action.type !== "dispatch" || original.actor_role === "Relay") throw missing();
+  const { channel, contact, sender, text, files } = original.action;
+  const order = snapshot(docket);
+  const message = order.msgs.find(m => m.messageId === messageId);
+  if (message?.deliveryStatus !== "queued") return { job: null };
+  try {
+    checkDestination(order, channel, contact);
+    if (order.archived !== null) throw invalid();
+  } catch (e) {
+    if (!(e instanceof PipelineError)) throw e;
+    await appendEvent(db, docket, { type: "delivery", messageId, status: "failed" }, relay);
+    return { job: null };
+  }
+  // The unique revision is the claim. A losing worker must never receive the job.
+  // The relay caches outcomes by wire ID. Each explicit retry needs a fresh ID
+  // while the timeline keeps the same message and the provider callback stays idempotent.
+  const attemptId = randomUUID();
+  await appendEvent(db, docket, { type: "delivery", messageId, attemptId, status: "sending" }, relay);
+  const thread = threads(docket).findLast(t => t.channel === channel && t.contact === contact &&
+    (t.sender === sender || (!t.sender && original.actor_role === "Marcus")));
+  return { job: { docketId: docket.row.id, messageId: attemptId, channel, contact, sender, who: original.actor_role,
+    text, files, threadId: thread?.threadId ?? null } };
+}
+
+async function delivery(db: DB, body: Body) {
+  const docketId = id(body.docketId);
+  const attemptId = id(body.messageId);
+  const [docket] = await load(db, docketId);
+  if (!docket) throw missing();
+  const attempt = docket.events.find(e =>
+    e.action.type === "delivery" && e.action.attemptId === attemptId && e.action.status === "sending")?.action;
+  if (attempt?.type !== "delivery") throw missing();
+  const messageId = attempt.messageId;
+  const latest = docket.events.findLast(e =>
+    e.action.type === "delivery" && e.action.messageId === messageId)?.action;
+  if (latest?.type !== "delivery" || latest.attemptId !== attemptId) {
+    if (body.op === "receipt") return { ok: true };
+    throw missing();
+  }
+  const order = snapshot(docket);
+  const message = order.msgs.find(m => m.messageId === messageId && m.dir === "out");
+  if (!message) throw missing();
+  if (body.op === "file") {
+    const fileId = id(body.id);
+    const file = message.files?.find(f => f.id === fileId);
+    if (message.deliveryStatus !== "sending" || !file || file.size > MAX_FILE_BYTES) throw missing();
+    const { data, error } = await db.storage.from(FILE_BUCKET).download(docketId + "/" + fileId);
+    if (error || !data || data.size !== file.size) throw missing();
+    return { base64: Buffer.from(await data.arrayBuffer()).toString("base64") };
+  }
+  const status = body.status;
+  if (status !== "sent" && status !== "failed" && status !== "unknown") throw invalid();
+  if (message.deliveryStatus === status) return { ok: true };
+  if (message.deliveryStatus !== "sending") throw new PipelineError("Unexpected receipt.", 409);
+  const receipt: Receipt = { type: "delivery", messageId, attemptId, status };
+  if (body.providerId) receipt.providerId = field(body.providerId);
+  if (body.threadId) receipt.threadId = field(body.threadId);
+  recordDelivery(order, receipt);
+  await appendEvent(db, docket, receipt, relay);
+  return { ok: true };
+}
+
+// Bind media to a previously verified provider event. A payload cannot choose a docket.
+async function receiveFile(db: DB, body: Body) {
+  const { index, channel } = body;
+  if (typeof index !== "number" || !Number.isInteger(index) || index < 0 || index >= MAX_FILES_PER_MESSAGE ||
+      (channel !== "Email" && channel !== "WhatsApp")) throw invalid();
+  const providerId = field(body.providerId);
+  const base64 = field(body.base64, 4 * Math.ceil(MAX_FILE_BYTES / 3));
+  const bytes = Buffer.from(base64, "base64");
+  if (!bytes.length || bytes.toString("base64") !== base64) throw invalid();
+  const { data, error } = await db.from("pipeline_events").select("docket_id")
+    .eq("action->>type", "inbound").eq("action->>channel", channel)
+    .eq("action->>providerId", providerId).maybeSingle();
+  if (error) throw error;
+  if (!data) throw missing();
+  const docketId = id(data.docket_id);
+  let file;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const [docket] = await load(db, docketId);
+    if (!docket) throw missing();
+    if (docket.events.some(({ action: a }) => a.type === "attachment" &&
+      a.providerId === providerId && a.channel === channel && a.index === index)) return { ok: true };
+    file ??= await storeAttachment(docketId, field(body.name, 150), field(body.mime), bytes);
+    try {
+      await appendEvent(db, docket, { type: "attachment", channel, providerId, index, file }, relay);
+      return { ok: true };
+    } catch (err) {
+      if (!(err instanceof PipelineError) || err.status !== 409) throw err;
+    }
+  }
+  throw new PipelineError("Retry attachment.", 409);
+}
+
+export async function handleRelay(body: Body) {
+  const db = createServerClient();
+  if (body.op === "attachment") return receiveFile(db, body);
+  if (body.op === "claim") return claim(db);
+  if (body.op === "receipt" || body.op === "file") return delivery(db, body);
+  // Re-read after a concurrent staff edit so a paused order still receives inbound mail.
+  for (let attempt = 0; ; attempt++) {
+    try { return await traffic(db, body); }
+    catch (error) {
+      if (!(error instanceof PipelineError) || error.status !== 409 || attempt >= 2) throw error;
+    }
+  }
+}

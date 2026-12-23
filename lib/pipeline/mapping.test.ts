@@ -194,7 +194,7 @@ describe("pipeline event replay", () => {
     [event(1, { type: "move", stage: 3 })],
     [event(1, { type: "deposit", amount: "1500", date: "2026-01-01" }, { actor_role: "Marcus" })],
     [event(1, { type: "sign" })],
-    [event(1, { type: "resume" })],
+    [event(1, { type: "resume" }, { actor_role: "Relay" })],
     [event(1, { type: "send", channel: "Email", text: "Hello" })],
     [event(1, { type: "edit", fields: { rush: true } } as unknown as Action)],
   ])("rejects corrupt or unauthorized event history %#", (...events) => {

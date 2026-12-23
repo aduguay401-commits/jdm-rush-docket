@@ -3,6 +3,8 @@
 // SQL migration note:
 // ALTER TABLE dockets ADD COLUMN IF NOT EXISTS additional_info JSONB;
 
+import { saveHandoff } from '@/lib/pipeline/handoff'
+import { PipelineError } from '@/lib/pipeline/contract'
 import { qualifyBrief, guidance } from '@/lib/dockets/qualification'
 import { sendEmail } from '@/lib/email'
 import {
@@ -261,6 +263,23 @@ export async function POST(request: Request) {
       ? `${qualification.readiness} · ${qualification.preferred_contact}${qualification.best_contact_time ? ' · ' + qualification.best_contact_time : ''}`
       : ''
     const nextAction = qualification ? guidance[qualification.readiness] : ''
+
+    // Bridge traffic has already created or matched an order. Never let a late
+    // LangFlow tool call fall through to the old create-and-email workflow.
+    if (isRushWhatsApp && process.env.PIPELINE_COMMS_ENABLED === 'true' &&
+        process.env.DOCKET_PIPELINE_ENABLED === 'true') {
+      if (!process.env.INTAKE_PROXY_SECRET ||
+          request.headers.get('x-intake-proxy-secret') !== process.env.INTAKE_PROXY_SECRET ||
+          request.headers.get('x-intake-client-ip') !== clientIp) return Response.json({ success: false }, { status: 403 })
+      try {
+        const docketId = await saveHandoff(clientIp!.slice(3), payload)
+        return Response.json({ success: true, pipeline: true, docketId })
+      } catch (error) {
+        return Response.json({ success: false, pipeline: true }, {
+          status: error instanceof PipelineError ? error.status : 503,
+        })
+      }
+    }
 
     const exchange = await fetchJPYtoCAD()
     const supabase = createServerClient()

@@ -1,4 +1,5 @@
 import { PipelineError, type PipelineEvent, type StaffRecord } from "./contract";
+import { commsEnabled, replayCommunication } from "./history";
 import { parseChange } from "./input";
 import { applyAction } from "./logic";
 import type { Order, Stage } from "./types";
@@ -122,7 +123,12 @@ function legacyOrder(row: LegacyRow, signed: boolean): { order: Order; review: s
 
 export function mapRecord(row: LegacyRow, signed: boolean, events: PipelineEvent[]): StaffRecord {
   const legacy = legacyOrder(row, signed);
-  let order = legacy.order;
+  let order: Order = {
+    ...legacy.order,
+    comms: commsEnabled(),
+    rush: events.length ? events[0]?.baseline?.rush === true :
+      commsEnabled() && row.status === "new" && !legacy.order.archived,
+  };
   let revision = 0;
 
   // The first write records the original stage and archive/review state.
@@ -131,7 +137,7 @@ export function mapRecord(row: LegacyRow, signed: boolean, events: PipelineEvent
     if (!event || typeof event.created_at !== "string") throw invalidHistory();
     const at = Date.parse(event.created_at);
     if (event.revision !== revision + 1 || !Number.isFinite(at) ||
-        (event.actor_role !== "Adam" && event.actor_role !== "Marcus")) {
+        (event.actor_role !== "Adam" && event.actor_role !== "Marcus" && event.actor_role !== "Relay")) {
       throw invalidHistory();
     }
     if (revision === 0) {
@@ -145,7 +151,15 @@ export function mapRecord(row: LegacyRow, signed: boolean, events: PipelineEvent
     } else if (event.baseline !== null) {
       throw invalidHistory();
     }
-    const change = parseChange({ docketId: row.id, revision, action: event.action });
+    const communication = replayCommunication(order, event, at);
+    if (communication) {
+      order = communication;
+      revision = event.revision;
+      continue;
+    }
+    const change = parseChange({ docketId: row.id, revision, action: event.action }, true);
+    if (event.actor_role === "Relay" || (change?.action.type === "send" && change.action.channel !== "Note"))
+      throw invalidHistory();
     if (!change) throw invalidHistory();
     const result = applyAction(order, change.action, event.actor_role, at);
     // A legacy attention flag can be cleared outside the board after a valid

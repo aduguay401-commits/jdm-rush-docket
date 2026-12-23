@@ -28,7 +28,7 @@ export async function PATCH(request: Request) {
     return fail("Staff account changed. Reload before continuing.", 403);
   if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json")
     return fail("Expected JSON.", 415);
-  const change = parseChange(await request.json().catch(() => null));
+  const change = parseChange(await request.json().catch(() => null), process.env.PIPELINE_COMMS_ENABLED === "true");
   if (!change) return fail("Invalid pipeline change.");
   const { docketId, revision, action } = change;
   if (actor.role !== "Adam" && (action.type === "deposit" ||

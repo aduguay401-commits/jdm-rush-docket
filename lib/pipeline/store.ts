@@ -1,6 +1,8 @@
 import "server-only";
 import { createServerClient } from "@/lib/supabase/server";
 import { PipelineError, type PipelineEvent, type StaffRecord } from "./contract";
+import { checkDestination, commsEnabled, sender } from "./history";
+import { filesFor } from "./files";
 import { applyAction } from "./logic";
 import { LEGACY_COLUMNS, mapRecord, type LegacyRow } from "./mapping";
 import type { Action, Role } from "./types";
@@ -41,7 +43,7 @@ const unique = <T>(items: T[], key: (item: T) => string) => [
   ...new Map(items.map((item) => [key(item), item])).values(),
 ];
 
-async function load(db: DB, id?: string) {
+export async function load(db: DB, id?: string) {
   const by = (column: string): [string, string] | undefined => (id ? [column, id] : undefined);
   const [rows, events, signatures] = await Promise.all([
     all<Row>(db, "dockets", LEGACY_COLUMNS, ["id"], by("id")),
@@ -99,6 +101,32 @@ export async function writePipeline(
     throw new PipelineError(result.status || "Nothing to change.", 400);
   }
 
+  let persisted: PipelineEvent["action"] = action;
+  if (action.type === "send" && action.channel !== "Note") {
+    if (!commsEnabled() || !action.requestId) throw new PipelineError("Messaging unavailable.", 403);
+    persisted = {
+      type: "dispatch", requestId: action.requestId, channel: action.channel,
+      contact: checkDestination(order, action.channel),
+      sender: sender(actor.role, action.channel), text: action.text.trim(),
+      files: await filesFor(docketId, action.fileIds ?? []),
+    };
+  } else if (action.type === "retry") {
+    const original = events.find(e => e.action.type === "dispatch" && e.action.requestId === action.messageId);
+    if (!original || original.action.type !== "dispatch") throw new PipelineError("Message missing.", 404);
+    checkDestination(order, original.action.channel, original.action.contact);
+  }
+  return appendEvent(db, docket, persisted, actor);
+}
+
+export type Loaded = Awaited<ReturnType<typeof load>>[number];
+
+export async function appendEvent(
+  db: DB, docket: Loaded, action: PipelineEvent["action"],
+  actor: { role: Role; id: string } | { role: "Relay"; id: null },
+) {
+  const { row, signed, events } = docket;
+  const { order, revision: latest } = mapRecord(row, signed, events);
+  const docketId = row.id;
   const { data, error } = await db
     .from("pipeline_events")
     .insert({
@@ -109,7 +137,7 @@ export async function writePipeline(
       action,
       baseline: latest
         ? null
-        : { stage: order.stage, archived: order.archived, reviewed: order.reviewed },
+        : { stage: order.stage, archived: order.archived, reviewed: order.reviewed, rush: order.rush },
     })
     .select("revision,actor_role,action,created_at,baseline")
     .single();
@@ -117,4 +145,9 @@ export async function writePipeline(
   if (error?.code === "23505") throw conflict();
   if (error || !data) throw unavailable();
   return mapRecord(row, signed, [...events, data as unknown as PipelineEvent]);
+}
+
+export async function readOrder(docketId: string) {
+  const [docket] = await load(createServerClient(), docketId);
+  return docket && mapRecord(docket.row, docket.signed, docket.events).order;
 }

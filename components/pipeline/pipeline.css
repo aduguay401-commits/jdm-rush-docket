@@ -266,7 +266,7 @@ body:has(.pipeline){background:#000;touch-action:auto}
 }
 @media(prefers-reduced-motion:reduce){.pipeline,.pipeline *{transition:none!important}}
 
-/* staff mode: live records without the simulation strip, Rush row or role switch */
+/* staff mode: live records without the simulation strip or role switch. Rush shows only with communications on */
 .pipeline .warn{display:flex;align-items:center;gap:6px;color:var(--warn);font-size:12px}
 .pipeline .notice{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 24px;background:#171206;border-bottom:1px solid var(--line);font-size:13px;overflow-wrap:anywhere}
 .pipeline .notice>.i{color:var(--warn)}
@@ -274,12 +274,36 @@ body:has(.pipeline){background:#000;touch-action:auto}
 .pipeline .notice ul{margin:4px 0 0;padding-left:16px;list-style:disc}
 .pipeline.staff .open>span:last-child{padding-right:30px}
 .pipeline.staff #status{bottom:24px}
-.pipeline.staff .dhead{flex-wrap:nowrap}
-.pipeline.staff .who{flex:1 1 0}
-.pipeline.staff #dclose{order:3}
+.pipeline.staff .dhead:not(.comms){flex-wrap:nowrap}
+.pipeline.staff .dhead:not(.comms) .who{flex:1 1 0}
+.pipeline.staff .dhead:not(.comms) #dclose{order:3}
+.pipeline.staff .msg .by{flex-wrap:wrap}
+.pipeline.staff #hint{flex:1}
+.pipeline #attach{min-height:40px}
+.pipeline .file{display:flex;align-items:center;gap:8px;min-width:0;max-width:100%;min-height:36px;padding:6px 12px;border:1px solid var(--line2);font-size:13px;font-weight:600}
+.pipeline .file>span:not(.mut){min-width:0;overflow-wrap:anywhere}
+.pipeline .file .mut{flex:none}
+.pipeline :is(.file,.gallery a):hover{border-color:#fff}
+.pipeline .delivery{display:flex;align-items:center;gap:6px;color:var(--mut);font-size:12px}
+.pipeline .delivery:is(.failed,.unknown){color:var(--warn)}
+.pipeline .delivery .i{width:13px;height:13px}
+.pipeline .delivery button{color:#fff;font-size:12px;min-height:28px;padding:0 10px}
+.pipeline .attached{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px;max-height:20dvh;overflow:auto}
+.pipeline .attached li{display:flex;align-items:center;gap:8px;min-width:0;max-width:100%;min-height:32px;padding-left:10px;font-size:13px}
+.pipeline .attached li:not(.mut){border:1px solid var(--line2)}
+.pipeline .attached li>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pipeline .attached .mut{flex:none}
+.pipeline .attached button{flex:none;border:0;width:32px;min-height:32px;padding:0}
+.pipeline .gallery{grid-column:1/-1;list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}
+.pipeline .gallery a{display:grid;gap:4px;height:100%;align-content:start;border:1px solid var(--line);background:var(--surface);padding:8px;font-size:12.5px;overflow-wrap:anywhere}
+.pipeline .thumb{display:grid;place-items:center;height:88px;background:var(--raise);color:var(--mut);overflow:hidden}
+.pipeline .thumb img{width:100%;height:100%;object-fit:cover}
 @media(max-width:760px){
   .pipeline.staff{padding-bottom:env(safe-area-inset-bottom)}
   .pipeline.staff .open>span:last-child{padding-right:40px}
   .pipeline.staff #status{bottom:calc(16px + env(safe-area-inset-bottom))}
   .pipeline .notice{padding-inline:16px}
+  .pipeline #attach{min-height:44px}
+  .pipeline .delivery button,.pipeline .attached button{min-height:44px}
+  .pipeline .attached button{width:44px}
 }

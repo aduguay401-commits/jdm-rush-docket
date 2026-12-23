@@ -1,4 +1,4 @@
-import type { Action, Order, Role, Stage } from "./types";
+import type { Action, Attachment, Edits, Order, Role, Stage } from "./types";
 
 export interface StaffRecord {
   docketId: string;
@@ -8,16 +8,52 @@ export interface StaffRecord {
 }
 
 export interface StaffSnapshot {
+  comms?: boolean;
   role: Role;
   records: StaffRecord[];
 }
 
+export type Medium = "Email" | "WhatsApp";
+export type Traffic = {
+  type: "inbound" | "rush";
+  assignedBy?: string;
+  channel: Medium;
+  contact: string;
+  threadId: string;
+  providerId: string;
+  text: string;
+  at: number;
+};
+export type ReceivedFile = {
+  type: "attachment";
+  channel: Medium;
+  providerId: string;
+  index: number;
+  file: Attachment;
+};
+export type Dispatch = {
+  type: "dispatch";
+  channel: Medium;
+  contact: string;
+  requestId: string;
+  files: Attachment[];
+  text: string;
+  sender: string;
+};
+export type Receipt = {
+  type: "delivery";
+  attemptId?: string;
+  messageId: string;
+  status: "sending" | "sent" | "failed" | "unknown";
+  providerId?: string;
+  threadId?: string;
+};
 export interface PipelineEvent {
   revision: number;
-  actor_role: Role;
-  action: Action;
+  actor_role: Role | "Relay";
+  action: Action | Traffic | Receipt | Dispatch | ReceivedFile | { type: "handoff"; fields: Edits };
   created_at: string;
-  baseline: { stage: Stage; archived: string | null; reviewed: boolean } | null;
+  baseline: { rush?: boolean; stage: Stage; archived: string | null; reviewed: boolean } | null;
 }
 
 export class PipelineError extends Error {

@@ -1,3 +1,4 @@
+import { automationState } from "@/lib/pipeline/automation";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { sendEmail } from "@/lib/email";
@@ -285,6 +286,7 @@ async function handleNurtureMatchesCron(request: Request) {
     }
 
     try {
+      if (await automationState(lead.docket_id, originalRecipient, "matches") !== "allow") continue;
       const selection = matchLeadSavedSearchToJapanStockInventory(
         lead,
         inventory,
@@ -324,6 +326,7 @@ async function handleNurtureMatchesCron(request: Request) {
         })),
       });
 
+      if (await automationState(lead.docket_id, originalRecipient, "matches") !== "allow") continue;
       const sendResult = await sendEmail({
         from: fromEmail,
         to: recipientEmail,

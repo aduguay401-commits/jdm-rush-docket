@@ -1,3 +1,4 @@
+import { automationState } from '@/lib/pipeline/automation'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { sendEmail } from '@/lib/email'
 import {
@@ -443,6 +444,11 @@ export async function POST(request: Request) {
       continue
     }
 
+    const gate = await automationState(docket.id, originalRecipient, 'follow-up')
+    if (gate !== 'allow') {
+      if (gate === 'pause') await cancelSequence(supabase, sequence.id)
+      continue
+    }
     const vehicle = buildVehicleLabel(docket)
     const { subject, html, text } = buildEmailContent({
       sequenceType,
@@ -502,6 +508,10 @@ export async function POST(request: Request) {
         continue
       }
 
+      if (await automationState(docket.id, originalRecipient, 'follow-up') !== 'allow') {
+        await cancelSequence(supabase, sequence.id)
+        continue
+      }
       const { error: emailLogError } = await supabase.from('email_log').insert({
         docket_id: docket.id,
         email_type: emailType,
@@ -515,6 +525,10 @@ export async function POST(request: Request) {
       }
 
       try {
+        if (await automationState(docket.id, originalRecipient, 'follow-up') !== 'allow') {
+          await cancelSequence(supabase, sequence.id)
+          continue
+        }
         const sendResult = await sendEmail({
           from: sequenceType === 'A' ? `Adam · JDM Rush <${fromEmail}>` : fromEmail,
           to: recipientEmail,

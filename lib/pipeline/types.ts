@@ -9,7 +9,17 @@ export type Stage = 0 | 1 | 2 | 3 | 4;
 export type Role = "Adam" | "Marcus";
 export type Channel = "Email" | "WhatsApp" | "Note";
 export type Filter = "all" | "ready" | "attn";
+export interface Attachment {
+  id: string;
+  name: string;
+  size: number;
+  mime: string;
+}
 export interface Message {
+  messageId?: string;
+  deliveryStatus?: "queued" | "sending" | "sent" | "failed" | "unknown";
+  files?: Attachment[];
+  sender?: string;
   who: string;
   channel: Channel | null;
   text: string;
@@ -22,6 +32,7 @@ export interface Deposit {
   by: Role;
 }
 export interface Order {
+  comms?: boolean;
   id: number;
   created: number;
   stage: Stage;
@@ -78,7 +89,8 @@ export type Action =
   | { type: "move"; stage: Stage }
   | { type: "edit"; fields: Edits }
   | { type: "readiness"; ready: boolean }
-  | { type: "send"; channel: Channel; text: string }
+  | { type: "send"; channel: Channel; text: string; requestId?: string; fileIds?: string[] }
+  | { type: "retry"; messageId: string }
   | { type: "deposit"; amount: string; date: string }
   | { type: "archive"; reason: string }
   | {

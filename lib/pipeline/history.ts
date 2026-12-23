@@ -1,0 +1,78 @@
+import { PipelineError, type Medium, type PipelineEvent, type Receipt, type Traffic } from "./contract";
+import { applyAction } from "./logic";
+import { canSendWhatsApp, normalizeContact } from "./routing";
+import type { Order, Role } from "./types";
+
+export const commsEnabled = () => process.env.PIPELINE_COMMS_ENABLED === "true";
+export function address(order: Order, channel: Medium) {
+  return normalizeContact(channel, channel === "Email" ? order.email : order.phone);
+}
+
+export function checkDestination(order: Order, channel: Medium, original?: string) {
+  const contact = address(order, channel);
+  if (!contact || (original && contact !== original))
+    throw new PipelineError("Check the customer’s current contact details before sending.", 400);
+  if (channel === "WhatsApp" && !canSendWhatsApp(order.msgs, Date.now()))
+    throw new PipelineError("The WhatsApp reply window is closed. Use email or wait for a new WhatsApp message.", 400);
+  return contact;
+}
+
+export function sender(role: Role, channel: Medium) {
+  if (channel === "WhatsApp") return "WhatsApp";
+  return role === "Adam" ? "adam@jdmrushimports.ca" : "support@jdmrushimports.ca";
+}
+
+export function recordDelivery(order: Order, receipt: Receipt): Order {
+  const message = order.msgs.find(m => m.messageId === receipt.messageId && m.dir === "out");
+  if (!message || (receipt.status === "sending" ? message.deliveryStatus !== "queued" :
+    message.deliveryStatus !== "sending" && !(message.deliveryStatus === "queued" && receipt.status === "failed")))
+    throw new PipelineError("Delivery already handled.", 409);
+  return { ...order, msgs: order.msgs.map(m => m === message ? { ...m, deliveryStatus: receipt.status } : m) };
+}
+
+export function recordTraffic(order: Order, action: Traffic): Order {
+  const inbound = action.type === "inbound";
+  return {
+    ...order,
+    ...(inbound ? {
+      unread: order.unread + 1,
+      ...(order.archived !== null ? { archived: null, stage: 0 as const, reviewed: false, readBy: "" as const, rush: false } : {}),
+    } : {}),
+    msgs: [...order.msgs, {
+      ...(inbound ? { messageId: action.channel + ":" + action.providerId } : {}),
+      who: inbound ? order.name || action.contact : "Rush",
+      at: action.at, channel: action.channel, text: action.text,
+      dir: inbound ? "in" : "out",
+      sender: inbound ? action.contact : sender("Marcus", action.channel),
+    }],
+  };
+}
+
+// The relay can report traffic and delivery results only. It never supplies staff actions.
+export function replayCommunication(order: Order, event: PipelineEvent, at: number): Order | null {
+  const { action, actor_role: role } = event;
+  if (role === "Relay") {
+    if (action.type === "inbound" || action.type === "rush") return recordTraffic(order, action);
+    if (action.type === "handoff") {
+      if (!order.rush || order.archived !== null) throw new PipelineError("Invalid Rush update.", 503);
+      return { ...order, ...action.fields, msgs: [...order.msgs, {
+        who: "System", dir: "sys", at, channel: null,
+        text: "Rush filled missing order details from the conversation.",
+      }] };
+    }
+    if (action.type === "attachment") {
+      const parent = order.msgs.find(m => m.dir === "in" &&
+        m.messageId === action.channel + ":" + action.providerId);
+      if (!parent) throw new PipelineError("Missing inbound message.", 503);
+      return { ...order, msgs: order.msgs.map(m => m === parent
+        ? { ...m, files: [...(m.files ?? []), action.file] } : m) };
+    }
+    if (action.type === "delivery") return recordDelivery(order, action);
+    throw new PipelineError("Invalid relay history.", 503);
+  }
+  if (action.type !== "dispatch") return null;
+  const { requestId, files, channel, text, sender } = action;
+  const next = applyAction(order, { type: "send", channel, text, requestId, fileIds: files.map(f => f.id) }, role, at).order;
+  if (next === order) throw new PipelineError("Invalid dispatch history.", 503);
+  return { ...next, msgs: next.msgs.map(m => m.messageId === requestId ? { ...m, files, sender } : m) };
+}

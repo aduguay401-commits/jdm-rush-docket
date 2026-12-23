@@ -1,5 +1,17 @@
 # Progress
 
+## 2026-12-23 — Phase 3 shared communication hub
+
+Status — local implementation behind both staff and communications flags. No production migration, deployment, live messaging or account changes.
+
+- app/agent/pipeline/page.tsx, components/pipeline/{Board,Drawer,StaffPipeline,HeldMessages}.tsx and pipeline.css add the staff composer, Rush state, explicit takeover, retry, attachment gallery and held-message review.
+- app/api/agent/pipeline, app/api/system/pipeline and lib/pipeline handle authenticated staff actions, relay traffic, private storage, sender binding, status transitions and ambiguous contacts. Tests cover message windows, attachment access, handoffs and automation.
+- app/api/system/intake/route.ts reuses the authenticated conversation order. Both app/api/cron routes consult the staff pause before outreach.
+- supabase/migrations/022_pipeline_communications.sql defines the private queue, file metadata, review list and WhatsApp lead function. The migration was exercised against a disposable PGlite database with synthetic roles and tables.
+- scripts/staff-pipeline.mjs covers both feature states with loopback fixtures, including channel switching, provider retries and stale receipts. PIPELINE.md, ISSUES.md and .env.example describe configuration, remaining checks and rollback.
+
+Verification — 248 automated tests passed, type-check and isolated production build passed. ESLint passed with 13 existing warnings. Mocked staff logins and six preview sizes passed. Mobile and desktop production-mode checks exercised both feature states, private file linkage, two staff sessions, unmatched contact rejection, provider callback deduplication, retry and stale receipt handling. Real providers and production grants remain unverified.
+
 ## 2026-12-23 — Shared staff pipeline backend
 
 Status — implemented and tested locally. Disabled by default. No database migration, deployment, account change or customer contact.

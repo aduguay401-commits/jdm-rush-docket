@@ -7,6 +7,7 @@ import { blocker } from "@/lib/pipeline/logic";
 import { ago } from "@/lib/pipeline/time";
 import { STAGES } from "@/lib/pipeline/types";
 import type {
+  Attachment,
   Channel,
   DrawerProps,
   Edits,
@@ -17,12 +18,26 @@ import type {
 } from "@/lib/pipeline/types";
 import { Icon, Rush } from "./Icons";
 
+export const FILES_ENDPOINT = "/api/agent/pipeline/files";
+export const MAX_ATTACHED = 3;
+
+/** An unsent message for one channel. */
+export interface StaffDraft {
+  text: string;
+  files: Attachment[];
+  /** Files still on their way to the server. */
+  uploading: number;
+}
+
 /** Live record state. Its presence switches the drawer from the simulation to staff use. */
 export interface StaffDrawer {
   docketId: string;
   review: string | null;
-  note: string;
-  onNote: (note: string) => void;
+  drafts: Record<Channel, StaffDraft>;
+  onDraft: (channel: Channel, text: string) => void;
+  onAttach: (channel: Exclude<Channel, "Note">, files: File[]) => void;
+  onDetach: (channel: Channel, fileId: string) => void;
+  onSend: (channel: Channel) => void;
   busy: boolean;
   saveLine: string;
   stale: boolean;
@@ -96,7 +111,75 @@ function StageOptions({ current }: { current: Stage }) {
   );
 }
 
-function LogEntry({ message, now }: { message: Message; now: number }) {
+const fileUrl = (file: Attachment) =>
+  `${FILES_ENDPOINT}?id=${encodeURIComponent(file.id)}`;
+
+const fileSize = (bytes: number) =>
+  bytes < 1024 * 1024
+    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
+    : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+
+const DELIVERY: Record<NonNullable<Message["deliveryStatus"]>, string> = {
+  queued: "Queued",
+  sending: "Sending…",
+  sent: "Sent",
+  failed: "Not sent",
+  unknown: "Delivery not confirmed",
+};
+
+function Thumb({ file }: { file: Attachment }) {
+  const [broken, setBroken] = useState(false);
+  return (
+    <span className="thumb">
+      {!broken && /^image\/(jpeg|png)$/.test(file.mime) ? (
+        <Image
+          src={fileUrl(file)}
+          alt=""
+          width={160}
+          height={96}
+          unoptimized
+          onError={() => setBroken(true)}
+        />
+      ) : (
+        <Icon name="files" />
+      )}
+    </span>
+  );
+}
+
+function Gallery({ msgs, now }: { msgs: Message[]; now: number }) {
+  const files = new Map<string, { file: Attachment; message: Message }>();
+  for (const message of [...msgs].sort((a, b) => b.at - a.at))
+    for (const file of message.files ?? [])
+      if (!files.has(file.id)) files.set(file.id, { file, message });
+  if (!files.size) return <p className="mut">No files yet.</p>;
+  return (
+    <ul className="gallery">
+      {[...files.values()].map(({ file, message }) => (
+        <li key={file.id}>
+          <a href={fileUrl(file)} download={file.name}>
+            <Thumb file={file} />
+            <span>{file.name}</span>
+            <span className="mut">
+              {message.who} · {ago(message.at, now)} · {fileSize(file.size)}
+            </span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+interface LogEntryProps {
+  message: Message;
+  now: number;
+  role: Role;
+  busy?: boolean;
+  onRetry?: (messageId: string) => void;
+}
+
+function LogEntry({ message, now, role, busy, onRetry }: LogEntryProps) {
+  const { messageId, deliveryStatus, sender } = message;
   if (message.dir === "sys")
     return <div className="msg sys">{message.text}</div>;
   return (
@@ -119,6 +202,7 @@ function LogEntry({ message, now }: { message: Message; now: number }) {
               />
             )}
             <b>{message.who}</b>
+            {sender && sender !== message.who && <span>{sender}</span>}
             {message.channel === "WhatsApp" ? (
               <Icon name="wa" className="wa" />
             ) : (
@@ -129,7 +213,43 @@ function LogEntry({ message, now }: { message: Message; now: number }) {
           </>
         )}
       </div>
-      <div className="body">{message.text}</div>
+      {(message.text || !message.files?.length) && (
+        <div className="body">{message.text}</div>
+      )}
+      {message.files?.map((file) => (
+        <a
+          key={file.id}
+          className="file"
+          href={fileUrl(file)}
+          download={file.name}
+        >
+          <Icon name="files" />
+          <span>{file.name}</span>
+          <span className="mut">{fileSize(file.size)}</span>
+        </a>
+      ))}
+      {message.dir === "out" && deliveryStatus && (
+        <div className={`delivery ${deliveryStatus}`}>
+          {(deliveryStatus === "failed" || deliveryStatus === "unknown") && (
+            <Icon name="alert" />
+          )}
+          {DELIVERY[deliveryStatus]}
+          {deliveryStatus === "failed" &&
+            messageId &&
+            onRetry &&
+            (message.who === role ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onRetry(messageId)}
+              >
+                Retry
+              </button>
+            ) : (
+              <span>· {message.who} can retry</span>
+            ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -371,6 +491,7 @@ export default function Drawer({
   const orderRef = useRef<HTMLDivElement>(null);
   const askRef = useRef<HTMLDialogElement>(null);
   const reasonRef = useRef<HTMLInputElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   const newAlt = useRef(false);
 
   if (staleStatus !== null && status !== staleStatus) setStaleStatus(null);
@@ -378,14 +499,22 @@ export default function Drawer({
   const incoming = order.msgs.filter((message) => message.dir === "in").at(-1);
   const lastInAt = incoming?.at ?? 0;
   // A newer customer message moves the composer back to the channel they used.
-  const channel: Channel = staff
+  // A live message being written keeps its channel until it is sent or cleared.
+  const pickedDraft = picked && staff?.drafts[picked.channel];
+  const writing = Boolean(
+    pickedDraft &&
+      (pickedDraft.text || pickedDraft.files.length || pickedDraft.uploading),
+  );
+  const comms = !staff || Boolean(order.comms);
+  const channel: Channel = !comms
     ? "Note"
-    : picked && picked.after === lastInAt
+    : picked && (picked.after === lastInAt || writing)
       ? picked.channel
       : (incoming?.channel ?? "WhatsApp");
   const note = channel === "Note";
   const draftKey = `${order.id}:${role}:${channel}`;
-  const text = staff ? staff.note : (drafts.get(draftKey) ?? "");
+  const staffDraft = staff?.drafts[channel];
+  const text = staffDraft ? staffDraft.text : (drafts.get(draftKey) ?? "");
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
@@ -437,7 +566,10 @@ export default function Drawer({
   }
 
   function writeDraft(value: string) {
-    if (staff) return staff.onNote(value);
+    if (staff) {
+      if (comms) pickChannel(channel);
+      return staff.onDraft(channel, value);
+    }
     draftStore.set(draftKey, value);
     setDrafts((current) => new Map(current).set(draftKey, value));
   }
@@ -450,11 +582,25 @@ export default function Drawer({
   function send(event: FormEvent) {
     event.preventDefault();
     const trimmed = text.trim();
-    if (!trimmed) return setNotice("Write a message first.");
+    if (!trimmed && !staffDraft?.files.length)
+      return setNotice("Write a message first.");
     memory.current.stick = true;
+    if (staff) {
+      // A live message stays in the composer until the server has stored it.
+      setNotice("");
+      return staff.onSend(channel);
+    }
     act({ type: "send", channel, text: trimmed });
-    // A live note stays in the composer until the server has stored it.
-    if (!staff) writeDraft("");
+    writeDraft("");
+  }
+
+  function attach(input: HTMLInputElement) {
+    const files = [...(input.files ?? [])];
+    input.value = "";
+    if (!staff || channel === "Note" || !files.length) return;
+    setNotice("");
+    pickChannel(channel);
+    staff.onAttach(channel, files);
   }
 
   function archive(event: FormEvent) {
@@ -506,7 +652,7 @@ export default function Drawer({
             onClose();
         }}
       >
-        <div className="dhead">
+        <div className={staff && comms ? "dhead comms" : "dhead"}>
           <div className="who">
             <h2 id="dname">
               {order.name} <span>· {STAGES[order.stage]}</span>
@@ -515,28 +661,28 @@ export default function Drawer({
               {[order.vehicle, place].filter(Boolean).join(" · ")}
             </p>
           </div>
-          {!staff && (
-            <>
-              <span id="drush">
-                <Rush active={order.rush} />
-                <button
-                  type="button"
-                  onClick={() => act({ type: order.rush ? "take" : "resume" })}
-                >
-                  {order.rush ? "Take over" : "Resume Rush"}
-                </button>
-              </span>
-              <select
-                id="drole"
-                className="quiet"
-                aria-label="Viewing as"
-                value={role}
-                onChange={(event) => onRole?.(event.target.value as Role)}
+          {comms && (
+            <span id="drush">
+              <Rush active={order.rush} />
+              <button
+                type="button"
+                onClick={() => act({ type: order.rush ? "take" : "resume" })}
               >
-                <option>Adam</option>
-                <option>Marcus</option>
-              </select>
-            </>
+                {order.rush ? "Take over" : "Resume Rush"}
+              </button>
+            </span>
+          )}
+          {!staff && (
+            <select
+              id="drole"
+              className="quiet"
+              aria-label="Viewing as"
+              value={role}
+              onChange={(event) => onRole?.(event.target.value as Role)}
+            >
+              <option>Adam</option>
+              <option>Marcus</option>
+            </select>
           )}
           <select
             id="dmove"
@@ -592,7 +738,18 @@ export default function Drawer({
               }}
             >
               {order.msgs.map((message, index) => (
-                <LogEntry key={index} message={message} now={now} />
+                <LogEntry
+                  key={message.messageId ?? index}
+                  message={message}
+                  now={now}
+                  role={role}
+                  busy={staff?.busy}
+                  onRetry={
+                    staff && comms
+                      ? (messageId) => act({ type: "retry", messageId })
+                      : undefined
+                  }
+                />
               ))}
               {order.readBy && (
                 <div className="msg sys read">
@@ -607,7 +764,7 @@ export default function Drawer({
               onSubmit={send}
             >
               <div className="line">
-                {staff ? (
+                {!comms ? (
                   <strong>Internal note</strong>
                 ) : (
                   <select
@@ -634,9 +791,9 @@ export default function Drawer({
               <textarea
                 id="text"
                 rows={3}
-                required
-                maxLength={8000}
-                aria-label={staff ? "Internal note" : "Message"}
+                required={!staffDraft?.files.length}
+                maxLength={staff && channel === "WhatsApp" ? 4000 : 8000}
+                aria-label={comms ? "Message" : "Internal note"}
                 placeholder={
                   note
                     ? "Private note for the team"
@@ -648,9 +805,33 @@ export default function Drawer({
                   writeDraft(event.target.value);
                 }}
               />
+              {staffDraft &&
+                (staffDraft.files.length > 0 || staffDraft.uploading > 0) && (
+                  <ul className="attached" aria-label="Attachments">
+                    {staffDraft.files.map((file) => (
+                      <li key={file.id}>
+                        <span>{file.name}</span>
+                        <span className="mut">{fileSize(file.size)}</span>
+                        <button
+                          type="button"
+                          aria-label={`Remove ${file.name}`}
+                          disabled={staff?.busy}
+                          onClick={() => staff?.onDetach(channel, file.id)}
+                        >
+                          <Icon name="x" />
+                        </button>
+                      </li>
+                    ))}
+                    {staffDraft.uploading > 0 && (
+                      <li className="mut" role="status">
+                        Uploading {staffDraft.uploading}…
+                      </li>
+                    )}
+                  </ul>
+                )}
               <div className="line">
                 <span className="mut" id="hint">
-                  {staff
+                  {!comms
                     ? "Never reaches the customer."
                     : note
                       ? "Never reaches the customer. Rush unaffected."
@@ -658,9 +839,43 @@ export default function Drawer({
                         ? "Sending pauses Rush."
                         : "Rush is paused."}
                 </span>
-                <button className="primary" id="send">
+                {staff && !note && (
+                  <>
+                    <input
+                      ref={fileRef}
+                      type="file"
+                      accept=".pdf,.jpg,.jpeg,.png"
+                      multiple
+                      hidden
+                      onChange={(event) => attach(event.currentTarget)}
+                    />
+                    <button
+                      type="button"
+                      id="attach"
+                      title={`PDF, JPEG or PNG. Up to ${MAX_ATTACHED} files, 3 MB each.`}
+                      disabled={
+                        !staffDraft ||
+                        staffDraft.files.length + staffDraft.uploading >=
+                          MAX_ATTACHED
+                      }
+                      onClick={() => fileRef.current?.click()}
+                    >
+                      <Icon name="plus" />
+                      Attach
+                    </button>
+                  </>
+                )}
+                <button
+                  className="primary"
+                  id="send"
+                  disabled={Boolean(staffDraft?.uploading)}
+                >
                   <Icon name={note ? "lock" : "send"} />
-                  {note ? "Save note" : `Simulate ${channel} send`}
+                  {note
+                    ? "Save note"
+                    : staff
+                      ? `Send ${channel}`
+                      : `Simulate ${channel} send`}
                 </button>
               </div>
             </form>
@@ -916,11 +1131,15 @@ export default function Drawer({
                 )}
               </FormSection>
 
-              {!staff && (
+              {comms && (
                 <FormSection id="files" title="Files" memory={initialMemory}>
-                  <p className="mut">
-                    No files in this simulation. Upload is not prototyped.
-                  </p>
+                  {staff ? (
+                    <Gallery msgs={order.msgs} now={now} />
+                  ) : (
+                    <p className="mut">
+                      No files in this simulation. Upload is not prototyped.
+                    </p>
+                  )}
                 </FormSection>
               )}
 

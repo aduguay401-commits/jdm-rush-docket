@@ -128,7 +128,7 @@ function Card({
             {mark?.unsaved && <span className="tag attn">Unsaved edits</span>}
           </span>
         )}
-        {!live && <Rush active={o.rush} />}
+        {(!live || o.comms) && <Rush active={o.rush} />}
       </button>
       <span className="mv" title="Move to another stage">
         <Icon name="move" />
