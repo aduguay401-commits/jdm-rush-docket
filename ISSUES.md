@@ -1,5 +1,11 @@
 # Issues
 
+## Hosted staging baseline · 2026-12-23
+
+- Blocked pending an isolated Supabase target and authenticated preview configuration. The only visible project is used by the main Docket app. No branch was listed. Confirm test-only Langflow, Gmail and WhatsApp destinations before enabling delivery.
+- The hosted migration ledger contains only docket_workspace. A clean PostgreSQL 17 replay fails at 004 (missing research_draft), 005 (quoted policy names), 010 (bare literals and invalid function delimiter) and the purchase migration (missing agreement_signatures). Migration 006 also differs from the hosted profiles table, which keys id directly to auth.users and has email instead of user_id.
+- Use a verified schema-only baseline without customer data. Check staff profile mapping, legacy docket columns, one signature per docket, auth triggers, private storage, policies and grants before applying 021, 022 and the three timestamped pipeline migrations. Do not replay 001–020 over an existing database.
+
 ## Weekly Japan Matches staging · 2026-12-23
 
 - Keep delivery off pending a synthetic provider test, migration review, verified support mailbox permissions, approved photo origins and confirmation of sender details. Existing Monday sends stop when this release is installed without enabling its replacement.

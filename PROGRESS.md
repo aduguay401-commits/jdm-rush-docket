@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-23 — Hosted staging preflight
+
+Partial. Read-only hosted metadata checks identified one live project and no staging branch. Local feature heads were absent from the remote branches and Vercel CLI was signed out. No deployments, hosted writes or sends.
+
+- ISSUES.md records legacy migration gaps and the isolated baseline needed for testing.
+- PROGRESS.md records the preflight outcome. All 25 migrations executed in a disposable offline PostgreSQL 17 container after temporary syntax corrections and schema stand-ins. This verifies structural replay only. Hosted authentication, permissions, delivery and end-to-end testing remain open.
+
 ## 2026-12-23 — Local customer lifecycle validation
 
 Local integration checks passed. Hosted staging remains open. Website 3de7184 and relay 533ad66 were paired with Docket 768d168 and the quote correction below.
