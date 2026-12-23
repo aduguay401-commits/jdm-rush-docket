@@ -43,6 +43,7 @@ export interface StaffDraft {
 
 /** Live record state. Its presence switches the drawer from the simulation to staff use. */
 export interface StaffDrawer {
+  emailBlocked?: boolean;
   docketId: string;
   review: string | null;
   drafts: Record<Channel, StaffDraft>;
@@ -566,6 +567,7 @@ export default function Drawer({
       ? picked.channel
       : (incoming?.channel ?? "WhatsApp");
   const note = channel === "Note";
+  const blockedEmail = channel === "Email" && staff?.emailBlocked;
   const customerChannel: CustomerChannel =
     channel !== "Note"
       ? channel
@@ -643,6 +645,7 @@ export default function Drawer({
 
   function send(event: FormEvent) {
     event.preventDefault();
+    if (blockedEmail) return;
     const trimmed = text.trim();
     if (!trimmed && !staffDraft?.files.length)
       return setNotice("Write a message first.");
@@ -919,7 +922,7 @@ export default function Drawer({
                   )}
                 <div className="line">
                   <span className="mut" id="hint">
-                    {!comms
+                    {blockedEmail ? "Connect Adam’s Gmail to send email." : !comms
                       ? "Never reaches the customer."
                       : note
                         ? "Never reaches the customer. Rush unaffected."
@@ -965,7 +968,7 @@ export default function Drawer({
                   <button
                     className="primary"
                     id="send"
-                    disabled={Boolean(staffDraft?.uploading)}
+                    disabled={blockedEmail || Boolean(staffDraft?.uploading)}
                   >
                     <Icon name={note ? "lock" : "send"} />
                     {note
@@ -1288,7 +1291,7 @@ export default function Drawer({
               )}
 
               <div className="foot">
-                {order.stage === 3 && (
+                {order.stage === 3 && (!staff || purchases) && (
                   <button
                     type="button"
                     className="primary"

@@ -15,6 +15,7 @@ export default async function StaffPipelinePage() {
   const records = await readPipeline();
   const initial = {
     role: actor.role,
+    emailBlocked: actor.role === "Adam" && process.env.PIPELINE_ADAM_EMAIL_DISABLED === "true",
     comms: process.env.PIPELINE_COMMS_ENABLED === "true",
     records: records.map((record, i) => ({
       ...record, order: { ...record.order, id: i + 1 },

@@ -7,6 +7,8 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import Link from "next/link";
+import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import type { StaffRecord, StaffSnapshot } from "@/lib/pipeline/contract";
 import { applyAction } from "@/lib/pipeline/logic";
 import type {
@@ -896,6 +898,7 @@ export default function StaffPipeline({
   const staff: StaffDrawer | null = active
     ? {
         docketId: active.docketId,
+        emailBlocked: initial.emailBlocked,
         review: active.record.review,
         drafts: active.compose,
         onDraft: (channel, text) => session.write(active.id, channel, text),
@@ -927,6 +930,14 @@ export default function StaffPipeline({
   return (
     <div className="pipeline staff">
       <IconSprite />
+      <nav className="staff-links" aria-label="Staff account">
+        {role === "Adam" && <Link href="/admin/agents">Manage agents</Link>}
+        <button type="button" onClick={async () => {
+          const { error } = await createBrowserSupabaseClient().auth.signOut({ scope: "local" });
+          if (error) window.alert("Sign out failed. Please try again.");
+          else window.location.replace("/agent/login");
+        }}>Sign out</button>
+      </nav>
       {initial.comms && <HeldMessages role={role} onResolved={session.reload} />}
       <Board
         orders={orders}

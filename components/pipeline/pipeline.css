@@ -339,3 +339,6 @@ body:has(.pipeline){background:#000;touch-action:auto}
 /* weekly Japan matches: staff only, and only when the order carries weekly data */
 .pipeline .weekly{padding:0}
 .pipeline .weekly .acts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}
+
+.pipeline .staff-links{display:flex;justify-content:flex-end;align-items:center;gap:18px;padding:0 18px;background:#111;font-size:13px;color:#eee}
+.pipeline .staff-links :is(a,button){display:inline-flex;align-items:center;min-height:36px;color:inherit;text-decoration:underline;text-underline-offset:3px}

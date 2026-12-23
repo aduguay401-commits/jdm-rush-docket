@@ -124,12 +124,16 @@ try {
         name: "sb-127-auth-token", value: "base64-" + Buffer.from(JSON.stringify(session)).toString("base64url"), url: origin,
       }]);
     }
-    const response = await page.goto(origin + "/agent/pipeline", { waitUntil: "networkidle" });
+    const entry = user === "adam" ? "/admin/dashboard" : user === "marcus" ? "/agent/dashboard" : "/agent/pipeline";
+    const response = await page.goto(origin + entry, { waitUntil: "networkidle" });
     if (!user || user === "buyer") {
       assert.equal(response.status(), 404);
       return;
     }
     assert.equal(response.status(), 200);
+    assert.equal(new URL(page.url()).pathname, "/agent/pipeline");
+    assert.equal(await page.getByText("Manage agents").count(), user === "adam" ? 1 : 0);
+    assert.equal(await page.getByText("Sign out").count(), 1);
     assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
     assert.equal(await page.locator(".card").count(), 1);
     assert.equal(await page.getByLabel("Viewing as").count(), 0);

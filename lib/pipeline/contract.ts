@@ -8,6 +8,7 @@ export interface StaffRecord {
 }
 
 export interface StaffSnapshot {
+  emailBlocked?: boolean;
   comms?: boolean;
   role: Role;
   records: StaffRecord[];

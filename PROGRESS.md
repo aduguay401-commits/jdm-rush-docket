@@ -1,5 +1,15 @@
 # Progress
 
+## 2026-12-23 — Production staff dashboard cutover
+
+Adam requested direct production cutover with no paid staging branch. Core board and communications release prepared. No new credentials required for existing staff.
+
+- app/admin/dashboard/page.tsx and app/agent/dashboard/layout.tsx dynamically route the two mapped logins to /agent/pipeline. Unmapped users retain the existing role checks. app/agent/pipeline/page.tsx and lib/pipeline/contract.ts carry mailbox availability.
+- components/pipeline/StaffPipeline.tsx and pipeline.css expose sign-out and admin-only agent management. Drawer.tsx and lib/pipeline/store.ts block Adam email while his mailbox is unconnected and prevent recording a purchase before the approval feature is available. .env.example documents the switch.
+- scripts/staff-pipeline.mjs tests both prior dashboard URLs and role-specific navigation. Isolated production build, lint (12 warnings), type-check, 378 unit tests and staff browser suite passed. The first build cached the agent dashboard. Dynamic rendering fixed the redirect.
+- Production received only migrations 021 and 022. Verified 189 dockets, 43 archived flags, zero active follow-up sequences, zero active consented weekly subscriptions, no direct client access to new tables and private storage. The relay was backed up before cutover and the support Gmail identity was verified via its profile endpoint. No test customer sends.
+- ISSUES.md records remaining rollout limits. Keep purchase signing and weekly sends disabled. Restore prior Vercel release and matching relay code/config together if necessary. Retain database history.
+
 ## 2026-12-23 — Hosted staging preflight
 
 Partial. Read-only hosted metadata checks identified one live project and no staging branch. Local feature heads were absent from the remote branches and Vercel CLI was signed out. No deployments, hosted writes or sends.

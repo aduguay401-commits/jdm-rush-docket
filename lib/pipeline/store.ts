@@ -119,6 +119,8 @@ export async function writePipeline(
   if (revision !== latest) throw conflict();
 
   const { order } = mapRecord(row, signed, events);
+  if (action.type === "move" && action.stage === 4 && !order.purchases)
+    throw new PipelineError("Purchase approval is unavailable.", 403);
   const result = applyAction(order, action, actor.role, Date.now());
   // applyAction returns the same order when it rejects or has nothing to change.
   if (result.order === order) {
@@ -150,6 +152,9 @@ export async function writePipeline(
     checkDestination(order, original.action.channel, original.action.contact);
     await deliveryText(docketId, order, original.action);
   }
+  if (persisted.type === "dispatch" && persisted.channel === "Email" &&
+      actor.role === "Adam" && process.env.PIPELINE_ADAM_EMAIL_DISABLED === "true")
+    throw new PipelineError("Connect Adam’s Gmail before sending email.", 403);
   return appendEvent(db, docket, persisted, actor);
 }
 

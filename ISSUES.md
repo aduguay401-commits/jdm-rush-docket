@@ -1,5 +1,11 @@
 # Issues
 
+## Direct production cutover · 2026-12-23
+
+- Adam chose production instead of a paid staging branch. Core staff and relay release supersedes the staging hold below for 021 and 022 only. Verify the live bridge with a read-only gate request before activating relay traffic.
+- Keep PIPELINE_ADAM_EMAIL_DISABLED=true until the relay has a verified grant for Adam. Do not share mailbox credentials in chat. Historical messages are not imported. Existing non-new dockets begin with Rush paused. There were no active follow-up sequences at preflight.
+- Purchase approval and weekly delivery are independent of this release. The combined agreement is a draft. No active consented weekly subscribers were present during preflight. Confirm provider configuration and content before enabling customer delivery.
+
 ## Hosted staging baseline · 2026-12-23
 
 - Blocked pending an isolated Supabase target and authenticated preview configuration. The only visible project is used by the main Docket app. No branch was listed. Confirm test-only Langflow, Gmail and WhatsApp destinations before enabling delivery.
