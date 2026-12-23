@@ -1,0 +1,58 @@
+import { uuid } from "@/lib/dockets/workServer";
+import { STAGES } from "./types";
+import { EDITABLE_TEXT_FIELDS } from "./logic";
+import type { Action } from "./types";
+
+function object(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+function text(value: unknown, max = 500) {
+  return typeof value === "string" && value.length <= max && !value.includes("\0");
+}
+
+// Only validated fields may reach the permanent event log, including nested edits.
+function allowed(action: unknown): action is Action {
+  if (!object(action)) return false;
+  const keys = (...names: string[]) =>
+    Object.keys(action).every(key => key === "type" || names.includes(key));
+  switch (action.type) {
+    case "read":
+    case "restore":
+    case "resolve":
+      return keys();
+    case "move":
+      return keys("stage") && typeof action.stage === "number" &&
+        Number.isInteger(action.stage) && action.stage >= 0 && action.stage < STAGES.length;
+    case "readiness":
+      return keys("ready") && typeof action.ready === "boolean";
+    case "send":
+      return keys("channel", "text") && action.channel === "Note" && text(action.text, 8000);
+    case "deposit":
+      return keys("amount", "date") && typeof action.amount === "string" &&
+        /^\d{1,10}(?:\.\d{1,2})?$/.test(action.amount) && text(action.date, 10);
+    case "archive":
+      return keys("reason") && text(action.reason);
+    case "edit": {
+      if (!keys("fields") || !object(action.fields)) return false;
+      const entries = Object.entries(action.fields);
+      return entries.length > 0 && entries.every(([key, value]) => {
+        if (key === "alts") return Array.isArray(value) && value.length <= 30 &&
+          value.every(item => text(item));
+        return EDITABLE_TEXT_FIELDS.some(field => field === key) &&
+          text(value, key === "notes" ? 8000 : 500);
+      });
+    }
+    default:
+      return false;
+  }
+}
+
+export function parseChange(body: unknown) {
+  if (!object(body) || Object.keys(body).length !== 3) return null;
+  const { docketId, revision, action } = body;
+  if (typeof docketId !== "string" || !uuid.test(docketId) ||
+      typeof revision !== "number" || !Number.isSafeInteger(revision) ||
+      revision < 0 || !allowed(action)) return null;
+  return { docketId, revision, action };
+}

@@ -265,3 +265,21 @@ body:has(.pipeline){background:#000;touch-action:auto}
   .pipeline summary{min-height:50px}
 }
 @media(prefers-reduced-motion:reduce){.pipeline,.pipeline *{transition:none!important}}
+
+/* staff mode: live records without the simulation strip, Rush row or role switch */
+.pipeline .warn{display:flex;align-items:center;gap:6px;color:var(--warn);font-size:12px}
+.pipeline .notice{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 24px;background:#171206;border-bottom:1px solid var(--line);font-size:13px;overflow-wrap:anywhere}
+.pipeline .notice>.i{color:var(--warn)}
+.pipeline .notice>:is(p,div){flex:1 1 240px;min-width:0;max-height:20dvh;overflow:auto}
+.pipeline .notice ul{margin:4px 0 0;padding-left:16px;list-style:disc}
+.pipeline.staff .open>span:last-child{padding-right:30px}
+.pipeline.staff #status{bottom:24px}
+.pipeline.staff .dhead{flex-wrap:nowrap}
+.pipeline.staff .who{flex:1 1 0}
+.pipeline.staff #dclose{order:3}
+@media(max-width:760px){
+  .pipeline.staff{padding-bottom:env(safe-area-inset-bottom)}
+  .pipeline.staff .open>span:last-child{padding-right:40px}
+  .pipeline.staff #status{bottom:calc(16px + env(safe-area-inset-bottom))}
+  .pipeline .notice{padding-inline:16px}
+}

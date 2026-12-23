@@ -17,6 +17,25 @@ import type {
 } from "@/lib/pipeline/types";
 import { Icon, Rush } from "./Icons";
 
+/** Live record state. Its presence switches the drawer from the simulation to staff use. */
+export interface StaffDrawer {
+  docketId: string;
+  review: string | null;
+  note: string;
+  onNote: (note: string) => void;
+  busy: boolean;
+  saveLine: string;
+  stale: boolean;
+  error: string;
+  conflicts: { label: string; saved: string; mine: string }[];
+  onRetry: () => void;
+  onKeepMine: () => void;
+  onUseSaved: () => void;
+}
+
+type Props = Omit<DrawerProps, "onRole"> &
+  Partial<Pick<DrawerProps, "onRole">> & { staff?: StaffDrawer };
+
 type Tab = "conv" | "order";
 type Section =
   "cust" | "veh" | "budget" | "deliv" | "add" | "sel" | "money" | "files";
@@ -31,7 +50,7 @@ interface Memory {
   sections: Set<Section>;
 }
 
-const memories = new Map<number, Memory>();
+const memories = new Map<string, Memory>();
 const draftStore = new Map<string, string>();
 
 const ADDRESS = ["street", "city", "province", "postal", "country"] as const;
@@ -43,13 +62,13 @@ const ADDRESS_LABELS: Record<(typeof ADDRESS)[number], string> = {
   country: "Country",
 };
 
-function recall(order: Order): Memory {
-  let memory = memories.get(order.id);
+function recall(key: string, order: Order): Memory {
+  let memory = memories.get(key);
   if (!memory) {
     const sections = new Set<Section>(["cust", "veh"]);
     if (order.stage === 2 || order.stage === 3) sections.add("money");
     memory = { logTop: 0, stick: true, orderTop: 0, sections };
-    memories.set(order.id, memory);
+    memories.set(key, memory);
   }
   return memory;
 }
@@ -105,7 +124,8 @@ function LogEntry({ message, now }: { message: Message; now: number }) {
             ) : (
               <Icon name="mail" />
             )}
-            {message.channel} · {ago(message.at, now)}
+            {message.channel && `${message.channel} · `}
+            {ago(message.at, now)}
           </>
         )}
       </div>
@@ -173,16 +193,68 @@ function Field({
         data-field={name}
         className={missing ? "missing" : undefined}
         value={order[name]}
+        maxLength={500}
         onChange={(event) => onEdit({ [name]: event.target.value })}
       />
     </label>
   );
 }
 
+function StaffNotice({ staff }: { staff: StaffDrawer }) {
+  const { review, conflicts, stale, error } = staff;
+  return (
+    <>
+      {review && (
+        <div className="notice">
+          <Icon name="alert" />
+          <p>
+            <strong>Review this record.</strong> {review}
+          </p>
+        </div>
+      )}
+      {conflicts.length > 0 ? (
+        <div className="notice" role="alert">
+          <Icon name="alert" />
+          <div>
+            <strong>
+              A team member changed the same fields. Your edits are kept but
+              not saved.
+            </strong>
+            <ul>
+              {conflicts.map(({ label, saved, mine }) => (
+                <li key={label}>
+                  {label}. Saved: {saved}. Yours: {mine}.
+                </li>
+              ))}
+            </ul>
+          </div>
+          <button type="button" onClick={staff.onUseSaved}>
+            Use saved values
+          </button>
+          <button type="button" className="primary" onClick={staff.onKeepMine}>
+            Save my edits
+          </button>
+        </div>
+      ) : (
+        (stale || error) && (
+          <div className="notice" role="alert">
+            <Icon name="alert" />
+            <p>{error || "This order changed. Loading the latest version."}</p>
+            <button type="button" onClick={staff.onRetry}>
+              {stale ? "Check again" : "Try again"}
+            </button>
+          </div>
+        )
+      )}
+    </>
+  );
+}
+
 function AgreementStep({
   order,
+  staff,
   onAction,
-}: Pick<DrawerProps, "order" | "onAction">) {
+}: Pick<Props, "order" | "staff" | "onAction">) {
   const signed = order.agreement === "Signed";
   return (
     <div className="step">
@@ -193,7 +265,7 @@ function AgreementStep({
           {order.agreement}
         </span>
       </div>
-      {!signed && (
+      {!signed && !staff && (
         <div className="acts">
           <button
             type="button"
@@ -273,8 +345,12 @@ export default function Drawer({
   onRole,
   onAction,
   onClose,
-}: DrawerProps) {
-  const [initialMemory] = useState(() => recall(order));
+  staff,
+}: Props) {
+  // Client ids can change between page loads, so live records use the docket id.
+  const [initialMemory] = useState(() =>
+    recall(staff?.docketId ?? String(order.id), order),
+  );
   const memory = useRef(initialMemory);
   const [tab, setTab] = useState<Tab>("conv");
   const [picked, setPicked] = useState(initialMemory.picked);
@@ -302,13 +378,14 @@ export default function Drawer({
   const incoming = order.msgs.filter((message) => message.dir === "in").at(-1);
   const lastInAt = incoming?.at ?? 0;
   // A newer customer message moves the composer back to the channel they used.
-  const channel: Channel =
-    picked && picked.after === lastInAt
+  const channel: Channel = staff
+    ? "Note"
+    : picked && picked.after === lastInAt
       ? picked.channel
       : (incoming?.channel ?? "WhatsApp");
   const note = channel === "Note";
   const draftKey = `${order.id}:${role}:${channel}`;
-  const text = drafts.get(draftKey) ?? "";
+  const text = staff ? staff.note : (drafts.get(draftKey) ?? "");
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
@@ -360,6 +437,7 @@ export default function Drawer({
   }
 
   function writeDraft(value: string) {
+    if (staff) return staff.onNote(value);
     draftStore.set(draftKey, value);
     setDrafts((current) => new Map(current).set(draftKey, value));
   }
@@ -375,7 +453,8 @@ export default function Drawer({
     if (!trimmed) return setNotice("Write a message first.");
     memory.current.stick = true;
     act({ type: "send", channel, text: trimmed });
-    writeDraft("");
+    // A live note stays in the composer until the server has stored it.
+    if (!staff) writeDraft("");
   }
 
   function archive(event: FormEvent) {
@@ -436,25 +515,29 @@ export default function Drawer({
               {[order.vehicle, place].filter(Boolean).join(" · ")}
             </p>
           </div>
-          <span id="drush">
-            <Rush active={order.rush} />
-            <button
-              type="button"
-              onClick={() => act({ type: order.rush ? "take" : "resume" })}
-            >
-              {order.rush ? "Take over" : "Resume Rush"}
-            </button>
-          </span>
-          <select
-            id="drole"
-            className="quiet"
-            aria-label="Viewing as"
-            value={role}
-            onChange={(event) => onRole(event.target.value as Role)}
-          >
-            <option>Adam</option>
-            <option>Marcus</option>
-          </select>
+          {!staff && (
+            <>
+              <span id="drush">
+                <Rush active={order.rush} />
+                <button
+                  type="button"
+                  onClick={() => act({ type: order.rush ? "take" : "resume" })}
+                >
+                  {order.rush ? "Take over" : "Resume Rush"}
+                </button>
+              </span>
+              <select
+                id="drole"
+                className="quiet"
+                aria-label="Viewing as"
+                value={role}
+                onChange={(event) => onRole?.(event.target.value as Role)}
+              >
+                <option>Adam</option>
+                <option>Marcus</option>
+              </select>
+            </>
+          )}
           <select
             id="dmove"
             aria-label="Move to stage"
@@ -480,8 +563,11 @@ export default function Drawer({
           </button>
         </div>
         <p id="dstatus" role="status">
-          {notice || (status === staleStatus ? "" : status)}
+          {notice ||
+            (status === staleStatus ? "" : status) ||
+            (staff?.busy ? "Saving…" : "")}
         </p>
+        {staff && <StaffNotice staff={staff} />}
         <div className="tabs" role="tablist" aria-label="Docket sections">
           {tabButton("conv", "Communication", "conv")}
           {tabButton("order", "Order Form", "orderPane")}
@@ -521,18 +607,22 @@ export default function Drawer({
               onSubmit={send}
             >
               <div className="line">
-                <select
-                  id="channel"
-                  aria-label="Send through"
-                  value={channel}
-                  onChange={(event) =>
-                    pickChannel(event.target.value as Channel)
-                  }
-                >
-                  <option>WhatsApp</option>
-                  <option>Email</option>
-                  <option value="Note">Internal note</option>
-                </select>
+                {staff ? (
+                  <strong>Internal note</strong>
+                ) : (
+                  <select
+                    id="channel"
+                    aria-label="Send through"
+                    value={channel}
+                    onChange={(event) =>
+                      pickChannel(event.target.value as Channel)
+                    }
+                  >
+                    <option>WhatsApp</option>
+                    <option>Email</option>
+                    <option value="Note">Internal note</option>
+                  </select>
+                )}
                 <span className="mut" id="sender">
                   {note
                     ? "Staff only"
@@ -545,7 +635,8 @@ export default function Drawer({
                 id="text"
                 rows={3}
                 required
-                aria-label="Message"
+                maxLength={8000}
+                aria-label={staff ? "Internal note" : "Message"}
                 placeholder={
                   note
                     ? "Private note for the team"
@@ -559,11 +650,13 @@ export default function Drawer({
               />
               <div className="line">
                 <span className="mut" id="hint">
-                  {note
-                    ? "Never reaches the customer. Rush unaffected."
-                    : order.rush
-                      ? "Sending pauses Rush."
-                      : "Rush is paused."}
+                  {staff
+                    ? "Never reaches the customer."
+                    : note
+                      ? "Never reaches the customer. Rush unaffected."
+                      : order.rush
+                        ? "Sending pauses Rush."
+                        : "Rush is paused."}
                 </span>
                 <button className="primary" id="send">
                   <Icon name={note ? "lock" : "send"} />
@@ -588,9 +681,11 @@ export default function Drawer({
               }}
             >
               <p className="mut" id="saved">
-                {edited
-                  ? "Saved in this tab (simulation)."
-                  : "Edits stay in this tab until you reload."}
+                {staff
+                  ? staff.saveLine
+                  : edited
+                    ? "Saved in this tab (simulation)."
+                    : "Edits stay in this tab until you reload."}
               </p>
               {order.attn && (
                 <div className="flag">
@@ -672,6 +767,7 @@ export default function Drawer({
                     <input
                       data-alt={index}
                       value={alt}
+                      maxLength={500}
                       onChange={(event) =>
                         edit({
                           alts: order.alts.map((value, i) =>
@@ -684,6 +780,7 @@ export default function Drawer({
                 ))}
                 <button
                   type="button"
+                  disabled={order.alts.length >= 30}
                   onClick={() => {
                     newAlt.current = true;
                     act({
@@ -771,6 +868,7 @@ export default function Drawer({
                   Requirements and deal breakers
                   <textarea
                     rows={3}
+                    maxLength={8000}
                     data-field="notes"
                     value={order.notes}
                     onChange={(event) => edit({ notes: event.target.value })}
@@ -799,7 +897,7 @@ export default function Drawer({
                 title="Agreement & deposit"
                 memory={initialMemory}
               >
-                <AgreementStep order={order} onAction={act} />
+                <AgreementStep order={order} staff={staff} onAction={act} />
                 <DepositStep order={order} role={role} onAction={act} />
                 {order.stage < 3 && (
                   <>
@@ -818,11 +916,13 @@ export default function Drawer({
                 )}
               </FormSection>
 
-              <FormSection id="files" title="Files" memory={initialMemory}>
-                <p className="mut">
-                  No files in this simulation. Upload is not prototyped.
-                </p>
-              </FormSection>
+              {!staff && (
+                <FormSection id="files" title="Files" memory={initialMemory}>
+                  <p className="mut">
+                    No files in this simulation. Upload is not prototyped.
+                  </p>
+                </FormSection>
+              )}
 
               <div className="foot">
                 {order.stage === 3 && (
@@ -834,15 +934,26 @@ export default function Drawer({
                     Record purchase
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (reasonRef.current) reasonRef.current.value = "";
-                    askRef.current?.showModal();
-                  }}
-                >
-                  Archive order
-                </button>
+                {staff && order.archived !== null ? (
+                  <button
+                    type="button"
+                    onClick={() => act({ type: "restore" })}
+                  >
+                    Restore order
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      // A live archive can fail, so its reason is kept for another try.
+                      if (reasonRef.current && !staff)
+                        reasonRef.current.value = "";
+                      askRef.current?.showModal();
+                    }}
+                  >
+                    Archive order
+                  </button>
+                )}
               </div>
             </div>
           </section>

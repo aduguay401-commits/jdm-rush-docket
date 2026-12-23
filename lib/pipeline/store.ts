@@ -1,0 +1,120 @@
+import "server-only";
+import { createServerClient } from "@/lib/supabase/server";
+import { PipelineError, type PipelineEvent, type StaffRecord } from "./contract";
+import { applyAction } from "./logic";
+import { LEGACY_COLUMNS, mapRecord, type LegacyRow } from "./mapping";
+import type { Action, Role } from "./types";
+
+type DB = ReturnType<typeof createServerClient>;
+type Row = LegacyRow & { id: string };
+type StoredEvent = PipelineEvent & { docket_id: string };
+type Signature = { docket_id: string; signed_at: string | null; pdf_hash: string | null };
+
+const EVENT_COLUMNS = "docket_id,revision,actor_role,action,created_at,baseline";
+
+const unavailable = () => new PipelineError("Pipeline storage is unavailable.", 503);
+const conflict = () =>
+  new PipelineError("Another team member updated this record. Refresh before editing.", 409);
+
+// PostgREST caps each response, so read until the exact count is reached.
+async function all<T>(
+  db: DB,
+  table: string,
+  columns: string,
+  order: string[],
+  filter?: [column: string, value: string],
+): Promise<T[]> {
+  const result: T[] = [];
+  for (;;) {
+    let query = db.from(table).select(columns, { count: "exact" });
+    if (filter) query = query.eq(filter[0], filter[1]);
+    for (const column of order) query = query.order(column);
+    const { data, error, count } = await query.range(result.length, result.length + 499);
+    if (error || !data) throw unavailable();
+    result.push(...(data as unknown as T[]));
+    if (!data.length || result.length >= (count ?? Infinity)) return result;
+  }
+}
+
+// Offset pages can repeat a row when another write lands between them.
+const unique = <T>(items: T[], key: (item: T) => string) => [
+  ...new Map(items.map((item) => [key(item), item])).values(),
+];
+
+async function load(db: DB, id?: string) {
+  const by = (column: string): [string, string] | undefined => (id ? [column, id] : undefined);
+  const [rows, events, signatures] = await Promise.all([
+    all<Row>(db, "dockets", LEGACY_COLUMNS, ["id"], by("id")),
+    all<StoredEvent>(db, "pipeline_events", EVENT_COLUMNS, ["docket_id", "revision"], by("docket_id")),
+    all<Signature>(
+      db,
+      "agreement_signatures",
+      "docket_id,signed_at,pdf_hash",
+      ["docket_id", "signed_at"],
+      by("docket_id"),
+    ),
+  ]);
+  const evidenced = new Set(
+    signatures.filter((s) =>
+      s.signed_at && Number.isFinite(Date.parse(s.signed_at)) &&
+      s.pdf_hash && /^[a-f0-9]{64}$/i.test(s.pdf_hash),
+    ).map((s) => s.docket_id),
+  );
+  const history = new Map<string, PipelineEvent[]>();
+  for (const { docket_id, ...event } of unique(events, (e) => `${e.docket_id}:${e.revision}`)) {
+    const list = history.get(docket_id);
+    if (list) list.push(event);
+    else history.set(docket_id, [event]);
+  }
+  return unique(rows, (row) => row.id).map((row) => ({
+    row,
+    signed: row.agreement_signed === true && evidenced.has(row.id),
+    events: history.get(row.id) ?? [],
+  }));
+}
+
+export async function readPipeline(): Promise<StaffRecord[]> {
+  const dockets = await load(createServerClient());
+  return dockets.map(({ row, signed, events }) => mapRecord(row, signed, events));
+}
+
+// The caller verifies the actor's identity and the action's shape.
+export async function writePipeline(
+  docketId: string,
+  revision: number,
+  action: Action,
+  actor: { role: Role; id: string },
+): Promise<StaffRecord> {
+  const db = createServerClient();
+  const [docket] = await load(db, docketId);
+  if (!docket) throw new PipelineError("Docket not found.", 404);
+  const { row, signed, events } = docket;
+  const latest = events.at(-1)?.revision ?? 0;
+  if (revision !== latest) throw conflict();
+
+  const { order } = mapRecord(row, signed, events);
+  const result = applyAction(order, action, actor.role, Date.now());
+  // applyAction returns the same order when it rejects or has nothing to change.
+  if (result.order === order) {
+    throw new PipelineError(result.status || "Nothing to change.", 400);
+  }
+
+  const { data, error } = await db
+    .from("pipeline_events")
+    .insert({
+      docket_id: docketId,
+      revision: latest + 1,
+      actor_id: actor.id,
+      actor_role: actor.role,
+      action,
+      baseline: latest
+        ? null
+        : { stage: order.stage, archived: order.archived, reviewed: order.reviewed },
+    })
+    .select("revision,actor_role,action,created_at,baseline")
+    .single();
+  // A competing insert at the same revision fails the unique key.
+  if (error?.code === "23505") throw conflict();
+  if (error || !data) throw unavailable();
+  return mapRecord(row, signed, [...events, data as unknown as PipelineEvent]);
+}

@@ -1,0 +1,161 @@
+import { PipelineError, type PipelineEvent, type StaffRecord } from "./contract";
+import { parseChange } from "./input";
+import { applyAction } from "./logic";
+import type { Order, Stage } from "./types";
+
+export interface LegacyRow {
+  id: string;
+  created_at: string | null;
+  status: string | null;
+  customer_first_name: string | null;
+  customer_last_name: string | null;
+  customer_email: string | null;
+  customer_phone: string | null;
+  vehicle_year: string | number | null;
+  vehicle_make: string | null;
+  vehicle_model: string | null;
+  vehicle_description: string | null;
+  destination_city: string | null;
+  destination_province: string | null;
+  budget_bracket: string | null;
+  timeline: string | null;
+  additional_notes: string | null;
+  is_archived: boolean | null;
+  is_flagged: boolean | null;
+  lost_reason: string | null;
+  agreement_signed: boolean | null;
+  agreement_sent_at: string | null;
+  deposit_paid: boolean | null;
+}
+
+export const LEGACY_COLUMNS = ([
+  "id", "created_at", "status", "customer_first_name", "customer_last_name",
+  "customer_email", "customer_phone", "vehicle_year", "vehicle_make",
+  "vehicle_model", "vehicle_description", "destination_city", "destination_province",
+  "budget_bracket", "timeline", "additional_notes", "is_archived", "is_flagged",
+  "lost_reason", "agreement_signed", "agreement_sent_at", "deposit_paid",
+] satisfies (keyof LegacyRow)[]).join(",");
+
+const value = (text: string | number | null | undefined) => String(text ?? "").trim();
+const invalidHistory = () => new PipelineError("Pipeline event history is invalid.", 503);
+
+function legacyStage(status: string | null): Stage {
+  switch (status) {
+    case "new":
+      return 0;
+    case "questions_sent":
+    case "answers_received":
+    case "research_in_progress":
+    case "report_sent":
+      return 1;
+    case "decision_made":
+      return 2;
+    case "sold_in_delivery":
+    case "cleared":
+      return 4;
+    default:
+      return 0;
+  }
+}
+
+function legacyOrder(row: LegacyRow, signed: boolean): { order: Order; review: string | null } {
+  const status = row.status;
+  const stage = legacyStage(status);
+  const review: string[] = [];
+  const closed = status === "lost" || status === "paused" || status === "unresponsive";
+  if (stage === 4) review.push("Historical purchase: review agreement and deposit evidence.");
+  if (closed) review.push("Review prior stage before restoring this historical docket.");
+  if (stage === 0 && status !== "new" && !closed) review.push("Review unrecognized legacy status.");
+  if (row.deposit_paid === true) review.push("Legacy deposit marked paid: confirm amount and date.");
+  if (row.agreement_signed === true && !signed) review.push("Legacy signature flag requires verified signature evidence.");
+
+  const created = Date.parse(row.created_at ?? "");
+  const sent = Date.parse(row.agreement_sent_at ?? "");
+  const agreement = signed && row.agreement_signed === true ? "Signed" : Number.isFinite(sent) ? "Sent" : "Not sent";
+  const description = value(row.vehicle_description);
+  const vehicle = [row.vehicle_year, row.vehicle_make, row.vehicle_model].map(value).filter(Boolean).join(" ");
+  const budget = value(row.budget_bracket);
+  // The legacy budget can be a range or free text. Keep the stated value in
+  // the requirements until staff confirm a specific target or maximum.
+  const notes = [
+    value(row.additional_notes),
+    vehicle && description && description !== vehicle ? `Vehicle details: ${description}` : "",
+    budget ? `Stated budget: ${budget}` : "",
+  ].filter(Boolean).join("\n");
+
+  return {
+    review: review.join(" ") || null,
+    order: {
+      id: 0,
+      created: Number.isFinite(created) ? created : 0,
+      stage,
+      name: [row.customer_first_name, row.customer_last_name].map(value).filter(Boolean).join(" "),
+      email: value(row.customer_email),
+      phone: value(row.customer_phone),
+      vehicle: vehicle || description,
+      alts: [],
+      city: value(row.destination_city),
+      province: value(row.destination_province),
+      country: "",
+      street: "",
+      postal: "",
+      unit: "",
+      target: "",
+      max: "",
+      timeline: value(row.timeline),
+      notes,
+      selected: "",
+      delivery: stage === 4 ? value(status) : "",
+      rush: false,
+      reviewed: stage !== 0 && review.length === 0,
+      readBy: "",
+      unread: 0,
+      ready: false,
+      attn: [row.is_flagged === true ? "Flagged in legacy docket." : "", ...review].filter(Boolean).join(" "),
+      archived: closed ? value(row.lost_reason) || `Legacy status: ${status}` : row.is_archived === true ? "Archived in legacy docket" : null,
+      agreement,
+      deposit: null,
+      msgs: [],
+    },
+  };
+}
+
+export function mapRecord(row: LegacyRow, signed: boolean, events: PipelineEvent[]): StaffRecord {
+  const legacy = legacyOrder(row, signed);
+  let order = legacy.order;
+  let revision = 0;
+
+  // The first write records the original stage and archive/review state.
+  // Later changes in the legacy workflow must not rewrite that event history.
+  for (const event of events) {
+    if (!event || typeof event.created_at !== "string") throw invalidHistory();
+    const at = Date.parse(event.created_at);
+    if (event.revision !== revision + 1 || !Number.isFinite(at) ||
+        (event.actor_role !== "Adam" && event.actor_role !== "Marcus")) {
+      throw invalidHistory();
+    }
+    if (revision === 0) {
+      const baseline = event.baseline;
+      if (!baseline || ![0, 1, 2, 4].includes(baseline.stage) ||
+          typeof baseline.reviewed !== "boolean" ||
+          !(baseline.archived === null || (typeof baseline.archived === "string" && baseline.archived.trim()))) {
+        throw invalidHistory();
+      }
+      order = { ...order, stage: baseline.stage, archived: baseline.archived, reviewed: baseline.reviewed };
+    } else if (event.baseline !== null) {
+      throw invalidHistory();
+    }
+    const change = parseChange({ docketId: row.id, revision, action: event.action });
+    if (!change) throw invalidHistory();
+    const result = applyAction(order, change.action, event.actor_role, at);
+    // A legacy attention flag can be cleared outside the board after a valid
+    // resolution was saved. Replaying that resolution is then a safe no-op.
+    if (result.order === order && !(change.action.type === "resolve" && order.archived === null)) {
+      throw invalidHistory();
+    }
+    order = result.order;
+    revision = event.revision;
+  }
+
+  return { docketId: row.id, revision, order, review: legacy.review };
+}

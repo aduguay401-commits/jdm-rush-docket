@@ -1,5 +1,17 @@
 # Progress
 
+## 2026-12-23 — Shared staff pipeline backend
+
+Status — implemented and tested locally. Disabled by default. No database migration, deployment, account change or customer contact.
+
+- app/agent/pipeline/page.tsx and lib/pipeline/access.ts gate the shared staff page with the existing verified session and configured staff identities.
+- app/api/agent/pipeline/{route,route.test}.ts and lib/pipeline/{contract,input,logic}.ts handle private snapshots, strictly validated writes and server-side action permissions.
+- lib/pipeline/{mapping,store}.ts and their test files map historical dockets, check agreement evidence and replay revisioned changes. supabase/migrations/021_pipeline_events.sql defines the proposed private event log.
+- components/pipeline/{StaffPipeline,Board,Drawer}.tsx and pipeline.css provide staff mode, batched saves, shared review state, private notes, active-tab refresh every 30 seconds and conflict resolution. Unsaved drafts live in memory.
+- scripts/staff-pipeline.mjs exercises a production build against synthetic loopback accounts and storage. PIPELINE.md and ISSUES.md describe rollout, dependencies and unresolved work.
+
+Verification — 203 tests passed. Type-check and isolated production build passed. ESLint reported 13 existing warnings and no errors. The original login and preview checks passed at both role destinations and six board widths. Staff browser checks covered permissions, concurrent edits, note drafts across refresh and readiness at desktop and mobile sizes. With the flag off, both pages returned 404 in production mode and the API returned 403. Live schema, grants and account access remain untested.
+
 ## 2026-12-23 — V2.1 sales pipeline development preview
 
 Status — implemented locally using fictional data. Staff login, role destinations, live dashboards, databases and outbound services remain unchanged.

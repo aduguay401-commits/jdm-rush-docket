@@ -40,3 +40,25 @@ Run `npm run build` only in an isolated copy or after stopping the development s
 4. Decouple Garage signing from report approval. Retain historical signed versions, reconcile terms with counsel and test the signed agreement and deposit gates on every write path. Bind vehicle approval to the exact offer and require an explicit action. Never authorize a purchase on a link preview.
 5. Extend consent-based matching to ASNET and Japan Stock. Preserve historical match references, filter unavailable and duplicate listings and keep unsubscribe separate from archive. Never expose ASNET links.
 6. Before retiring legacy functions, inventory route consumers, active links, scheduled jobs, records, assets and dependencies. Prove equivalent behaviour, backfill and reconcile in staging, document rollback, and independently review authorization and retention. Remove superseded components, endpoints, jobs, configuration and fixtures once covered. Keep required financial records and migration history. Production deployment and destructive changes require explicit approval.
+
+## Staff backend milestone · 2026-12-23
+
+The separate staff route is `/agent/pipeline` for both people. It has no navigation link or login redirect yet. It uses the existing Supabase session. The page returns 404 and the API denies access unless explicitly enabled for a matching staff identity. Only server-side configuration maps Adam's admin UUID and Marcus's agent UUID to their respective names. No passwords change.
+
+### Data and permissions
+
+- The server reads an explicit subset of docket fields. Free-form budget ranges stay in requirements until a person confirms a target or maximum. Historical purchases appear in Purchased with review warnings. Closed leads remain archived. Unknown stages need review. No legacy state grants Active Orders.
+- PATCH requests include the docket UUID, last seen revision and one validated action. The staff-only event log records user ID, role, server timestamp and change. The first write anchors the initial stage, archive and review state. Later staff edits supersede those intake values on the new board only. The existing dashboards continue to use their original data. A competing save returns 409. The board refreshes on focus and every 30 seconds while visible. Staff can resolve conflicting field edits in the drawer. A stale tab cannot save under another staff identity.
+- Staff can review leads, edit the order, mark readiness, add private notes, archive or restore, and move cards subject to stage rules. Only Adam can record a deposit or activate an order. Activation also requires a signed flag and a matching docket signature record with signing time and a PDF hash. This checks stored evidence only. Verification of the signed document and agreement version remains part of the agreement milestone.
+- Notes stay inside the staff event log. Customer messaging, past correspondence imports, Rush controls, agreement sending, manual lead creation and weekly matches are outside this milestone. No automation changes when a staff member opens a card.
+
+### Staging checklist
+
+1. Use isolated staging with synthetic accounts and records. Check the deployed docket columns against `LEGACY_COLUMNS`, including `agreement_sent_at`. Verify the existing signature table and grants. A missing dependency blocks reads. Confirm customers cannot write agreement evidence or read event history.
+2. Review migration 021 and test it in staging with approval. The table has RLS enabled and service-role SELECT and INSERT only. Verify grants, denied direct access, duplicate revision rejection and retention before enabling. Docket deletion cascades to its events. Review the legacy delete path before allowing any production use.
+3. Configure server-only `PIPELINE_ADAM_USER_ID`, `PIPELINE_MARCUS_USER_ID` and `DOCKET_PIPELINE_ENABLED=true` in staging. Verify anonymous, customer, mismatched account and both staff sessions. Reconcile historical purchases, archived records and counts. Test simultaneous edits, deposit restrictions and activation. Recheck signature evidence at transaction time before production cutover.
+4. Disable the flag and restart to withdraw access. Preserve event history. No legacy records need restoring. Avoid running two independent workflows on the same live leads.
+
+### Offline verification
+
+In a clean isolated copy with no environment files, install dependencies and build with `NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:59979 NEXT_PUBLIC_SUPABASE_ANON_KEY=preview-only SUPABASE_SERVICE_ROLE_KEY=fixture-only DEV_MODE=true npm run build`. Run `node scripts/staff-pipeline.mjs` in that copy. It starts an ephemeral loopback fixture service and a local production server on ports 59979 and 3423. The in-memory fixture cannot verify actual database grants or Postgres constraints.

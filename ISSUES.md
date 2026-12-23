@@ -2,6 +2,8 @@
 
 ## Sales pipeline integration — 2026-12-23
 
+- Staff backend remains disabled. Before enabling it, validate the agreement schema, migration 021 grants, history retention on docket deletion and concurrent edits in an isolated staging database. Reconcile legacy records and audit signature provenance. See PIPELINE.md.
+- Staff drafts and unresolved conflicts are in memory only. Before adding dashboard navigation, guard in-app route changes against losing drafts. The current isolated page has no internal navigation links.
 - Before connecting real data, verify effective customer column grants, agent deposit permissions and generic status handlers against the designated Adam-only activation rule. Current migration 008 is record-scoped and the existing agent docket endpoint permits a deposit update. Production permissions were not inspected.
 - Replace report-based method selection before retiring legacy report entry points. Preserve historical agreement versions, completed purchases and customer-facing links.
 - Complete a real-device review of the mobile keyboard and swipe behaviour. See PIPELINE.md for remaining integration and retirement gates.

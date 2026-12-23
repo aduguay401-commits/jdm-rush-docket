@@ -51,7 +51,7 @@ function pause(order: Order, role: Role, now: number): Order {
   );
 }
 
-const EDITABLE_TEXT_FIELDS = [
+export const EDITABLE_TEXT_FIELDS = [
   "name",
   "email",
   "phone",
