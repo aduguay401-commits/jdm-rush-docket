@@ -1,16 +1,15 @@
 import "server-only";
 import { createServerClient } from "@/lib/supabase/server";
-import { routingMode, evaluate, prospective } from "./leadRouting";
-import { extractEvidence } from "./qualification";
+import { routingMode, evaluate, prospective, intakeEvidence } from "./leadRouting";
 import { load, appendEvent } from "./store";
 import { mapRecord } from "./mapping";
 
 // Intake and its receipt must still work when the optional pipeline is unavailable.
 // Fail closed on automation if an explicit handover cannot be persisted.
-export async function routeIntake(docketId:string, notes?:string | null) {
+export async function routeIntake(docketId: string, brief: Parameters<typeof intakeEvidence>[0]) {
   const live = routingMode() === "live" && process.env.DOCKET_PIPELINE_ENABLED === "true";
   if (!live) return {live:false, stop:false};
-  const result = extractEvidence(notes ?? "");
+  const result = intakeEvidence(brief);
   if (result.signal !== "ready" && result.signal !== "human") return {live,stop:false};
   try {
     const db = createServerClient();

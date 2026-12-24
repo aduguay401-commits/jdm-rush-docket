@@ -12,7 +12,7 @@ import { LEGACY_COLUMNS, mapRecord, type LegacyRow } from "./mapping";
 import type { Action, Role } from "./types";
 
 type DB = ReturnType<typeof createServerClient>;
-type Row = LegacyRow & { id: string; lead_source_detail?: { transmission?: string; desired_mileage?: string } };
+type Row = LegacyRow;
 type StoredEvent = PipelineEvent & { docket_id: string };
 type Signature = { agreement_type?: string; metadata?: { invitation_id?: string; version?: string }; docket_id: string; signed_at: string | null; pdf_hash: string | null };
 
@@ -50,7 +50,10 @@ const unique = <T>(items: T[], key: (item: T) => string) => [
 export async function load(db: DB, id?: string) {
   const by = (column: string): [string, string] | undefined => (id ? [column, id] : undefined);
   const weekly = weeklyEnabled();
-  const columns = LEGACY_COLUMNS + (routingMode() ? ",lead_source,selected_path,customer_id,is_paused" : "") + (weekly ? ",marketing_consent,marketing_unsubscribed_at,lead_source_detail" : "");
+  const routing = routingMode();
+  const columns = LEGACY_COLUMNS + (routing ? ",lead_source,selected_path,customer_id,is_paused" : "")
+    + (weekly ? ",marketing_consent,marketing_unsubscribed_at" : "")
+    + (routing || weekly ? ",lead_source_detail" : "");
   const [rows, events, signatures, campaigns] = await Promise.all([
     all<Row>(db, "dockets", columns, ["id"], by("id")),
     all<StoredEvent>(db, "pipeline_events", EVENT_COLUMNS, ["docket_id", "revision"], by("docket_id")),

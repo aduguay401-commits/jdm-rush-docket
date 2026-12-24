@@ -95,3 +95,32 @@ describe("Lead Nurturing placement",()=>{
     expect(JSON.stringify(items)).not.toContain("test@example.test");
   });
 });
+
+describe("Find My JDM immediate handover", () => {
+  const brief = {
+    lead_source: "find_my_jdm", lead_source_detail: { brief_version: "2" },
+    timeline: "Ready now", additional_notes: null, vehicle_model: "Chaser", budget_bracket: "I need guidance",
+  };
+  it("previews Sales with evidence and leaves the current owner and readiness alone", () => {
+    vi.stubEnv("PIPELINE_QUALIFICATION_MODE", "observe");
+    const order = map([], brief);
+    expect(order).toMatchObject({ready:false, rush:true, stage:0,
+      routing:{proposed:"sales", signal:"ready", facts:{intent:"Ready now (Find My JDM)"}}});
+    expect(order.routing?.missing).toEqual(["vehicle","budget"]);
+  });
+  it("pauses Rush and marks a prospective New Lead ready even when the budget needs guidance", () => {
+    expect(map([], brief)).toMatchObject({stage:0, ready:true, rush:false, reviewed:false,
+      routing:{workspace:"sales",signal:"ready"}});
+  });
+  it("does not turn an earlier submission green on activation", () => {
+    vi.stubEnv("PIPELINE_QUALIFICATION_FROM","2026-03-01T00:00:00Z");
+    expect(map([], brief)).toMatchObject({ready:false, rush:true});
+  });
+  it.each([
+    {lead_source:"exact_quote"}, {lead_source:"rush_whatsapp"}, {lead_source_detail:null},
+    {timeline:"Within 30 days"}, {timeline:"Right away"}, {timeline:"Ready now, maybe"},
+    {timeline:"Just researching", additional_notes:"Ready now"},
+  ])("ignores unrelated inputs %o", change => {
+    expect(map([], {...brief,...change})).toMatchObject({ready:false, rush:true,routing:{signal:"none"}});
+  });
+});

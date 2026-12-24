@@ -11,6 +11,7 @@ export interface LegacyRow {
   customer_id?: string | null;
   is_paused?: boolean | null;
   lead_source?: string | null;
+  lead_source_detail?: { brief_version?: string; transmission?: string; desired_mileage?: string } | null;
   selected_path?: string | null;
   quoteSent?: boolean;
   marketing_consent?: boolean;

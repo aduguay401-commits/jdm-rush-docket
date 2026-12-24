@@ -1,5 +1,6 @@
 import type { Order } from "./types";
 
+export const FORM_READY_INTENT = "Ready now (Find My JDM)";
 const keys = ["vehicle", "destination", "budget", "timing", "intent"] as const;
 export type QualificationFacts = Partial<Record<typeof keys[number], string>>;
 export type QualificationSignal = "none" | "ready" | "human" | "unclear";
@@ -82,7 +83,8 @@ export function assess(order: Order, facts: QualificationFacts, now: number) {
     destination: !hesitant.test(destination) && !destination.includes("?") && place.test(destination),
     budget: budget(clean(facts.budget ?? (order.max || order.target))),
     timing: timing(clean(facts.timing ?? order.timeline), now),
-    intent: !hesitant.test(intent) && (Boolean(confirmed) || (!intent.includes("?") && willing.test(intent))),
+    intent: intent === FORM_READY_INTENT ||
+      (!hesitant.test(intent) && (Boolean(confirmed) || (!intent.includes("?") && willing.test(intent)))),
   };
   const missing = keys.filter(key => !pass[key]);
   return { missing, qualified: missing.length === 0 };

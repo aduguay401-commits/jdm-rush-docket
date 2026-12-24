@@ -1,5 +1,16 @@
 # Progress
 
+## 2026-12-24 — Find My JDM immediate readiness
+
+Local feature/find-my-jdm-ready-now. Adam selected immediate green handover for the current “Ready now” answer. Observation proposes the change only. No historical moves, activation, messages or deployment.
+
+- app/api/system/intake/route.ts and lib/pipeline/intakeRouting.ts pass the validated brief to the existing handover path.
+- lib/pipeline/mapping.ts and store.ts load the form version independently of weekly subscriptions.
+- lib/pipeline/leadRouting.ts and qualification.ts recognize the structured choice, retain missing facts and distinguish older forms.
+- lib/pipeline/leadRouting.test.ts and intakeRouting.test.ts cover preview, live takeover, retries, launch cutoff and other sources. PIPELINE.md describes the decision and limits.
+- Read-only comparison of 92 New Leads proposed one Ready to Buy and 91 for Nurturing. The latter includes a staff-owned record, so retain manual review. Production build, mobile and desktop routing checks, type check and 452 tests passed. Lint reported 12 warnings and no errors.
+
+
 ## 2026-12-24 — Phase 1 · Sales focus and Lead Nurturing
 
 Local implementation on feature/phase1-nurturing. Production remains unchanged. Staff comparison and controlled integrations must precede activation.

@@ -1,8 +1,9 @@
 # Issues
 
 ## Phase 1 release checks · 2026-12-24
+- Observation went live with 4951dfd. Local follow-up recognizes version 2 Ready now submissions. A historic staff-owned opportunity still appears in proposed Nurturing. Preserve staff ownership and review individually before routing any backlog.
 
-- Observation and staff comparison remain pending. The aggregate New Leads snapshot had 67 Exact Quotes among 92 cards and 56 distinct quote email addresses. Counts do not establish qualification, consent or unique customers. Review the private dry run before moving any historical record.
+- Staff comparison remains pending. The aggregate New Leads snapshot had 67 Exact Quotes among 92 cards and 56 distinct quote email addresses. Counts do not establish qualification, consent or unique customers. Review the private dry run before moving any historical record.
 - Qualification recognizes conservative English patterns. Compare real phrasing and any Langflow-only proposals against staff judgement. Verify the versioned flow on a copy, then verify both channels, alert delivery and signed-out return with controlled accounts. No production flow, migration or setting changed.
 - Weekly subscription lifecycle, independent delivery during handover, customer confirmation links, quote retry deduplication, SMS and billing require later work. The existing weekly scheduler still observes its prior ownership gate. No trial, charge or marketing permission follows from Phase 1.
 

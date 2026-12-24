@@ -443,7 +443,7 @@ export async function POST(request: Request) {
     // or a relay outage keep the classic confirmation. Never fails the intake.
     // Send a transactional receipt for every brief. Reserve automated matching
     // emails for buyers who chose email and are in an active buying window.
-    const routing = await routeIntake(docket.id, additionalNotes)
+    const routing = await routeIntake(docket.id, docketInsert)
     const rushPost = routing.stop || isRushWhatsApp || (qualification && (
       qualification.preferred_contact !== 'Email' || researching || qualification.readiness === 'Future buyer'
     ))

@@ -1,4 +1,4 @@
-import { assess, extractEvidence } from "./qualification";
+import { assess, extractEvidence, FORM_READY_INTENT } from "./qualification";
 import type { Assessment, Evidence, Routing } from "./routingState";
 import type { Order } from "./types";
 import type { LegacyRow } from "./mapping";
@@ -10,6 +10,21 @@ export function routingMode() {
       process.env.PIPELINE_COMMS_ENABLED !== "true"))
     return "observe";
   return mode === "live" || mode === "observe" ? mode : undefined;
+}
+
+type Brief = Pick<LegacyRow, "lead_source" | "lead_source_detail" | "timeline" | "additional_notes">;
+
+// The validated website question asks when the buyer could proceed if the right
+// vehicle fits their budget. Older timelines and conversational text differ.
+export function intakeEvidence(row: Brief): ReturnType<typeof extractEvidence> {
+  const notes = extractEvidence(row.additional_notes ?? "");
+  if (row.lead_source !== "find_my_jdm" || row.lead_source_detail?.brief_version !== "2" ||
+      row.timeline !== "Ready now") return notes;
+  return {
+    facts: { ...notes.facts, timing: row.timeline, intent: FORM_READY_INTENT },
+    signal: "ready",
+    reason: "Customer selected “Ready now” on Find My JDM. Ready to Buy · hand over to Adam.",
+  };
 }
 
 // Existing opportunities stay put until individually reviewed or explicitly migrated.
@@ -24,7 +39,7 @@ export function initialRouting(row: LegacyRow, order: Order): Routing {
   const facts: Evidence = {};
   if (!quote && row.budget_bracket) facts.budget = row.budget_bracket;
   if (!quote && row.timeline) facts.timing = row.timeline;
-  const intent = quote ? undefined : extractEvidence(row.additional_notes ?? "");
+  const intent = quote ? undefined : intakeEvidence(row);
   if (intent) Object.assign(facts,intent.facts);
   const {missing,qualified} = assess(order, facts, order.created);
   const protectedSale = order.stage > 0 || row.deposit_paid || row.agreement_signed || order.agreement !== "Not sent";
