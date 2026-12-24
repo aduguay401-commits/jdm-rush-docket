@@ -20,6 +20,8 @@ function allowed(action: unknown, comms: boolean): action is Action {
   const keys = (...names: string[]) =>
     Object.keys(action).every(key => key === "type" || names.includes(key));
   switch (action.type) {
+    case "route":
+      return keys("workspace") && (action.workspace === "sales" || action.workspace === "nurturing");
     case "weekly":
       return comms && keys("search","invite","requestId") && validCriteria(action.search) &&
         typeof action.invite === "boolean" && typeof action.requestId === "string" && uuid.test(action.requestId);

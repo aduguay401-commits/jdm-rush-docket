@@ -4,6 +4,7 @@ import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
+import { alertPath } from "@/lib/pipeline/alertsPath";
 
 async function getUserRole(userId: string, supabase: ReturnType<typeof createBrowserSupabaseClient>) {
   const { data, error } = await supabase
@@ -58,7 +59,8 @@ export default function AgentLoginPage() {
     const role = await getUserRole(user.id, supabase);
 
     if (role === "admin") {
-      router.push("/admin/dashboard");
+      const alert = alertPath(new URLSearchParams(window.location.search).get("alert"));
+      router.push(alert ?? "/admin/dashboard");
       return;
     }
 

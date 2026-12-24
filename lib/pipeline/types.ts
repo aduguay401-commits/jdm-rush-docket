@@ -54,6 +54,7 @@ export interface Approval extends Offer {
   decidedAt?: number;
 }
 export interface Order {
+  routing?: import("./routingState").Routing;
   weekly?: { subscribed: boolean; search: import("../nurture/weeklyTypes").Search | null };
   purchases?: boolean;
   approval?: Approval;
@@ -111,6 +112,7 @@ export type Edits = Partial<
   >
 >;
 export type Action =
+  | { type: "route"; workspace: "sales" | "nurturing" }
   | { type: "weekly"; search: import("../nurture/preferences").Criteria; invite: boolean; requestId: string }
   | { type: "invite"; channel: "Email" | "WhatsApp"; requestId: string }
   | { type: "offer"; channel: "Email" | "WhatsApp"; requestId: string; offer: Offer }

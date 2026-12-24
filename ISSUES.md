@@ -1,5 +1,11 @@
 # Issues
 
+## Phase 1 release checks · 2026-12-24
+
+- Observation and staff comparison remain pending. The aggregate New Leads snapshot had 67 Exact Quotes among 92 cards and 56 distinct quote email addresses. Counts do not establish qualification, consent or unique customers. Review the private dry run before moving any historical record.
+- Qualification recognizes conservative English patterns. Compare real phrasing and any Langflow-only proposals against staff judgement. Verify the versioned flow on a copy, then verify both channels, alert delivery and signed-out return with controlled accounts. No production flow, migration or setting changed.
+- Weekly subscription lifecycle, independent delivery during handover, customer confirmation links, quote retry deduplication, SMS and billing require later work. The existing weekly scheduler still observes its prior ownership gate. No trial, charge or marketing permission follows from Phase 1.
+
 ## Direct production cutover · 2026-12-23
 
 - Adam chose production instead of a paid staging branch. Core staff and relay release supersedes the staging hold below for 021 and 022 only. Verify the live bridge with a read-only gate request before activating relay traffic.

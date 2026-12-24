@@ -1,4 +1,5 @@
 // Exercise an isolated production build using loopback-only Auth and PostgREST fixtures.
+import { mkdir } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
@@ -9,6 +10,8 @@ import { chromium } from "playwright";
 const host = "127.0.0.1";
 const origin = "http://127.0.0.1:3423";
 const id = "340ee500-dfd2-458e-84f1-cb93fb892bbf";
+let qualification = "off";
+const created = new Date().toISOString();
 const people = { adam: "admin", marcus: "agent", buyer: "customer" };
 const events = [];
 const signatures = [];
@@ -73,6 +76,9 @@ const db = createServer(async (req, res) => {
     return send(200,events.filter(e => e.action.approvalKey && searchParams.get("action->>approvalKey")==="eq."+e.action.approvalKey));
   const latest = events.findLast(e => ["dispatch","retry","delivery"].includes(e.action.type))?.action;
   const tables = {
+    "/rest/v1/email_log": qualification === "off" ? [] : [{docket_id:id}],
+    "/rest/v1/pipeline_handover_alerts": searchParams.has("id") && searchParams.get("id") !== "eq." + wrongId
+      ? [] : [{ id: wrongId, docket_id: id, status: "sent" }],
     "/rest/v1/nurture_email_sends": campaigns,
     "/rest/v1/pipeline_unmatched": held,
     "/rest/v1/pipeline_pending": latest && latest.type !== "delivery" ?
@@ -81,10 +87,10 @@ const db = createServer(async (req, res) => {
     "/rest/v1/agreement_signatures": signatures,
     "/rest/v1/customers": [],
     "/rest/v1/dockets": [{
-      id, created_at: new Date().toISOString(), status: "new",
+      id, created_at: created, status: "new", lead_source: qualification === "off" ? "find_my_jdm" : "exact_quote",
       customer_first_name: "Test", customer_last_name: "Buyer",
       destination_city:"Winnipeg",marketing_consent:false,marketing_unsubscribe_token:wrongId,
-      vehicle_make: "Honda", vehicle_model: "Fit", agreement_signed: true,
+      vehicle_make: "Honda", vehicle_model: "Fit", agreement_signed: qualification === "off",
       customer_email: "buyer@example.test", customer_phone: "+12045550123",
     }],
   };
@@ -98,6 +104,7 @@ await once(db, "listening");
 const startServer = (comms) => spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", host, "-p", "3423"], {
   stdio: "inherit",
   env: {
+    PIPELINE_QUALIFICATION_MODE: qualification, PIPELINE_QUALIFICATION_FROM:"2026-01-01T00:00:00Z",
     PATH: process.env.PATH, NODE_ENV: "production", DEV_MODE: "true",
     NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:59979",
     NEXT_PUBLIC_SUPABASE_ANON_KEY: "preview-only", SUPABASE_SERVICE_ROLE_KEY: "fixture-only",
@@ -135,10 +142,11 @@ try {
     assert.equal(await page.getByText("Manage agents").count(), user === "adam" ? 1 : 0);
     assert.equal(await page.getByText("Sign out").count(), 1);
     assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
-    assert.equal(await page.locator(".card").count(), 1);
+    assert.equal(await page.locator(".card").count(), qualification === "live" ? 0 : 1);
     assert.equal(await page.getByLabel("Viewing as").count(), 0);
     return page;
   }
+  if (!process.argv.includes("--qualification-only")) {
   await visit(null, 390);
   await visit("buyer", 390);
   const adam = await visit("adam", 1280);
@@ -418,6 +426,115 @@ try {
   const archived = await save({type:"archive",reason:"Complete"});
   assert.equal(archived.record.order.approval.status,"authorized");
   console.log("Invitation, activation, mobile approval, lost auction, supersession, decline, simultaneous decisions and purchase passed.");
+  }
+
+  const capture = async (page, label) => {
+    assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth), label);
+    const dir = process.env.PIPELINE_SCREENSHOT_DIR;
+    if (dir) {
+      await mkdir(dir, {recursive:true});
+      await page.screenshot({path:dir + "/" + qualification + "-" + label + ".png", animations:"disabled"});
+    }
+  };
+  for (qualification of ["observe", "live"]) {
+    await browser.close();
+    server.kill();
+    await once(server,"exit");
+    events.length = signatures.length = campaigns.length = held.length = storedFiles.length = 0;
+    server = startServer(true);
+    await Promise.race([once(server,"exit").then(() => {throw Error("Routing server exited");}),delay(1200)]);
+    browser = await chromium.launch();
+    const admin = await visit("adam",1280);
+    const agent = await visit("marcus",390);
+    const live = qualification === "live";
+    const endpoint = origin + "/api/agent/pipeline";
+    const preview = endpoint + "/routing-preview";
+    const report = await admin.request.get(preview);
+    assert.equal(report.status(),200);
+    const review = await report.json();
+    assert.equal(review.dryRun,true);
+    assert.equal(review.records[0].docketId,id);
+    assert(!JSON.stringify(review).includes("buyer@example.test"));
+    assert.deepEqual((await (await admin.request.get(preview)).json()).records,review.records);
+    assert([401,403,404].includes((await agent.request.get(preview)).status()));
+    assert.equal(events.length,0);
+    const workspace = (page,name) => page.getByRole("navigation",{name:"Workspaces"}).getByRole("button",{name});
+    const change = async (page, button) => {
+      const saved = page.waitForResponse(r => r.url() === endpoint && r.request().method() === "PATCH");
+      await button.click();
+      const result = await saved;
+      assert.equal(result.status(),200,await result.text());
+    };
+    for (const [page,label] of [[admin,"desktop"],[agent,"mobile"]]) {
+      await capture(page,label + "-sales");
+      await workspace(page,/Nurturing/).click();
+      await page.locator("button.nrow").waitFor();
+      assert.equal(await page.locator(".card").count(),0);
+      await capture(page,label + "-nurturing");
+    }
+    await change(agent,agent.locator("button.nrow"));
+    await agent.locator('[data-tab="order"][role=tab]').click();
+    const panel = agent.locator(".routing");
+    await panel.scrollIntoViewIfNeeded();
+    assert((await panel.innerText()).includes("Quote sent"));
+    await capture(agent,"mobile-drawer");
+    assert.equal(await panel.locator("h3").innerText(),live ? "Lead Nurturing" : "Proposed: Lead Nurturing");
+    if (!live) {
+      assert.equal(await panel.locator("button").count(),0);
+      const denied = await agent.request.patch(endpoint,{headers:{"X-Pipeline-Role":"Marcus"},
+        data:{docketId:id,revision:events.length,action:{type:"route",workspace:"sales"}}});
+      assert([400,403].includes(denied.status()));
+    } else {
+      await change(agent,panel.getByText("Promote to Sales"));
+      assert.equal(events.at(-1).action.workspace,"sales");
+      await change(agent,panel.getByText("Return to Nurturing"));
+      assert.equal(events.at(-1).action.workspace,"nurturing");
+    }
+    const reply = await admin.request.post(origin + "/api/system/pipeline",{
+      headers:{Authorization:"Bearer "+"x".repeat(32)},data:{
+        channel:"WhatsApp",contact:"12045550123",threadId:"routing-thread",op:"inbound",
+        text:"I'm ready to buy now!",providerId:"ready-fixture",at:Date.now(),
+      },
+    });
+    assert.equal(reply.status(),200,await reply.text());
+    const transition = await reply.json();
+    assert.equal(transition.active,!live);
+    assert.equal(transition.handoverReceipt, live ? "ready" : undefined);
+    const gateResult = await admin.request.post(origin + "/api/system/pipeline",{
+      headers:{Authorization:"Bearer "+"x".repeat(32)},data:{
+        channel:"WhatsApp",contact:"12045550123",threadId:"routing-thread",op:"gate"
+      }
+    });
+    const current = await gateResult.json();
+    assert.equal(current.epoch,transition.epoch);
+    assert.equal(current.handoverReceipt,undefined);
+    const emailGate = await admin.request.post(origin + "/api/system/pipeline",{
+      headers:{Authorization:"Bearer "+"x".repeat(32)},data:{
+        channel:"Email",contact:"buyer@example.test",threadId:"",docketId:id,op:"gate",
+      }
+    });
+    const emailState = await emailGate.json();
+    assert.equal(emailState.docketId,id);
+    assert.equal(emailState.active,!live);
+    assert.equal(emailState.epoch,current.epoch);
+    assert.equal(emailState.handoverReceipt,undefined);
+    await admin.reload({waitUntil:"networkidle"});
+    await admin.locator(".card").waitFor();
+    const record = (await (await admin.request.get(endpoint)).json()).records[0].order;
+    assert.equal(record.routing.workspace,"sales");
+    assert.equal(record.ready,live);
+    assert.equal(record.rush,!live);
+    await capture(admin,"desktop-handover");
+    if (live) {
+      const alert = origin+"/agent/alert/"+wrongId;
+      assert.equal((await agent.request.get(alert)).status(),404);
+      await admin.goto(alert,{waitUntil:"networkidle"});
+      await admin.getByText("I'm ready to buy now!",{exact:true}).first().waitFor();
+      assert.equal(admin.url(),origin+"/agent/pipeline");
+      await capture(admin,"desktop-alert");
+    }
+    console.log(qualification + " workspace, role access, drawer routing and inbound handover passed.");
+  }
 } finally {
   server.kill();
   db.close();

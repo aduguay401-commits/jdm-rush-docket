@@ -1,3 +1,4 @@
+import { initialRouting, routingMode, routeEvent, prospective } from "./leadRouting";
 import { PipelineError, type PipelineEvent, type StaffRecord } from "./contract";
 import { commsEnabled, replayCommunication } from "./history";
 import { currentSearch, intakeLimits, inferCriteria, weeklyEnabled, describe, type Campaign, type Criteria } from "../nurture/preferences";
@@ -7,6 +8,11 @@ import { applyAction } from "./logic";
 import type { Order, Stage } from "./types";
 
 export interface LegacyRow {
+  customer_id?: string | null;
+  is_paused?: boolean | null;
+  lead_source?: string | null;
+  selected_path?: string | null;
+  quoteSent?: boolean;
   marketing_consent?: boolean;
   marketing_unsubscribed_at?: string | null;
   weekly_transmission?: string;
@@ -135,8 +141,11 @@ export function mapRecord(row: LegacyRow, signed: boolean, events: PipelineEvent
     ...legacy.order,
     comms: commsEnabled(),
     rush: events.length ? events[0]?.baseline?.rush === true :
-      commsEnabled() && row.status === "new" && !legacy.order.archived,
+      commsEnabled() && row.status === "new" && !legacy.order.archived && !(routingMode() === "live" && row.is_paused),
   };
+  const mode = routingMode();
+  if (mode || events.some(e => e?.action?.type === "qualification" || e?.action?.type === "route" ||
+        (e?.action?.type === "inbound" && e.action.assessment))) order.routing = initialRouting(row,order);
   let revision = 0;
   let criteria: Criteria | null = null;
   const initialVehicle = order.vehicle;
@@ -168,9 +177,15 @@ export function mapRecord(row: LegacyRow, signed: boolean, events: PipelineEvent
     if (action.type === "weekly") criteria = action.search;
     if (action.type === "edit" && action.fields?.vehicle !== undefined && action.fields.vehicle !== order.vehicle)
       criteria = null;
+    if (action.type === "qualification") {
+      if (event.actor_role !== "Relay" || !action.live) throw invalidHistory();
+      order = routeEvent(order,order,event,at);
+      revision = event.revision;
+      continue;
+    }
     const communication = replayCommunication(order, event, at);
     if (communication) {
-      order = communication;
+      order = routeEvent(order,communication,event,at);
       revision = event.revision;
       continue;
     }
@@ -185,7 +200,7 @@ export function mapRecord(row: LegacyRow, signed: boolean, events: PipelineEvent
     if (result.order === order && !(change.action.type === "resolve" && order.archived === null)) {
       throw invalidHistory();
     }
-    order = result.order;
+    order = routeEvent(order,result.order,event,at);
     revision = event.revision;
   }
 
@@ -203,5 +218,16 @@ export function mapRecord(row: LegacyRow, signed: boolean, events: PipelineEvent
     });
     if (row.campaigns?.length) order.msgs.sort((a,b) => a.at - b.at);
   } else delete order.weekly;
+  // Recover a saved form whose follow-on event could not be persisted. Never restart
+  // automation or drop the handover just because a queue write failed.
+  if (mode === "live" && prospective(order.created) && row.lead_source === "find_my_jdm" &&
+      (order.routing?.signal === "ready" || order.routing?.signal === "human") &&
+      !events.some(e => e.action.type === "qualification" || e.action.type === "inbound" ||
+        ["take","resume","resolve","readiness","dispatch"].includes(e.action.type))) {
+    order.rush = false;
+    order.ready = order.routing.signal === "ready";
+    order.attn = order.routing.reason;
+  }
+  if (!mode) delete order.routing;
   return { docketId: row.id, revision, order: { ...order, purchases: purchasesEnabled() }, review: legacy.review };
 }

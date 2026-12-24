@@ -1,5 +1,20 @@
 # Progress
 
+## 2026-12-24 — Phase 1 · Sales focus and Lead Nurturing
+
+Local implementation on feature/phase1-nurturing. Production remains unchanged. Staff comparison and controlled integrations must precede activation.
+
+- lib/pipeline/{qualification,leadRouting,routingState,nurturingReview,intakeRouting}.ts implements evidence, routing, history protection, private dry-run decisions and intake handover. Added qualification and leadRouting tests.
+- lib/pipeline/{contract,types,input,history,logic,mapping,store,relay,automation}.ts and automation.test.ts handle replay, revision checks, cross-channel ownership and legacy follow-up suppression.
+- app/api/system/{intake,quote}/route.ts controls notifications and outbound quote handling. app/api/agent/pipeline/routing-preview/route.ts gives Adam a read-only review.
+- components/pipeline/{Board,Drawer,Icons,StaffPipeline,Nurturing,Routing}.tsx and pipeline.css give both roles the shared views and drawer.
+- lib/pipeline/{alerts,alertsPath,alerts.test}.ts, app/agent/{login,alert/[token]}/page.tsx, app/api/cron/handover-alerts/route.ts and vercel.json implement protected links, dispatch, status and recovery.
+- supabase/migrations/{20261223180526_pipeline_purchases,20261224154907_handover_alerts}.sql preserve compatible actor constraints and queue one alert per handover. Tested in disposable Postgres only.
+- scripts/staff-pipeline.mjs covers both routing modes, roles, repeat preview, manual moves, WhatsApp to email pause and direct links. .env.example, PIPELINE.md and ISSUES.md cover controls, validation and pending work.
+- Local checks passed with 440 unit tests, type check, production build, lint with 12 warnings and no errors, and synthetic mobile and desktop browser flows. Relay work is separate in c0e2ada and d3daf91.
+- Historical moves require individual review. No automated reclassification, real messages, subscriptions, payments, public site changes or production writes.
+
+
 ## 2026-12-23 — Production staff dashboard cutover
 
 Adam requested direct production cutover with no paid staging branch. Core board and communications release prepared. No new credentials required for existing staff.

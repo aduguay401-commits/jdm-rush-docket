@@ -109,6 +109,15 @@ export function applyAction(
   }
 
   switch (action.type) {
+    case "route": {
+      if (!order.routing || order.stage > 1 || order.ready)
+        return {order, status:"Resolve readiness or active purchase details before changing workspace."};
+      const promote = action.workspace === "sales";
+      const next = {...order, routing:{...order.routing,workspace:action.workspace,proposed:action.workspace,
+        ...(promote ? {promotedAt:now} : {})}};
+      return {order:systemMessage(next, role + (promote ? " promoted this lead to Sales." :
+        " returned this lead to Nurturing."), now), status:promote ? "Moved to Sales." : "Moved to Nurturing."};
+    }
     case "weekly":
       if (!order.weekly || !order.city.trim() || (action.invite && (order.weekly.subscribed || !order.email.trim())))
         return { order, status: "Check delivery city, email and subscription first." };

@@ -5,6 +5,7 @@
 
 import { saveHandoff } from '@/lib/pipeline/handoff'
 import { PipelineError } from '@/lib/pipeline/contract'
+import { routeIntake } from "@/lib/pipeline/intakeRouting"
 import { qualifyBrief, guidance } from '@/lib/dockets/qualification'
 import { sendEmail } from '@/lib/email'
 import {
@@ -442,7 +443,8 @@ export async function POST(request: Request) {
     // or a relay outage keep the classic confirmation. Never fails the intake.
     // Send a transactional receipt for every brief. Reserve automated matching
     // emails for buyers who chose email and are in an active buying window.
-    const rushPost = isRushWhatsApp || (qualification && (
+    const routing = await routeIntake(docket.id, additionalNotes)
+    const rushPost = routing.stop || isRushWhatsApp || (qualification && (
       qualification.preferred_contact !== 'Email' || researching || qualification.readiness === 'Future buyer'
     ))
       ? ({ result: 'skipped' } as const)
@@ -613,8 +615,11 @@ support@jdmrushimports.ca`
       console.warn('[Guardrail L4] intake welcome-email cap reached — customer welcome skipped for this address')
     }
 
+    // Live staff routing replaces the legacy notifications, including Marcus WhatsApp.
+    if (routing.live && !routing.adminFallback) return savedLeadResponse(request, docket.id)
+
     // Email 2: Marcus Notification
-    try {
+    if (!routing.live) try {
       const subject = `${qualification ? '[' + qualification.readiness + '] ' : ''}New Lead: ${fullName || 'Intake Submission'}`
       const bodySnapshot = `${marcusDevPrefix}New intake submitted.
 

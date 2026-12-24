@@ -14,6 +14,7 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { sendEmail } from "@/lib/email";
+import { routingMode } from "@/lib/pipeline/leadRouting";
 import { postLeadToRush } from "@/lib/rushLead";
 import {
   renderRushWhatsAppLineHtml,
@@ -571,10 +572,9 @@ support@jdmrushimports.ca`;
       }
     }
 
-    // Hand the lead to Rush, who emails them (rush-relay emailchan). After
-    // the quote email on purpose, so Rush can reply in its thread. Never
-    // fails the request.
-    await postLeadToRush({
+    // The legacy relay starts a second outbound email. In live routing
+    // a quote alone authorizes only the estimate above.
+    if (routingMode() !== "live") await postLeadToRush({
       docket_id: docket.id,
       email: customerOriginalEmail,
       first_name: crmFirstName,

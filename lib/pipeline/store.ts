@@ -1,4 +1,6 @@
 import "server-only";
+import { routingMode, evaluate, previousQuestion } from "./leadRouting";
+import { extractEvidence } from "./qualification";
 import { weeklyEnabled, type Campaign } from "../nurture/preferences";
 import { createServerClient } from "@/lib/supabase/server";
 import { PipelineError, type PipelineEvent, type StaffRecord } from "./contract";
@@ -48,7 +50,7 @@ const unique = <T>(items: T[], key: (item: T) => string) => [
 export async function load(db: DB, id?: string) {
   const by = (column: string): [string, string] | undefined => (id ? [column, id] : undefined);
   const weekly = weeklyEnabled();
-  const columns = LEGACY_COLUMNS + (weekly ? ",marketing_consent,marketing_unsubscribed_at,lead_source_detail" : "");
+  const columns = LEGACY_COLUMNS + (routingMode() ? ",lead_source,selected_path,customer_id,is_paused" : "") + (weekly ? ",marketing_consent,marketing_unsubscribed_at,lead_source_detail" : "");
   const [rows, events, signatures, campaigns] = await Promise.all([
     all<Row>(db, "dockets", columns, ["id"], by("id")),
     all<StoredEvent>(db, "pipeline_events", EVENT_COLUMNS, ["docket_id", "revision"], by("docket_id")),
@@ -101,7 +103,21 @@ export async function load(db: DB, id?: string) {
 
 export async function readPipeline(): Promise<StaffRecord[]> {
   const dockets = await load(createServerClient());
-  return dockets.map(({ row, signed, events }) => mapRecord(row, signed, events));
+  if (!routingMode()) return dockets.map(({ row, signed, events }) => mapRecord(row, signed, events));
+  const db = createServerClient();
+  const [logs, alerts] = await Promise.all([
+    all<{docket_id:string}>(db, "email_log", "docket_id", ["id"], ["email_type","quote_exact_estimate"])
+      .catch(() => []),
+    routingMode() === "live"
+      ? import("./alerts").then(m => m.alertStatuses()).catch(() => null) : null,
+  ]);
+  const sent = new Set(logs.map(l => l.docket_id));
+  return dockets.map(({row,signed,events}) => {
+    const record = mapRecord({...row,quoteSent:sent.has(row.id)},signed,events);
+    if (record.order.routing && record.order.ready && routingMode() === "live")
+      record.order.routing.alert = alerts ? alerts.get(row.id) : "unavailable";
+    return record;
+  });
 }
 
 // The caller verifies the actor's identity and the action's shape.
@@ -121,6 +137,13 @@ export async function writePipeline(
   const { order } = mapRecord(row, signed, events);
   if (action.type === "move" && action.stage === 4 && !order.purchases)
     throw new PipelineError("Purchase approval is unavailable.", 403);
+  if (action.type === "resume" && order.routing?.mode === "live" &&
+      (order.ready || (order.routing.signal === "human" && order.attn)))
+    throw new PipelineError("Clear readiness and resolve the handover before resuming Rush.", 409);
+  if (action.type === "route" && (routingMode() !== "live" ||
+      order.routing?.workspace === action.workspace || row.deposit_paid || row.agreement_signed ||
+      order.deposit || order.agreement !== "Not sent"))
+    throw new PipelineError("This workspace change is unavailable.", 403);
   const result = applyAction(order, action, actor.role, Date.now());
   // applyAction returns the same order when it rejects or has nothing to change.
   if (result.order === order) {
@@ -155,7 +178,23 @@ export async function writePipeline(
   if (persisted.type === "dispatch" && persisted.channel === "Email" &&
       actor.role === "Adam" && process.env.PIPELINE_ADAM_EMAIL_DISABLED === "true")
     throw new PipelineError("Connect Adam’s Gmail before sending email.", 403);
-  return appendEvent(db, docket, persisted, actor);
+  const saved = await appendEvent(db, docket, persisted, actor);
+  // Keep the drawer consistent with list reads. A status lookup failure
+  // after a committed action must never invite a duplicate retry.
+  const routing = saved.order.routing;
+  if (routing?.quote === "unconfirmed") {
+    try {
+      const {data, error} = await db.from("email_log").select("docket_id")
+        .eq("docket_id", docketId).eq("email_type", "quote_exact_estimate").limit(1);
+      if (!error && data?.length) routing.quote = "sent";
+    } catch { /* Keep unconfirmed until refresh. */ }
+  }
+  if (routing?.mode === "live" && saved.order.ready) {
+    try {
+      routing.alert = (await (await import("./alerts")).alertStatuses()).get(docketId);
+    } catch { routing.alert = "unavailable"; }
+  }
+  return saved;
 }
 
 export type Loaded = Awaited<ReturnType<typeof load>>[number];
@@ -167,6 +206,12 @@ export async function appendEvent(
   const { row, signed, events } = docket;
   const { order, revision: latest } = mapRecord(row, signed, events);
   const docketId = row.id;
+  if (action.type === "inbound" && actor.role === "Relay" && order.routing?.mode === "live" && order.rush && !order.archived) {
+    // Held messages use this same entry point. Derive the decision on the server.
+    const result = extractEvidence(action.text,previousQuestion(order,action.channel));
+    const assessment = evaluate(order,result,Date.now());
+    action = {...action,assessment,signal:assessment.signal};
+  }
   const { data, error } = await db
     .from("pipeline_events")
     .insert({
@@ -184,7 +229,16 @@ export async function appendEvent(
   // A competing insert at the same revision fails the unique key.
   if (error?.code === "23505") throw conflict();
   if (error || !data) throw unavailable();
-  return mapRecord(row, signed, [...events, data as unknown as PipelineEvent]);
+  const saved = mapRecord(row, signed, [...events, data as unknown as PipelineEvent]);
+  if ((action.type === "qualification" || action.type === "inbound") && action.signal === "ready" &&
+      process.env.HANDOVER_EMAIL_ENABLED === "true" && routingMode() === "live") {
+    // The INSERT trigger already queued a durable alert. Cron can recover a missed wake-up.
+    try {
+      const { after } = await import("next/server");
+      after(async () => { const { dispatchAlerts } = await import("./alerts"); await dispatchAlerts(); });
+    } catch { console.warn("Handover wake-up deferred to scheduler."); }
+  }
+  return saved;
 }
 
 export async function readOrder(docketId: string) {

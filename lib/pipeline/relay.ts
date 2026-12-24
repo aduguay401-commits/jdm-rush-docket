@@ -1,6 +1,10 @@
 import "server-only";
 import { weeklyEnabled } from "../nurture/preferences";
 import { identify, replyContext } from "../nurture/replies";
+import { evaluate } from "./leadRouting";
+import { assess } from "./qualification";
+import type { Evidence } from "./routingState";
+import type { StaffRecord } from "./contract";
 import { randomUUID } from "node:crypto";
 import { uuid } from "@/lib/dockets/workServer";
 import { createServerClient } from "@/lib/supabase/server";
@@ -47,12 +51,65 @@ export function threads(docket: Loaded) {
   return result;
 }
 
-function gate(docket: Loaded) {
-  const order = snapshot(docket);
+function gate(docket: Loaded, saved?: StaffRecord) {
+  const order = saved?.order ?? snapshot(docket);
+  const r = order.routing;
+  const revision = saved?.revision ?? docket.events.at(-1)?.revision ?? 0;
+  // Only safe intake fields go into the Rush context. Never forward internal notes.
+  const qualification = r ? {
+    mode:r.mode, revision, source:r.source, facts:r.facts, missing:r.missing,
+    brief: [order.vehicle,order.city,order.province,order.timeline,
+      r.source === "exact_quote" ? docket.row.additional_notes?.match(/Exact quote computed: [^\n]{1,160}/)?.[0] :
+      docket.row.budget_bracket].filter(Boolean).join(" · ").slice(0,1600),
+  } : undefined;
   // A takeover followed by a resume must still cancel the previous turn.
   const epoch = docket.events.findLast(e =>
+    ((e.action.type === "qualification" || e.action.type === "inbound") &&
+      (e.action.signal === "human" || e.action.signal === "ready")) ||
     ["take", "resume", "dispatch", "retry", "archive", "restore"].includes(e.action.type))?.revision ?? 0;
-  return { docketId: docket.row.id, active: order.rush && order.archived === null, epoch };
+  return { docketId: docket.row.id, active: order.rush && order.archived === null, epoch,
+    ...(qualification ? {qualification} : {}) };
+}
+
+// A model may point to evidence, never manufacture it or directly authorize a sale.
+async function qualify(db: DB, body: Body) {
+  const [docket] = await load(db,id(body.docketId));
+  if (!docket) return held;
+  const current = gate(docket);
+  if (!current.active || current.qualification?.mode !== "live" ||
+      body.epoch !== current.epoch || body.revision !== current.qualification.revision) return held;
+  const last = docket.events.findLast(e => e.action.type === "inbound")?.action;
+  if (last?.type !== "inbound" || last.providerId !== body.providerId || last.channel !== body.channel ||
+      last.contact !== normalizeContact(last.channel,field(body.contact)) || last.threadId !== body.threadId)
+    return held;
+  const facts = body.facts;
+  if (!facts || typeof facts !== "object" || Array.isArray(facts) ||
+      !["none","unclear","human","ready"].includes(String(body.signal))) throw invalid();
+  const turn = last.text.split(/^\s*(?:>|On .+ wrote:|From:|-----Original Message-----)/im,1)[0];
+  const order = snapshot(docket);
+  const verified: Evidence = {};
+  const existing = current.qualification.facts;
+  for (const [k,value] of Object.entries(facts)) {
+    if (!["vehicle","destination","budget","timing","intent"].includes(k)) throw invalid();
+    const key = k as keyof Evidence;
+    const excerpt = field(value,400);
+    if (!turn.includes(excerpt)) throw invalid();
+    // Never override direct extraction or cherry-pick monetary and intent statements.
+    if (last.assessment?.facts[key] || existing[key] === excerpt || !["vehicle","destination"].includes(key) ||
+        /\b(?:not|instead|no|unsure|maybe)\b|n't|\?/i.test(turn)) continue;
+    if (!assess(order,{[key]:excerpt},Date.now()).missing.includes(key)) verified[key] = excerpt;
+  }
+  const requested = body.signal === "human" || body.signal === "ready";
+  if (body.signal !== "none" && !turn.includes(field(body.reason,240))) throw invalid();
+  // A verified explicit purchase request already stopped automation on inbound.
+  // A semantic-only signal needs a staff review. It must never mark the buyer hot.
+  if (!requested && !Object.keys(verified).length) return current;
+  const result = evaluate(order,{facts:verified,signal:requested?"human":"none",
+    reason:requested?"Review the customer’s latest message before continuing.":""},Date.now());
+  const saved = await appendEvent(db,docket,{type:"qualification",live:true,origin:"conversation",
+    providerId:last.providerId,...result},relay);
+  const next = gate(docket,saved);
+  return requested ? {...next,epoch:saved.revision} : next;
 }
 
 async function traffic(db: DB, body: Body) {
@@ -115,8 +172,20 @@ async function traffic(db: DB, body: Body) {
     const context = await replyContext(docket.row.campaigns ?? [], enquiry, before.active);
     if (context) action.matchContext = context;
   }
-  await appendEvent(db, docket, action, relay);
-  return before.active && action.matchContext ? { ...before, matchContext: action.matchContext } : before;
+  if (action.type === "rush" && !before.active) {
+    const prior = docket.events.findLast(e => e.action.type === "inbound" || e.action.type === "rush")?.action;
+    if (prior?.type === "inbound" && prior.channel === action.channel && prior.threadId === action.threadId &&
+      ((prior.signal === "ready" && action.text === "I've shared your details with Adam. He'll follow up with you directly.") ||
+       (prior.signal === "human" && action.text === "I've asked our team to follow up with you directly.")))
+      action.receipt = true;
+  }
+  const saved = await appendEvent(db, docket, action, relay);
+  const next = gate(docket,saved);
+  const signal = saved.order.routing?.signal;
+  if (action.type === "inbound" && before.active && !next.active && next.qualification?.mode === "live" &&
+      (signal === "ready" || signal === "human"))
+    return {...next,epoch:saved.revision,handoverReceipt:signal};
+  return next.active && action.matchContext ? { ...next, matchContext: action.matchContext } : next;
 }
 
 async function claim(db: DB) {
@@ -229,6 +298,7 @@ async function receiveFile(db: DB, body: Body) {
 
 export async function handleRelay(body: Body) {
   const db = createServerClient();
+  if (body.op === "qualify") return qualify(db,body);
   if (body.op === "attachment") return receiveFile(db, body);
   if (body.op === "claim") return claim(db);
   if (body.op === "receipt" || body.op === "file") return delivery(db, body);

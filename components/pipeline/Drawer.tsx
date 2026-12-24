@@ -16,7 +16,8 @@ import type {
   Role,
   Stage,
 } from "@/lib/pipeline/types";
-import { Icon, Rush } from "./Icons";
+import { Icon } from "./Icons";
+import { RoutingPanel, RushStatus, WORKSPACES } from "./Routing";
 import {
   ApprovalStep,
   InviteControls,
@@ -733,7 +734,14 @@ export default function Drawer({
         <div className={staff && comms ? "dhead comms" : "dhead"}>
           <div className="who">
             <h2 id="dname">
-              {order.name} <span>· {STAGES[order.stage]}</span>
+              {order.name}{" "}
+              <span>
+                ·{" "}
+                {order.routing?.mode === "live" &&
+                order.routing.workspace === "nurturing"
+                  ? WORKSPACES.nurturing
+                  : STAGES[order.stage]}
+              </span>
             </h2>
             <p className="mut" id="dsub">
               {[order.vehicle, place].filter(Boolean).join(" · ")}
@@ -741,7 +749,7 @@ export default function Drawer({
           </div>
           {comms && (
             <span id="drush">
-              <Rush active={order.rush} />
+              <RushStatus order={order} />
               <button
                 type="button"
                 onClick={() => act({ type: order.rush ? "take" : "resume" })}
@@ -1020,6 +1028,7 @@ export default function Drawer({
                   </button>
                 </div>
               )}
+              <RoutingPanel order={order} busy={staff?.busy} onAction={act} />
               <label className="readiness" htmlFor="readiness">
                 Buyer readiness
                 <select

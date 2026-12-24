@@ -1,0 +1,97 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { evaluate, previousQuestion, routingMode } from "./leadRouting";
+import { mapRecord, type LegacyRow } from "./mapping";
+import { reviewCandidates } from "./nurturingReview";
+import { extractEvidence } from "./qualification";
+import type { PipelineEvent, Traffic } from "./contract";
+
+vi.mock("server-only", () => ({}));
+const time = "2026-02-01T00:00:00Z";
+const row: LegacyRow = {
+  id:"11111111-1111-4111-8111-111111111111", created_at:time, status:"new", customer_first_name:"Alex",customer_last_name:null,
+  customer_phone:null,customer_email:"test@example.test", vehicle_make:"Toyota",vehicle_model:"Chaser Tourer V",
+  vehicle_year:1999, vehicle_description:null, destination_city:"Winnipeg",destination_province:"MB",
+  lead_source:"exact_quote", budget_bracket:null,timeline:null,additional_notes:"Exact quote computed: $28,000 CAD landed",
+  is_archived:false,is_flagged:false,lost_reason:null,agreement_signed:false,agreement_sent_at:null,deposit_paid:false,
+};
+const at = Date.parse(time);
+const entry = (action:PipelineEvent["action"], revision=1): PipelineEvent => ({
+  action,actor_role:["rush","inbound","qualification"].includes(action.type)?"Relay":"Adam",
+  revision,created_at:time,baseline:revision===1?{stage:0,archived:null,reviewed:false,rush:true}:null,
+});
+function map(events:PipelineEvent[]=[],fields:Partial<LegacyRow>={}) {
+  return mapRecord({...row,...fields},false,events).order;
+}
+const inbound = (text:string):Traffic => ({type:"inbound",text,contact:"test@example.test",channel:"Email",
+  providerId:"fixture",threadId:"thread",at});
+beforeEach(()=>{
+  vi.stubEnv("DOCKET_PIPELINE_ENABLED","true");
+  vi.stubEnv("PIPELINE_COMMS_ENABLED","true");
+  vi.stubEnv("PIPELINE_QUALIFICATION_MODE","live");
+  vi.stubEnv("PIPELINE_QUALIFICATION_FROM","2026-01-01T00:00:00Z");
+});
+afterEach(()=>vi.unstubAllEnvs());
+
+describe("Lead Nurturing placement",()=>{
+  it("previews routing without changing owner, stage or readiness",()=>{
+    vi.stubEnv("PIPELINE_QUALIFICATION_MODE","observe");
+    expect(map()).toMatchObject({routing:{workspace:"sales",proposed:"nurturing"}});
+    expect(map([entry(inbound("I am ready to buy now."))])).toMatchObject({
+      rush:true,ready:false,stage:0,routing:{signal:"ready",proposed:"sales"}});
+  });
+  it("requires an explicit launch date and keeps historical cards in sales",()=>{
+    vi.stubEnv("PIPELINE_QUALIFICATION_FROM",undefined);
+    expect(routingMode()).toBe("observe");
+    vi.stubEnv("PIPELINE_QUALIFICATION_FROM","2026-03-01T00:00:00Z");
+    expect(map().routing?.workspace).toBe("sales");
+  });
+  it("does not infer budget or a chat from a delivered estimate",()=>{
+    const r=map([],{quoteSent:true,budget_bracket:"$35000"}).routing!;
+    expect(r.missing).toContain("budget");
+    expect(r).toMatchObject({workspace:"nurturing",engaged:false,quote:"sent"});
+  });
+  it("passes qualified forms directly and holds timing-only forms",()=>{
+    const fields={lead_source:"find_my_jdm",timeline:"Within 30 days",budget_bracket:"$30,000–$49,999"};
+    expect(map([],{...fields,additional_notes:"I would buy if you find the right one."}).routing?.workspace).toBe("sales");
+    expect(map([],{...fields,additional_notes:null,timeline:"Ready now"}).routing?.workspace).toBe("nurturing");
+  });
+  it("protects an explicit form handover even if queuing the alert failed",()=>{
+    expect(map([],{lead_source:"find_my_jdm",additional_notes:"I am ready to buy now."})).toMatchObject({
+      rush:false,ready:true,routing:{workspace:"sales"}});
+  });
+  it("routes normal conversational qualification to stage 1, preserving Rush",()=>{
+    const text="I can purchase within 30 days if you find the right one.";
+    const fields={lead_source:"find_my_jdm",budget_bracket:"$30,000–$49,999"};
+    const decision=evaluate(map([],fields),extractEvidence(text),at);
+    const events=[entry({...inbound(text),assessment:decision})];
+    expect(map(events,fields)).toMatchObject({stage:1,rush:true,ready:false,routing:{workspace:"sales",promotedAt:at}});
+    vi.stubEnv("PIPELINE_QUALIFICATION_MODE",undefined);
+    expect(map(events,fields).stage).toBe(1);
+  });
+  it.each([["Please secure this car",true,"sales"],["Can I speak with Adam?",false,"nurturing"]] as const)(
+    "pauses once for %s", (text,ready,workspace)=>{
+      const assessment=evaluate(map(),extractEvidence(text),at);
+      const events=[entry({...inbound(text),assessment,signal:assessment.signal})];
+      expect(map(events)).toMatchObject({ready,rush:false,routing:{workspace},unread:1});
+      const downgraded=ready?[...events,entry({type:"readiness",ready:false},2)]:events;
+      expect(map(downgraded).rush).toBe(false);
+    });
+  it("never borrows a stale question from a previous Rush session or another channel",()=>{
+    const rush=entry({...inbound("Are you ready to buy now?"),type:"rush"});
+    expect(previousQuestion(map([rush]),"WhatsApp")).toBe("");
+    expect(previousQuestion(map([rush,entry({type:"take"},2),entry({type:"resume"},3)]),"Email")).toBe("");
+  });
+  it("replays prior routes after a subsequent signature or change to legacy status",()=>{
+    const ev=entry({type:"route",workspace:"sales"});
+    expect(map([ev],{agreement_signed:true,agreement_sent_at:time}).routing?.workspace).toBe("sales");
+  });
+  it("never infers shared identity or migration permission from an email address",()=>{
+    vi.stubEnv("PIPELINE_QUALIFICATION_MODE","observe");
+    const a={row,signed:false,events:[]};
+    expect(reviewCandidates([a])[0].decision).toBe("review_quote");
+    const items=reviewCandidates([a,{...a,row:{...row,id:"b"}},{...a,row:{...row,id:"c",deposit_paid:true}}]);
+    expect(items.map(x=>x.decision)).toEqual(["review","review","preserve"]);
+    expect(JSON.stringify(items)).not.toContain("test@example.test");
+  });
+});

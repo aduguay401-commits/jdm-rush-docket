@@ -423,6 +423,17 @@ class Session {
       void this.act(id, { type: "read" });
   };
 
+  /** Opens the record an alert link points to, or says why it cannot. */
+  focus = (docketId: string) => {
+    const entry = this.find(docketId.toLowerCase());
+    if (entry) this.open(entry.id);
+    else
+      this.say(
+        "The linked record was removed or is not available to this account.",
+        true,
+      );
+  };
+
   close = () => {
     const entry = this.state.entries.find((e) => e.id === this.state.selected);
     this.set({ selected: null, status: "", failed: false });
@@ -874,6 +885,20 @@ export default function StaffPipeline({
       window.removeEventListener("beforeunload", warn);
       session.flush();
     };
+  }, [session]);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const focus = url.searchParams.get("focus");
+    if (focus === null) return;
+    // Cleared first, so a reload does not open the record again.
+    url.searchParams.delete("focus");
+    window.history.replaceState(
+      window.history.state,
+      "",
+      url.pathname + url.search + url.hash,
+    );
+    session.focus(focus);
   }, [session]);
 
   useEffect(() => {

@@ -18,6 +18,9 @@ export type Medium = "Email" | "WhatsApp";
 export type Traffic = {
   type: "inbound" | "rush";
   assignedBy?: string;
+  receipt?: true;
+  assessment?: import("./routingState").Assessment;
+  signal?: import("./routingState").Signal;
   matchContext?: string;
   channel: Medium;
   contact: string;
@@ -63,7 +66,7 @@ export interface Decision {
 export interface PipelineEvent {
   revision: number;
   actor_role: Role | "Relay" | "CustomerLink";
-  action: Action | Decision | Traffic | Receipt | Dispatch | ReceivedFile | { type: "handoff"; fields: Edits };
+  action: Action | import("./routingState").QualificationEvent | Decision | Traffic | Receipt | Dispatch | ReceivedFile | { type: "handoff"; fields: Edits };
   created_at: string;
   baseline: { rush?: boolean; stage: Stage; archived: string | null; reviewed: boolean } | null;
 }

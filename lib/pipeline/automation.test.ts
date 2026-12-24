@@ -38,3 +38,11 @@ it("ordinary archive leaves opted-in matches independent from follow-ups", async
   expect(await automationState("id", email, "matches")).toBe("allow");
   expect(await automationState("id", email, "follow-up")).toBe("pause");
 });
+
+it("blocks legacy nurture follow-ups without changing a subscribed search", async () => {
+  read.mockResolvedValue({ ...order, routing: { mode: "live", workspace: "nurturing", source: "exact_quote" } });
+  expect(await automationState("id", email, "follow-up")).toBe("pause");
+  expect(await automationState("id", email, "matches")).toBe("allow");
+  read.mockResolvedValue({ ...order, routing: { mode: "observe", workspace: "sales", source: "exact_quote" } });
+  expect(await automationState("id", email, "follow-up")).toBe("allow");
+});

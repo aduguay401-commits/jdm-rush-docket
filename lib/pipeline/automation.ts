@@ -10,6 +10,8 @@ export async function automationState(docketId: string, recipient: string | null
   try {
     const order = await readOrder(docketId);
     if (!order) return "defer";
+    if (kind === "follow-up" && order.routing?.mode === "live" &&
+        (order.routing.workspace === "nurturing" || order.routing.source === "exact_quote")) return "pause";
     if (!order.rush || order.stage >= 3 || (kind === "follow-up" && order.archived !== null))
       return "pause";
     if (!recipient || order.email.trim().toLowerCase() !== recipient.trim().toLowerCase()) return "pause";

@@ -12,9 +12,13 @@ export function Icon({ name, className = "" }: IconProps) {
   );
 }
 
-export function Rush({ active }: { active: boolean }) {
+export function Rush({ active, label }: { active: boolean; label?: string }) {
   return (
-    <span className={active ? "rush" : "rush paused"}>
+    <span
+      className={["rush", !active && "paused", label && "said"]
+        .filter(Boolean)
+        .join(" ")}
+    >
       <Image
         src="/pipeline/rush-bubble.png"
         alt=""
@@ -22,7 +26,7 @@ export function Rush({ active }: { active: boolean }) {
         height={26}
         unoptimized
       />
-      <span>Rush {active ? "active" : "paused"}</span>
+      <span>{label ?? `Rush ${active ? "active" : "paused"}`}</span>
     </span>
   );
 }

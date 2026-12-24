@@ -13,7 +13,11 @@ import type {
   Order,
   Stage,
 } from "@/lib/pipeline/types";
-import { Icon, Rush } from "./Icons";
+import { Icon } from "./Icons";
+import Nurturing, { nurturingCustomers } from "./Nurturing";
+import { RoutingTags, RushStatus, WORKSPACES, placement } from "./Routing";
+
+type View = "sales" | "nurturing" | "archive";
 
 /** Staff-only state for a card. Its presence switches the board to live records. */
 export interface StaffMark {
@@ -104,7 +108,12 @@ function Card({
             <span>No messages yet</span>
           )}
         </span>
-        {(!o.reviewed || o.ready || o.attn || mark?.review || mark?.unsaved) && (
+        {(!o.reviewed ||
+          o.ready ||
+          o.attn ||
+          o.routing?.mode === "live" ||
+          mark?.review ||
+          mark?.unsaved) && (
           <span className="tags">
             {!o.reviewed && <span className="tag unrev">Unreviewed</span>}
             {o.ready && (
@@ -126,9 +135,10 @@ function Card({
               </span>
             )}
             {mark?.unsaved && <span className="tag attn">Unsaved edits</span>}
+            {o.routing?.mode === "live" && <RoutingTags order={o} />}
           </span>
         )}
-        {(!live || o.comms) && <Rush active={o.rush} />}
+        {(!live || o.comms) && <RushStatus order={o} />}
       </button>
       <span className="mv" title="Move to another stage">
         <Icon name="move" />
@@ -167,7 +177,7 @@ export default function Board({
 }: Props) {
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
-  const [showArchive, setShowArchive] = useState(false);
+  const [picked, setPicked] = useState<View>("sales");
   const [dragId, setDragId] = useState<number | null>(null);
   const [overStage, setOverStage] = useState<Stage | null>(null);
   const [refocus, setRefocus] = useState<{ id: number } | null>(null);
@@ -190,12 +200,28 @@ export default function Board({
     return () => clearTimeout(timer);
   }, [notice]);
 
-  const inView = orders.filter((o) => (o.archived !== null) === showArchive);
-  const fresh = inView.filter((o) => !o.reviewed).length;
-  const live = orders
-    .filter((o) => o.archived === null && matches(o, filter, query))
-    .sort((a, b) => b.created - a.created);
+  // Without routing data this is the original board. Observe mode adds a preview
+  // beside it, and only live mode takes nurturing records off the board.
+  const routed = orders.some((o) => o.routing);
+  const split = orders.some((o) => o.routing?.mode === "live");
+  const view: View = !routed && picked === "nurturing" ? "sales" : picked;
+  const showArchive = view === "archive";
+  const customers = routed ? nurturingCustomers(orders) : [];
   const archived = orders.filter((o) => o.archived !== null);
+  const board = orders.filter(
+    (o) =>
+      o.archived === null &&
+      !(o.routing?.mode === "live" && placement(o) === "nurturing"),
+  );
+  const inView = showArchive ? archived : board;
+  const fresh = inView.filter((o) => !o.reviewed).length;
+  const live = board
+    .filter((o) => matches(o, filter, query))
+    .sort(
+      (a, b) =>
+        (split ? Number(b.ready) - Number(a.ready) : 0) ||
+        b.created - a.created,
+    );
   const archivedRows = archived.filter((o) => matches(o, filter, query));
   const count = (f: Filter) =>
     inView.filter((o) => matches(o, f, query)).length;
@@ -246,7 +272,7 @@ export default function Board({
       return;
     }
     setNotice("");
-    setShowArchive(false);
+    setPicked("sales");
     setFilter("all");
     setQuery("");
     onCreate?.(leadName, value);
@@ -259,6 +285,38 @@ export default function Board({
       onClick={() => setFilter(value)}
     >
       <span>{label}</span> <span className="n">{count(value)}</span>
+    </button>
+  );
+  const boardFilters = (
+    <>
+      {filterButton(
+        "all",
+        <>
+          All<span className="lg"> leads</span>
+        </>,
+      )}
+      {filterButton(
+        "ready",
+        <>
+          Ready<span className="lg"> to Buy</span>
+        </>,
+      )}
+      {filterButton(
+        "attn",
+        <>
+          <span className="lg">Needs </span>Attention
+        </>,
+      )}
+    </>
+  );
+  const viewButton = (value: View, label: React.ReactNode, total: number) => (
+    <button
+      id={value === "archive" ? "archiveToggle" : undefined}
+      data-view={value}
+      aria-pressed={view === value}
+      onClick={() => setPicked(value)}
+    >
+      <span>{label}</span> <span className="n">{total}</span>
     </button>
   );
   const message = notice || status;
@@ -274,32 +332,36 @@ export default function Board({
           height={36}
           loading="eager"
         />
-        <nav className="bar" aria-label="Board filters">
-          {filterButton(
-            "all",
-            <>
-              All<span className="lg"> leads</span>
-            </>,
-          )}
-          {filterButton(
-            "ready",
-            <>
-              Ready<span className="lg"> to Buy</span>
-            </>,
-          )}
-          {filterButton(
-            "attn",
-            <>
-              <span className="lg">Needs </span>Attention
-            </>,
-          )}
-          <button
-            id="archiveToggle"
-            onClick={() => setShowArchive(!showArchive)}
-          >
-            {showArchive ? "Back to board" : `Archive (${archived.length})`}
-          </button>
-        </nav>
+        {routed ? (
+          <nav className="bar" aria-label="Workspaces">
+            {viewButton(
+              "sales",
+              <>
+                Sales<span className="lg"> Pipeline</span>
+              </>,
+              board.length,
+            )}
+            {viewButton(
+              "nurturing",
+              <>
+                <span className="lg">Lead </span>Nurturing
+                {!split && <span className="lg"> preview</span>}
+              </>,
+              customers.length,
+            )}
+            {viewButton("archive", "Archive", archived.length)}
+          </nav>
+        ) : (
+          <nav className="bar" aria-label="Board filters">
+            {boardFilters}
+            <button
+              id="archiveToggle"
+              onClick={() => setPicked(showArchive ? "sales" : "archive")}
+            >
+              {showArchive ? "Back to board" : `Archive (${archived.length})`}
+            </button>
+          </nav>
+        )}
         {!staff && (
           <button
             id="newLead"
@@ -317,13 +379,26 @@ export default function Board({
 
       <div className="head">
         <div>
-          <h1 id="title">{showArchive ? "Archive" : "Sales pipeline"}</h1>
+          <h1 id="title">
+            {showArchive
+              ? "Archive"
+              : view === "nurturing"
+                ? `${WORKSPACES.nurturing}${split ? "" : " preview"}`
+                : "Sales pipeline"}
+          </h1>
           <p className="mut" id="summary">
             {showArchive
               ? `${inView.length} archived`
-              : `${inView.length} open${fresh ? ` · ${fresh} unreviewed` : ""}`}
+              : view === "nurturing"
+                ? `${customers.length} customer${customers.length === 1 ? "" : "s"}`
+                : `${inView.length} open${fresh ? ` · ${fresh} unreviewed` : ""}`}
           </p>
         </div>
+        {routed && view !== "nurturing" && (
+          <div className="filters" role="group" aria-label="Board filters">
+            {boardFilters}
+          </div>
+        )}
         <div className="find">
           <Icon name="search" />
           <input
@@ -338,8 +413,19 @@ export default function Board({
       </div>
 
       <main>
-        <div id="board" hidden={showArchive}>
-          {STAGE_IDS.map((stage) => {
+        {view === "nurturing" && (
+          <Nurturing
+            orders={orders}
+            customers={customers}
+            query={query}
+            now={now}
+            live={split}
+            onOpen={onOpen}
+          />
+        )}
+        <div id="board" hidden={view !== "sales"}>
+          {/* The nurturing list has its own openers, so the board's are not kept behind it. */}
+          {(view === "nurturing" ? [] : STAGE_IDS).map((stage) => {
             const cards = live.filter((o) => o.stage === stage);
             return (
               <section
@@ -405,6 +491,11 @@ export default function Board({
                   </div>
                 )}
               </div>
+              {o.routing && (
+                <button data-open={o.id} onClick={() => onOpen(o.id)}>
+                  Open
+                </button>
+              )}
               <button
                 data-restore={o.id}
                 onClick={() => act(o.id, { type: "restore" })}

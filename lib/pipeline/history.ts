@@ -42,7 +42,7 @@ export function recordTraffic(order: Order, action: Traffic): Order {
     msgs: [...order.msgs, ...(action.matchContext ? [{ who: "System", dir: "sys" as const, at: action.at,
       channel: null, text: action.matchContext }] : []), {
       ...(inbound ? { messageId: action.channel + ":" + action.providerId } : {}),
-      who: inbound ? order.name || action.contact : "Rush",
+      who: inbound ? order.name || action.contact : action.receipt ? "System" : "Rush",
       at: action.at, channel: action.channel, text: action.text,
       dir: inbound ? "in" : "out",
       sender: inbound ? action.contact : sender("Marcus", action.channel),
