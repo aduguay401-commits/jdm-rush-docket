@@ -1,6 +1,7 @@
 import "server-only";
 import { weeklyEnabled } from "../nurture/preferences";
 import { identify, replyContext } from "../nurture/replies";
+import { permission, offer, safeLead, checkinDays } from "./checkins";
 import { evaluate } from "./leadRouting";
 import { assess } from "./qualification";
 import type { Evidence } from "./routingState";
@@ -56,7 +57,13 @@ function gate(docket: Loaded, saved?: StaffRecord) {
   const r = order.routing;
   const revision = saved?.revision ?? docket.events.at(-1)?.revision ?? 0;
   // Only safe intake fields go into the Rush context. Never forward internal notes.
+  const days = checkinDays(r?.facts.timing || order.timeline);
+  const canOffer = days && safeLead(order) && process.env.PIPELINE_CHECKINS_ENABLED === "true" &&
+    docket.row.marketing_unsubscribed_at === null && !docket.row.is_paused &&
+    !docket.events.some(({action:a}) => a.type === "rush" && a.text.includes("reply STOP") ||
+      a.type === "inbound" && (a.optOut || a.checkinConsent || /\b(stop|unsubscribe|do not contact)\b/i.test(a.text)));
   const qualification = r ? {
+    ...(canOffer ? {checkinOffer:offer(days)} : {}),
     mode:r.mode, revision, source:r.source, facts:r.facts, missing:r.missing,
     brief: [order.vehicle,order.city,order.province,order.timeline,
       r.source === "exact_quote" ? docket.row.additional_notes?.match(/Exact quote computed: [^\n]{1,160}/)?.[0] :
@@ -64,6 +71,8 @@ function gate(docket: Loaded, saved?: StaffRecord) {
   } : undefined;
   // A takeover followed by a resume must still cancel the previous turn.
   const epoch = docket.events.findLast(e =>
+    (e.action.type === "inbound" && e.action.reopen) ||
+    (e.action.type === "checkin" && e.action.status === "archive") ||
     ((e.action.type === "qualification" || e.action.type === "inbound") &&
       (e.action.signal === "human" || e.action.signal === "ready")) ||
     ["take", "resume", "dispatch", "retry", "archive", "restore"].includes(e.action.type))?.revision ?? 0;
@@ -181,8 +190,15 @@ async function traffic(db: DB, body: Body) {
   }
   const saved = await appendEvent(db, docket, action, relay);
   const next = gate(docket,saved);
+  if (action.type === "inbound" && snapshot(docket).archived && !saved.order.archived && next.qualification?.mode === "live")
+    next.epoch = saved.revision;
+  if (action.type === "inbound" && next.qualification &&
+      (action.channel !== "Email" || !threadId || /\b(stop|unsubscribe|do not contact)\b/i.test(action.text) ||
+        permission(snapshot(docket),docket.events,action))) delete next.qualification.checkinOffer;
   const signal = saved.order.routing?.signal;
-  if (action.type === "inbound" && before.active && !next.active && next.qualification?.mode === "live" &&
+  const restoredRush = !before.active && !!snapshot(docket).archived && !saved.order.archived &&
+    !saved.order.routing?.returnTo && next.epoch === saved.revision;
+  if (action.type === "inbound" && (before.active || restoredRush) && !next.active && next.qualification?.mode === "live" &&
       (signal === "ready" || signal === "human"))
     return {...next,epoch:saved.revision,handoverReceipt:signal};
   return next.active && action.matchContext ? { ...next, matchContext: action.matchContext } : next;

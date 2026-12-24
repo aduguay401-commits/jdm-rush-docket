@@ -1,3 +1,4 @@
+import { returning } from "./returns";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { evaluate, previousQuestion, routingMode } from "./leadRouting";
@@ -122,5 +123,37 @@ describe("Find My JDM immediate handover", () => {
     {timeline:"Just researching", additional_notes:"Ready now"},
   ])("ignores unrelated inputs %o", change => {
     expect(map([], {...brief,...change})).toMatchObject({ready:false, rush:true,routing:{signal:"none"}});
+  });
+});
+
+describe("Returning customer",()=>{
+  const archive=entry({type:"archive",reason:"Later"});
+  const fields={lead_source:"find_my_jdm",budget_bracket:"$35,000",timeline:"Within 30 days",additional_notes:null};
+  it.each([
+    ["How does insurance work?", "nurturing",false,true,0],
+    ["I can buy within 30 days if you find the right car.", "sales",false,true,1],
+    ["Please secure this car", "sales",true,false,0],
+    ["Can I speak with Adam?", "nurturing",false,false,0],
+    ["I would buy if you find the right one.", "nurturing",false,true,0],
+  ] as const)("reassesses %s", (text,workspace,ready,rush,stage)=>{
+    const action=returning(map([archive],fields),inbound(text),at);
+    const events=[archive,entry(action,2)];
+    expect(map(events,fields)).toMatchObject({archived:null,rush,ready,stage,routing:{workspace}});
+    vi.stubEnv("PIPELINE_QUALIFICATION_MODE",undefined);
+    expect(map(events,fields)).toMatchObject({archived:null,rush,ready,stage});
+  });
+  it.each(["Marcus","Adam"] as const)("returns to %s without Rush",actor_role=>{
+    const history=[{...entry({type:"take"}),actor_role},{...archive,revision:2,baseline:null}];
+    const action=returning(map(history,fields),inbound("I'm ready to buy now!"),at);
+    expect(action.assessment).toBeUndefined();
+    const order=map([...history,entry(action,3)],fields);
+    expect(order).toMatchObject({rush:false,archived:null,ready:false,reviewed:false,unread:1,
+      routing:{workspace:"sales",returnTo:actor_role}});
+    expect(order.attn).toContain(actor_role);
+  });
+  it("keeps a purchase in its current stage",()=>{
+    const event={...archive,baseline:{...archive.baseline!,stage:4 as const,rush:false}};
+    const action=returning(map([event],fields),inbound("Any news?"),at);
+    expect(map([event,entry(action,2)],fields)).toMatchObject({stage:4,rush:false,archived:null});
   });
 });

@@ -15,9 +15,9 @@ begin
   execute $base$
     alter table public.pipeline_events add constraint pipeline_events_actor_role_check check ((
       (actor_role in ('Adam','Marcus') and actor_id is not null
-        and action->>'type' not in ('inbound','rush','delivery','attachment','handoff','decision','qualification')) or
+        and action->>'type' not in ('inbound','rush','delivery','attachment','handoff','decision','qualification','checkin')) or
       (actor_role = 'Relay' and actor_id is null
-        and action->>'type' in ('inbound','rush','delivery','attachment','handoff','qualification'))
+        and action->>'type' in ('inbound','rush','delivery','attachment','handoff','qualification','checkin'))
   $base$ || approvals || ') is true)';
 end $$;
 
@@ -32,6 +32,9 @@ create table if not exists public.pipeline_handover_alerts (
   available_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+alter table public.pipeline_handover_alerts add column if not exists recipient text
+  not null default 'Adam' check (recipient in ('Adam','Marcus'));
+alter table public.pipeline_handover_alerts add column if not exists returning_customer boolean not null default false;
 alter table public.pipeline_handover_alerts enable row level security;
 revoke all on public.pipeline_handover_alerts from public, anon, authenticated, service_role;
 grant select, insert, update on public.pipeline_handover_alerts to service_role;
@@ -39,15 +42,22 @@ create index if not exists handover_alerts_due on public.pipeline_handover_alert
 
 create or replace function public.pipeline_enqueue_handover()
 returns trigger language plpgsql security invoker set search_path = '' as $$
+declare
+  previous_owner text;
 begin
-  if coalesce(new.action->>'signal', new.action#>>'{assessment,signal}') = 'ready' and (
+  if new.actor_role = 'Relay' and new.action->>'type' = 'inbound' then
+    previous_owner := new.action#>>'{reopen,owner}';
+  end if;
+  if previous_owner in ('Adam','Marcus') or coalesce(new.action->>'signal', new.action#>>'{assessment,signal}') = 'ready' and (
     new.action->>'type' in ('handover', 'route', 'inbound')
     or (new.action->>'type' = 'qualification' and new.action->'live' = 'true'::jsonb)
   ) then
     -- A fresh handover supersedes any older unsent reminder for this docket.
     update public.pipeline_handover_alerts set status = 'cancelled', updated_at = now()
       where docket_id = new.docket_id and revision < new.revision and status in ('pending','failed');
-    insert into public.pipeline_handover_alerts (docket_id, revision) values (new.docket_id, new.revision)
+    insert into public.pipeline_handover_alerts (docket_id, revision, recipient, returning_customer)
+      values (new.docket_id, new.revision, case when previous_owner='Marcus' then 'Marcus' else 'Adam' end,
+              coalesce(previous_owner in ('Adam','Marcus'),false))
       on conflict (docket_id, revision) do nothing;
   end if;
   return new;
@@ -57,8 +67,9 @@ grant execute on function public.pipeline_enqueue_handover() to service_role;
 create or replace trigger pipeline_enqueue_handover after insert on public.pipeline_events
   for each row execute function public.pipeline_enqueue_handover();
 
-create or replace function public.pipeline_claim_handover()
-returns table (alert_id uuid, lead_id uuid, attempt integer, reason text)
+drop function if exists public.pipeline_claim_handover();
+create function public.pipeline_claim_handover()
+returns table (alert_id uuid, lead_id uuid, attempt integer, reason text, recipient text, returning_customer boolean)
 language plpgsql security invoker set search_path = '' as $$
 begin
   -- A crashed SMTP worker may already have sent. Require manual reconciliation.
@@ -73,7 +84,7 @@ begin
     update public.pipeline_handover_alerts a set status = 'sending', updated_at = now(), attempts = a.attempts + 1
       from candidate c where a.id = c.id returning a.*
   )
-  select c.id, c.docket_id, c.attempts, coalesce(e.action->>'reason', e.action#>>'{assessment,reason}') from claimed c
+  select c.id, c.docket_id, c.attempts, coalesce(e.action->>'reason', e.action#>>'{assessment,reason}'), c.recipient, c.returning_customer from claimed c
     join public.pipeline_events e using (docket_id, revision);
 end $$;
 revoke all on function public.pipeline_claim_handover() from public, anon, authenticated;

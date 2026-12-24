@@ -9,6 +9,8 @@ export interface Routing {
   reason: string;
   promotedAt?: number;
   engaged: boolean;
+  owner?: import("./types").Role;
+  returnTo?: import("./types").Role;
   quote?: "sent" | "failed" | "unconfirmed";
   customerKey: string; // unique unless same verified customer
   alert?: string;

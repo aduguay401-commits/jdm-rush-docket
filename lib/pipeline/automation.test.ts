@@ -46,3 +46,9 @@ it("blocks legacy nurture follow-ups without changing a subscribed search", asyn
   read.mockResolvedValue({ ...order, routing: { mode: "observe", workspace: "sales", source: "exact_quote" } });
   expect(await automationState("id", email, "follow-up")).toBe("allow");
 });
+
+it("keeps independently subscribed weekly delivery available on a live human takeover",async()=>{
+  read.mockResolvedValue({...order,rush:false,routing:{mode:"live",workspace:"sales"}});
+  expect(await automationState("id",email,"matches")).toBe("allow");
+  expect(await automationState("id",email,"follow-up")).toBe("pause");
+});

@@ -1,5 +1,16 @@
 # Progress
 
+## 2026-12-24 — Returning customers and consent-based search check-ins
+
+Implemented locally on feature/nurture-returns with relay 46adf37. No push, production changes, historical moves or customer contact. The revised rules place the Ready now submission and the staff-managed WhatsApp docket in Sales. Proposed Nurturing includes 67 quotes, 18 Find My JDM and 5 WhatsApp records. Review overlapping contacts individually.
+
+- lib/pipeline/{returns,leadRouting,routingState,history,mapping,contract,store,relay}.ts persist ownership and reassess archived returns. lib/pipeline/leadRouting.test.ts covers both staff roles, replay, stale intent and protected purchases.
+- lib/pipeline/{checkins,runCheckins}.ts and matching test files cover explicit email permission, delay, receipt handling, interrupted claims and archive. app/api/cron/search-checkins/route.ts and vercel.json add the disabled-by-default daily worker.
+- lib/pipeline/{alerts,alerts.test}.ts, app/agent/alert/[token]/page.tsx and components/pipeline/Routing.tsx direct the dashboard alert and protected link to the returning owner. supabase/migrations/20261224154907_handover_alerts.sql and 20261223180526_pipeline_purchases.sql keep the event constraints compatible.
+- lib/nurture/weekly.ts and lib/pipeline/{automation,automation.test}.ts separate subscribed deliveries from live conversation ownership. scripts/staff-pipeline.mjs exercises a staff-managed archive and return.
+- .env.example, PIPELINE.md and ISSUES.md document assumptions and remaining controlled tests. Production build, type check, 471 tests and mobile/desktop workflows passed. Lint reported 12 warnings, zero errors. Disposable PostgreSQL tests verified role isolation, idempotent migration, and exclusive recipient claims.
+
+
 ## 2026-12-24 — Find My JDM immediate readiness
 
 Local feature/find-my-jdm-ready-now. Adam selected immediate green handover for the current “Ready now” answer. Observation proposes the change only. No historical moves, activation, messages or deployment.

@@ -19,6 +19,9 @@ export type Traffic = {
   type: "inbound" | "rush";
   assignedBy?: string;
   receipt?: true;
+  optOut?: true;
+  checkinConsent?: {days: number; email: string};
+  reopen?: import("./returns").ReturnRoute;
   assessment?: import("./routingState").Assessment;
   signal?: import("./routingState").Signal;
   matchContext?: string;
@@ -66,7 +69,7 @@ export interface Decision {
 export interface PipelineEvent {
   revision: number;
   actor_role: Role | "Relay" | "CustomerLink";
-  action: Action | import("./routingState").QualificationEvent | Decision | Traffic | Receipt | Dispatch | ReceivedFile | { type: "handoff"; fields: Edits };
+  action: Action | import("./checkins").Checkin | import("./routingState").QualificationEvent | Decision | Traffic | Receipt | Dispatch | ReceivedFile | { type: "handoff"; fields: Edits };
   created_at: string;
   baseline: { rush?: boolean; stage: Stage; archived: string | null; reviewed: boolean } | null;
 }

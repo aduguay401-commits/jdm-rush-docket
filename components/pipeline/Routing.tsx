@@ -189,7 +189,7 @@ export function RoutingPanel({
           </dd>
         </div>
         <div>
-          <dt>Email alert to Adam</dt>
+          <dt>Email alert to {routing.returnTo ?? "Adam"}</dt>
           <dd>
             {routing.alert
               ? (ALERTS[routing.alert] ?? words(routing.alert))

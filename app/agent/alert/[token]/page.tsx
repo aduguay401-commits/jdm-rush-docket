@@ -11,7 +11,9 @@ export default async function AlertPage({ params }: { params: Promise<{ token: s
   const { token } = await params;
   if (!alertPath(token)) notFound();
   if (!(await getCurrentUserRole()).user) redirect("/agent/login?alert=" + token);
-  if ((await pipelineActor())?.role !== "Adam") notFound();
-  const id = await alertTarget(token);
+  const actor = await pipelineActor();
+  if (!actor) notFound();
+  const id = await alertTarget(token,actor.role);
+  if (id === "denied") notFound();
   redirect("/agent/pipeline?focus=" + (id ?? "missing"));
 }

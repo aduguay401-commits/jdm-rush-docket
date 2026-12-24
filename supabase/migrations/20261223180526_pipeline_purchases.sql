@@ -3,8 +3,8 @@ begin;
 alter table public.pipeline_events drop constraint if exists pipeline_events_actor_role_check;
 alter table public.pipeline_events add constraint pipeline_events_actor_role_check check ((
   (actor_role in ('Adam','Marcus') and actor_id is not null
-   and action->>'type' not in ('inbound','rush','delivery','attachment','handoff','decision','qualification')) or
-  (actor_role = 'Relay' and actor_id is null and action->>'type' in ('inbound','rush','delivery','attachment','handoff','qualification')) or
+   and action->>'type' not in ('inbound','rush','delivery','attachment','handoff','decision','qualification','checkin')) or
+  (actor_role = 'Relay' and actor_id is null and action->>'type' in ('inbound','rush','delivery','attachment','handoff','qualification','checkin')) or
   (actor_role = 'CustomerLink' and actor_id is null and action->>'type' = 'decision'
    and action->>'decision' in ('authorized','declined') and action->>'approvalId' is not null)
   ) is true

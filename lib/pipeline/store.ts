@@ -1,5 +1,7 @@
 import "server-only";
 import { routingMode, evaluate, previousQuestion } from "./leadRouting";
+import { permission } from "./checkins";
+import { returning } from "./returns";
 import { extractEvidence } from "./qualification";
 import { weeklyEnabled, type Campaign } from "../nurture/preferences";
 import { createServerClient } from "@/lib/supabase/server";
@@ -52,7 +54,8 @@ export async function load(db: DB, id?: string) {
   const weekly = weeklyEnabled();
   const routing = routingMode();
   const columns = LEGACY_COLUMNS + (routing ? ",lead_source,selected_path,customer_id,is_paused" : "")
-    + (weekly ? ",marketing_consent,marketing_unsubscribed_at" : "")
+    + (weekly ? ",marketing_consent" : "")
+    + (weekly || (routing === "live" && process.env.PIPELINE_CHECKINS_ENABLED === "true") ? ",marketing_unsubscribed_at" : "")
     + (routing || weekly ? ",lead_source_detail" : "");
   const [rows, events, signatures, campaigns] = await Promise.all([
     all<Row>(db, "dockets", columns, ["id"], by("id")),
@@ -117,7 +120,7 @@ export async function readPipeline(): Promise<StaffRecord[]> {
   const sent = new Set(logs.map(l => l.docket_id));
   return dockets.map(({row,signed,events}) => {
     const record = mapRecord({...row,quoteSent:sent.has(row.id)},signed,events);
-    if (record.order.routing && record.order.ready && routingMode() === "live")
+    if (record.order.routing && (record.order.ready || record.order.routing.returnTo) && routingMode() === "live")
       record.order.routing.alert = alerts ? alerts.get(row.id) : "unavailable";
     return record;
   });
@@ -192,7 +195,7 @@ export async function writePipeline(
       if (!error && data?.length) routing.quote = "sent";
     } catch { /* Keep unconfirmed until refresh. */ }
   }
-  if (routing?.mode === "live" && saved.order.ready) {
+  if (routing?.mode === "live" && (saved.order.ready || routing.returnTo)) {
     try {
       routing.alert = (await (await import("./alerts")).alertStatuses()).get(docketId);
     } catch { routing.alert = "unavailable"; }
@@ -209,11 +212,19 @@ export async function appendEvent(
   const { row, signed, events } = docket;
   const { order, revision: latest } = mapRecord(row, signed, events);
   const docketId = row.id;
-  if (action.type === "inbound" && actor.role === "Relay" && order.routing?.mode === "live" && order.rush && !order.archived) {
+  if (action.type === "inbound" && actor.role === "Relay" && order.routing?.mode === "live" &&
+      /^\s*(stop|unsubscribe|remove me|no more emails?|do not contact)\b/i.test(action.text)) {
+    action = {...action,optOut:true};
+  } else if (action.type === "inbound" && actor.role === "Relay" && order.routing?.mode === "live" && order.archived) {
+    action = returning(order, action, Date.now());
+  } else if (action.type === "inbound" && actor.role === "Relay" && order.routing?.mode === "live" && order.rush) {
     // Held messages use this same entry point. Derive the decision on the server.
     const result = extractEvidence(action.text,previousQuestion(order,action.channel));
     const assessment = evaluate(order,result,Date.now());
-    action = {...action,assessment,signal:assessment.signal};
+    const checkinConsent = process.env.PIPELINE_CHECKINS_ENABLED === "true" && !row.marketing_unsubscribed_at
+      && !events.some(e => e.action.type === "inbound" && (e.action.optOut || e.action.checkinConsent))
+      ? permission(order,events,action) : undefined;
+    action = {...action,assessment,signal:assessment.signal,checkinConsent};
   }
   const { data, error } = await db
     .from("pipeline_events")
@@ -233,7 +244,8 @@ export async function appendEvent(
   if (error?.code === "23505") throw conflict();
   if (error || !data) throw unavailable();
   const saved = mapRecord(row, signed, [...events, data as unknown as PipelineEvent]);
-  if ((action.type === "qualification" || action.type === "inbound") && action.signal === "ready" &&
+  if (((action.type === "qualification" || action.type === "inbound") && action.signal === "ready" ||
+      (action.type === "inbound" && action.reopen && action.reopen.owner !== "Rush")) &&
       process.env.HANDOVER_EMAIL_ENABLED === "true" && routingMode() === "live") {
     // The INSERT trigger already queued a durable alert. Cron can recover a missed wake-up.
     try {

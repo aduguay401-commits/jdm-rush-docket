@@ -1,3 +1,4 @@
+import { replayCheckin } from "./checkins";
 import { initialRouting, routingMode, routeEvent, prospective } from "./leadRouting";
 import { PipelineError, type PipelineEvent, type StaffRecord } from "./contract";
 import { commsEnabled, replayCommunication } from "./history";
@@ -146,7 +147,7 @@ export function mapRecord(row: LegacyRow, signed: boolean, events: PipelineEvent
   };
   const mode = routingMode();
   if (mode || events.some(e => e?.action?.type === "qualification" || e?.action?.type === "route" ||
-        (e?.action?.type === "inbound" && e.action.assessment))) order.routing = initialRouting(row,order);
+        (e?.action?.type === "inbound" && (e.action.assessment || e.action.reopen)))) order.routing = initialRouting(row,order);
   let revision = 0;
   let criteria: Criteria | null = null;
   const initialVehicle = order.vehicle;
@@ -178,6 +179,12 @@ export function mapRecord(row: LegacyRow, signed: boolean, events: PipelineEvent
     if (action.type === "weekly") criteria = action.search;
     if (action.type === "edit" && action.fields?.vehicle !== undefined && action.fields.vehicle !== order.vehicle)
       criteria = null;
+    if (action.type === "checkin") {
+      if (event.actor_role !== "Relay") throw invalidHistory();
+      order = replayCheckin(order,action,at);
+      revision = event.revision;
+      continue;
+    }
     if (action.type === "qualification") {
       if (event.actor_role !== "Relay" || !action.live) throw invalidHistory();
       order = routeEvent(order,order,event,at);

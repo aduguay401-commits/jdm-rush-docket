@@ -12,7 +12,7 @@ export async function automationState(docketId: string, recipient: string | null
     if (!order) return "defer";
     if (kind === "follow-up" && order.routing?.mode === "live" &&
         (order.routing.workspace === "nurturing" || order.routing.source === "exact_quote")) return "pause";
-    if (!order.rush || order.stage >= 3 || (kind === "follow-up" && order.archived !== null))
+    if ((!order.rush && (kind !== "matches" || order.routing?.mode !== "live")) || order.stage >= 3 || (kind === "follow-up" && order.archived !== null))
       return "pause";
     if (!recipient || order.email.trim().toLowerCase() !== recipient.trim().toLowerCase()) return "pause";
     return "allow";

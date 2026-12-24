@@ -532,6 +532,38 @@ try {
       await admin.getByText("I'm ready to buy now!",{exact:true}).first().waitFor();
       assert.equal(admin.url(),origin+"/agent/pipeline");
       await capture(admin,"desktop-alert");
+
+      // Archive a separate synthetic conversation. Returning through the other
+      // channel must restore the same human owner and invalidate Rush's turn.
+      await admin.close();
+      await agent.close();
+      events.length = 0;
+      const returningStaff = await visit("marcus",390);
+      const staffAction = async action => {
+        const response = await returningStaff.request.patch(endpoint,{headers:{"X-Pipeline-Role":"Marcus"},
+          data:{docketId:id,revision:events.length,action}});
+        assert.equal(response.status(),200,await response.text());
+      };
+      await staffAction({type:"take"});
+      await staffAction({type:"archive",reason:"Customer postponed"});
+      const returnReply = await returningStaff.request.post(origin + "/api/system/pipeline",{
+        headers:{Authorization:"Bearer "+"x".repeat(32)},data:{
+          channel:"Email",contact:"buyer@example.test",threadId:"return-thread",op:"inbound",
+          text:"I’m back. Can we continue?",providerId:"return-fixture",at:Date.now(),
+        },
+      });
+      assert.equal(returnReply.status(),200,await returnReply.text());
+      const returned = await returnReply.json();
+      assert.equal(returned.active,false);
+      assert.equal(returned.handoverReceipt,undefined);
+      const restored = (await (await returningStaff.request.get(endpoint)).json()).records[0].order;
+      assert.equal(restored.routing.returnTo,"Marcus");
+      assert.equal(restored.archived,null);
+      assert.equal(restored.rush,false);
+      assert.equal(restored.routing.workspace,"sales");
+      assert.equal(restored.ready,false);
+      assert.match(restored.attn,/Marcus/);
+      console.log("Staff archive and returning customer ownership passed.");
     }
     console.log(qualification + " workspace, role access, drawer routing and inbound handover passed.");
   }

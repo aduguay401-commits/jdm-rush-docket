@@ -30,7 +30,7 @@ async function eligible(db: DB, sub: Subscription) {
   if (!item) return null;
   const { order, revision } = mapRecord(item.row,item.signed,item.events);
   const email = sub.email.trim().toLowerCase();
-  if (!order.weekly?.subscribed || !order.weekly.search || !order.rush || order.stage >= 3 ||
+  if (!order.weekly?.subscribed || !order.weekly.search || (!order.rush && order.routing?.mode !== "live") || order.stage >= 3 ||
       order.email.trim().toLowerCase() !== email || !/^[^\s@,;<>]+@[^\s@,;<>]+$/.test(email)) return null;
   return { revision, search: order.weekly.search, email, firstName: item.row.customer_first_name || "there",
     prior: (item.row.campaigns ?? []).flatMap(c => c.inventory_refs) };

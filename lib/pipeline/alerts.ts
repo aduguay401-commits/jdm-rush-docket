@@ -9,15 +9,16 @@ import type { Order } from "./types";
 
 type DB = ReturnType<typeof createServerClient>;
 export type AlertStatus = "pending" | "sending" | "sent" | "failed" | "unknown" | "cancelled";
-type Claim = { alert_id: string; lead_id: string; attempt: number; reason: string | null };
+type Claim = { alert_id: string; lead_id: string; attempt: number; reason: string | null; recipient?: "Adam" | "Marcus"; returning_customer?: boolean };
 const table = "pipeline_handover_alerts";
 const adam = "adam@jdmrushimports.ca";
 const support = "support@jdmrushimports.ca";
 
-export async function alertTarget(token: string): Promise<string | null> {
+export async function alertTarget(token: string, role: "Adam" | "Marcus"): Promise<string | null> {
   if (!alertPath(token)) return null;
-  const { data, error } = await createServerClient().from(table).select("docket_id").eq("id", token).maybeSingle();
+  const { data, error } = await createServerClient().from(table).select("docket_id,recipient").eq("id", token).maybeSingle();
   if (error) throw new Error("Alert lookup failed");
+  if ((data?.recipient ?? "Adam") !== role) return "denied";
   return data?.docket_id ?? null;
 }
 
@@ -41,16 +42,18 @@ function message(job: Claim, order: Order) {
   const path = alertPath(job.alert_id);
   if (!path) throw new Error("Invalid alert ID");
   const url = "https://docket.jdmrushimports.ca" + path;
-  const subject = "Ready to Buy — " + (clean(order.vehicle) || "Customer handover");
+  const to = job.recipient === "Marcus" ? process.env.MARCUS_EMAIL?.trim() : adam;
+  if (!to || !/^[^\s,;<>@]+@[^\s,;<>@]+\.[^\s,;<>@]+$/.test(to)) throw new Error("Invalid staff mailbox");
+  const subject = (job.returning_customer ? "Returning customer — " : "Ready to Buy — ") + (clean(order.vehicle) || "Customer handover");
   const lines = [
     [clean(order.name), clean(order.city), clean(order.province)].filter(Boolean).join(" · "),
     clean(order.max) && "Maximum landed budget (CAD) " + clean(order.max),
-    clean(job.reason) || "The customer is ready to purchase.",
+    job.returning_customer ? "A customer you managed has written again." : clean(job.reason) || "The customer is ready to purchase.",
     "Rush has stepped aside. Please follow up directly.",
   ].filter(Boolean);
   const signature = "Adam & the JDM Rush Team / " + support;
   return {
-    from: support, to: adam, subject,
+    from: support, to, subject,
     text: [subject, ...lines, "Open sales dashboard", url, signature].join("\n\n"),
     html: `<div style="font:16px Arial,sans-serif;color:#111"><h2>${escape(subject)}</h2>${lines.map(line =>
       `<p>${escape(line)}</p>`).join("")}<a style="display:inline-block;background:#e55125;color:#0a0a0a;padding:14px;font-weight:bold" href="${url}">Open sales dashboard</a><p>${escape(signature)}</p></div>`,
@@ -61,7 +64,8 @@ async function deliver(job: Claim): Promise<Exclude<AlertStatus, "pending" | "se
   let mail;
   try {
     const order = await readOrder(job.lead_id);
-    if (!order || !order.ready || order.rush || order.archived !== null) return "cancelled";
+    if (!order || order.rush || order.archived !== null ||
+        (job.returning_customer ? order.routing?.returnTo !== job.recipient : !order.ready)) return "cancelled";
     mail = message(job, order);
   } catch {
     return "failed"; // No SMTP submission took place.

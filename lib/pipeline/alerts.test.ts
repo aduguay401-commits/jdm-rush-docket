@@ -87,8 +87,9 @@ it("only permits a local return path from a validated receipt ID", async () => {
   mocks.auth.mockResolvedValueOnce({ user: null });
   await expect(open()).rejects.toThrow("/agent/login?alert=" + token);
   mocks.actor.mockResolvedValueOnce({ role: "Marcus" });
+  mocks.maybeSingle.mockResolvedValueOnce({data:{docket_id:id,recipient:"Adam"}});
   await expect(open()).rejects.toThrow("404");
-  expect(mocks.from).not.toHaveBeenCalled();
+  expect(mocks.eq).toHaveBeenCalledWith("id",token);
   mocks.maybeSingle.mockResolvedValueOnce({ data: { docket_id: id } }).mockResolvedValueOnce({ data: null });
   await expect(open()).rejects.toThrow("/agent/pipeline?focus=" + id);
   await expect(open()).rejects.toThrow("/agent/pipeline?focus=missing");
@@ -108,4 +109,16 @@ it("schedules one daily fallback and requires cron authorization", async () => {
   expect(mocks.rpc).not.toHaveBeenCalled();
   const response = await GET(new Request(url, { headers: { authorization: "Bearer fixture" } }));
   expect(await response.json()).toMatchObject({ sent: 1 });
+});
+
+it("emails a returning customer alert only to Marcus and checks login ownership",async()=>{
+  vi.stubEnv("MARCUS_EMAIL","marcus@example.test");
+  mocks.rpc.mockReset().mockResolvedValueOnce({data:[{...job,returning_customer:true,recipient:"Marcus"}]}).mockResolvedValue({data:[]});
+  mocks.read.mockResolvedValue({...order,ready:false,routing:{returnTo:"Marcus"}});
+  expect(await dispatchAlerts()).toMatchObject({sent:1});
+  expect(mocks.send.mock.calls[0][0]).toMatchObject({to:"marcus@example.test",subject:"Returning customer — Chaser Test"});
+  mocks.maybeSingle.mockResolvedValue({data:{docket_id:id,recipient:"Marcus"}});
+  await expect(open()).rejects.toThrow("404");
+  mocks.actor.mockResolvedValue({role:"Marcus"});
+  await expect(open()).rejects.toThrow("/agent/pipeline?focus="+id);
 });

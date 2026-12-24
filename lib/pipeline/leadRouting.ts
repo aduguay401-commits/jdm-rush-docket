@@ -99,9 +99,35 @@ export function routeEvent(before: Order, updated: Order, event: PipelineEvent, 
   const a = event.action;
   const routing = updated.routing;
   if (!routing) return updated;
+  if ((a.type === "take" || a.type === "dispatch") &&
+      (event.actor_role === "Adam" || event.actor_role === "Marcus")) {
+    return {...updated,routing:{...routing,owner:event.actor_role,returnTo:undefined,
+      proposed:"sales",workspace:"sales"}};
+  }
+  if (a.type === "resume")
+    return {...updated,routing:{...routing,owner:undefined,returnTo:undefined}};
+  if (a.type === "resolve" && routing.returnTo)
+    return {...updated,routing:{...routing,returnTo:undefined,signal:"none",reason:""}};
   if (a.type === "qualification") return applyAssessment(updated,a,at,true,a.origin === "intake");
   if (a.type === "inbound") {
-    const engaged = {...updated, routing:{...routing, engaged:true}};
+    let engaged: Order = {...updated, routing:{...routing, engaged:true}};
+    if (a.reopen && before.archived) {
+      const {owner,protectedSale} = a.reopen;
+      if (owner !== "Rush") {
+        const reason = "Returning customer · " + owner + " to follow up.";
+        return {...engaged,stage:before.stage,rush:false,attn:reason,
+          routing:{...routing, engaged:true,owner,returnTo:owner,workspace:"sales",proposed:"sales",
+            signal:"human",reason},
+          msgs:[...engaged.msgs,{who:"System",at,dir:"sys",channel:null,text:reason}]};
+      }
+      if (!protectedSale && a.assessment) {
+        const facts = {...routing.facts};
+        delete facts.timing;
+        delete facts.intent;
+        engaged = {...engaged,rush:true,ready:false,timeline:"",routing:{...routing,facts,engaged:true,
+          promotedAt:undefined,workspace:"nurturing",proposed:"nurturing",signal:"none",reason:""}};
+      }
+    }
     if (a.assessment) return applyAssessment(engaged,a.assessment,at,true);
     // Past messages are suggestions only. Replaying history must never notify staff.
     if (routing.mode === "observe" && before.rush)
