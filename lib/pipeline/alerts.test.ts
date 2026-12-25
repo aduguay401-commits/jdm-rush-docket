@@ -111,7 +111,19 @@ it("schedules one daily fallback and requires cron authorization", async () => {
   expect(await response.json()).toMatchObject({ sent: 1 });
 });
 
+it.each([undefined, "false"])("suppresses Marcus email with flag %s, keeping the dashboard alert", async flag => {
+  vi.stubEnv("HANDOVER_MARCUS_EMAIL_ENABLED", flag);
+  vi.stubEnv("MARCUS_EMAIL", "marcus@example.test");
+  mocks.rpc.mockReset().mockResolvedValueOnce({ data: [{ ...job, returning_customer: true, recipient: "Marcus" }] })
+    .mockResolvedValue({ data: [] });
+  mocks.read.mockResolvedValue({ ...order, ready: false, routing: { returnTo: "Marcus" } });
+  expect(await dispatchAlerts()).toMatchObject({ sent: 0, cancelled: 1 });
+  expect(mocks.send).not.toHaveBeenCalled();
+  expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({ status: "cancelled" }));
+});
+
 it("emails a returning customer alert only to Marcus and checks login ownership",async()=>{
+  vi.stubEnv("HANDOVER_MARCUS_EMAIL_ENABLED", "true");
   vi.stubEnv("MARCUS_EMAIL","marcus@example.test");
   mocks.rpc.mockReset().mockResolvedValueOnce({data:[{...job,returning_customer:true,recipient:"Marcus"}]}).mockResolvedValue({data:[]});
   mocks.read.mockResolvedValue({...order,ready:false,routing:{returnTo:"Marcus"}});

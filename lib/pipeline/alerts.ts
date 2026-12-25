@@ -61,6 +61,9 @@ function message(job: Claim, order: Order) {
 }
 
 async function deliver(job: Claim): Promise<Exclude<AlertStatus, "pending" | "sending">> {
+  // Suppress disabled recipients permanently so later activation cannot send a backlog.
+  if (job.recipient === "Marcus" && process.env.HANDOVER_MARCUS_EMAIL_ENABLED !== "true")
+    return "cancelled";
   let mail;
   try {
     const order = await readOrder(job.lead_id);

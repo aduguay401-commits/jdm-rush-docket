@@ -1,6 +1,8 @@
 # Issues
 
-## Phase 1 release checks · 2026-12-24
+## Phase 1 release checks · 2026-12-25
+- Resolved locally on December 25. Both staff roles now resume a recipient-specific alert after login. Handover dispatch has a separate default-off agent permission. Keep agent emails disabled. Legacy observation intake still has its own notification path. Use synthetic accounts on loopback only.
+- The alert migration passed clean installation, reapplication and upgrade from 4951dfd with purchase constraints on disposable PostgreSQL. Reapply the revised SQL explicitly if the previous version was installed. Confirm actual deployment configuration after release.
 - Observation went live with 4951dfd. Local follow-up recognizes version 2 Ready now submissions. Local replay now protects the historic staff-managed opportunity. Repeat the review after any deployment before processing historical cards.
 
 - Staff comparison remains pending. The aggregate New Leads snapshot had 67 Exact Quotes among 92 cards and 56 distinct quote email addresses. Counts do not establish qualification, consent or unique customers. Review the private dry run before moving any historical record.

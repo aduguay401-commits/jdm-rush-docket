@@ -20,6 +20,11 @@ const storedFiles = [];
 const photo = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
 const held = [];
 const wrongId = "640ee500-dfd2-458e-84f1-cb93fb892bbf";
+const agentAlertId = "e480046a-0fe6-4cd3-b647-ddc4aeb04a0a";
+const alerts = [
+  { id: wrongId, docket_id: id, status: "sent", recipient: "Adam" },
+  { id: agentAlertId, docket_id: id, status: "sent", recipient: "Marcus" },
+];
 const db = createServer(async (req, res) => {
   const { pathname, searchParams } = new URL(req.url, origin);
   const user = req.headers.authorization?.split(" ")[1];
@@ -77,8 +82,8 @@ const db = createServer(async (req, res) => {
   const latest = events.findLast(e => ["dispatch","retry","delivery"].includes(e.action.type))?.action;
   const tables = {
     "/rest/v1/email_log": qualification === "off" ? [] : [{docket_id:id}],
-    "/rest/v1/pipeline_handover_alerts": searchParams.has("id") && searchParams.get("id") !== "eq." + wrongId
-      ? [] : [{ id: wrongId, docket_id: id, status: "sent" }],
+    "/rest/v1/pipeline_handover_alerts": alerts.filter(row =>
+      !searchParams.has("id") || searchParams.get("id") === "eq." + row.id),
     "/rest/v1/nurture_email_sends": campaigns,
     "/rest/v1/pipeline_unmatched": held,
     "/rest/v1/pipeline_pending": latest && latest.type !== "delivery" ?
@@ -145,6 +150,43 @@ try {
     assert.equal(await page.locator(".card").count(), qualification === "live" ? 0 : 1);
     assert.equal(await page.getByLabel("Viewing as").count(), 0);
     return page;
+  }
+  async function loginFromAlert(user, token, missing = false) {
+    const page = await browser.newPage({ viewport: { width: user === "adam" ? 1280 : 390, height: 900 } });
+    page.setDefaultTimeout(7000);
+    const account = { id: user, role: "authenticated", aud: "authenticated", email: user + "@example.test" };
+    // Exercise the actual sign-in form and cookie handling. Keep browser Auth
+    // responses in memory and block all third-party hosts, including images.
+    await page.route("**/*", route => {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (url.origin === origin) return route.continue();
+      if (url.origin !== "http://127.0.0.1:59979") return route.abort();
+      const reply = json => route.fulfill({ json, headers: { "access-control-allow-origin": origin } });
+      if (url.pathname === "/auth/v1/token" && request.method() === "POST" &&
+          url.searchParams.get("grant_type") === "password" && request.postDataJSON().email === account.email)
+        return reply({ user: account, access_token: user, refresh_token: "fixture", expires_in: 3600, token_type: "bearer" });
+      if (request.headers().authorization !== "Bearer " + user) return route.abort();
+      if (url.pathname === "/auth/v1/user") return reply(account);
+      if (url.pathname === "/rest/v1/profiles" && url.searchParams.get("id") === "eq." + user)
+        return reply([{ role: people[user] }]);
+      return route.abort();
+    });
+    await page.goto(origin + "/agent/alert/" + token, { waitUntil: "networkidle" });
+    assert.equal(page.url(), origin + "/agent/login?alert=" + token);
+    await page.getByLabel("Email").fill(account.email);
+    await page.getByLabel("Password").fill("fixture-only");
+    await page.getByRole("button", { name: "Sign In" }).click();
+    if (missing) {
+      await page.getByText(/The linked record was removed/).waitFor();
+      assert.equal(await page.locator("#log").count(), 0);
+    } else {
+      await page.locator("#log").getByText("I'm ready to buy now!", { exact: true }).first().waitFor();
+    }
+    assert.equal(page.url(), origin + "/agent/pipeline");
+    const other = user === "adam" ? agentAlertId : wrongId;
+    assert.equal((await page.request.get(origin + "/agent/alert/" + other)).status(), 404);
+    await page.close();
   }
   if (!process.argv.includes("--qualification-only")) {
   await visit(null, 390);
@@ -537,6 +579,10 @@ try {
       // channel must restore the same human owner and invalidate Rush's turn.
       await admin.close();
       await agent.close();
+      await loginFromAlert("adam", wrongId);
+      await loginFromAlert("marcus", agentAlertId);
+      await loginFromAlert("adam", "4e5a332a-6996-41ae-889c-a2e9153d662a", true);
+      console.log("Signed-out staff alert login, recipient isolation and missing link passed.");
       events.length = 0;
       const returningStaff = await visit("marcus",390);
       const staffAction = async action => {

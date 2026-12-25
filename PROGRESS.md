@@ -1,5 +1,13 @@
 # Progress
 
+## 2026-12-25 — Phase 1 signed-out handover verification
+
+Local branch feature/nurture-returns. No deployment, database writes to production or messages. Vercel reported 4951dfd ready. Project settings showed observation mode. The public login page loaded in Chromium. Staff sign-in was tested only with loopback fixtures.
+
+- app/agent/login/page.tsx preserves validated alert links for both roles. scripts/staff-pipeline.mjs verifies actual sign-in forms at 390 and 1280 pixels, wrong-recipient denial and a missing alert.
+- lib/pipeline/alerts.ts and lib/pipeline/alerts.test.ts suppress agent handover email by default, preserving the dashboard entry. .env.example, PIPELINE.md and ISSUES.md document the separate permission and legacy intake caveat.
+- 473 unit tests, type check, isolated production build and full browser workflow passed. Lint returned 12 warnings and zero errors. The alert migration passed both fresh and upgrade rehearsals on disposable PostgreSQL. Production activation and controlled mailbox validation remain pending.
+
 ## 2026-12-24 — Returning customers and consent-based search check-ins
 
 Implemented locally on feature/nurture-returns with relay 46adf37. No push, production changes, historical moves or customer contact. The revised rules place the Ready now submission and the staff-managed WhatsApp docket in Sales. Proposed Nurturing includes 67 quotes, 18 Find My JDM and 5 WhatsApp records. Review overlapping contacts individually.

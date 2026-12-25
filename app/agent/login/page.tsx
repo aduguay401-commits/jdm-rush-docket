@@ -58,13 +58,12 @@ export default function AgentLoginPage() {
 
     const role = await getUserRole(user.id, supabase);
 
-    if (role === "admin") {
-      const alert = alertPath(new URLSearchParams(window.location.search).get("alert"));
-      router.push(alert ?? "/admin/dashboard");
+    const alert = alertPath(new URLSearchParams(window.location.search).get("alert"));
+    if (alert && (role === "admin" || role === "agent")) {
+      router.push(alert);
       return;
     }
-
-    router.push("/agent/dashboard");
+    router.push(role === "admin" ? "/admin/dashboard" : "/agent/dashboard");
   }
 
   return (
