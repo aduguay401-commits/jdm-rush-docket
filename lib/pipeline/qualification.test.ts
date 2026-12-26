@@ -53,6 +53,26 @@ describe("customer evidence", () => {
     "I'm still researching\nOn Monday Adam wrote:\nBid on this car"])("does not hand over %s", text => {
     expect(extractEvidence(text).signal).toBe("none");
   });
+  it.each(["Can I speak to someone?", "Can someone call me?", "I want to talk to a real person."])(
+    "recognizes a request for staff help: %s", text => {
+      expect(extractEvidence(text).signal).toBe("human");
+    });
+  it.each(["I don't want to talk to a real person.", "Should I speak to someone at the port?",
+    "Can someone explain how bidding works?"])("ignores unrelated or declined help: %s", text => {
+    expect(extractEvidence(text).signal).toBe("none");
+  });
+  it.each(["I'm ready to buy in January.", "I am ready to purchase by Sept."])(
+    "replaces earlier timing without assuming an immediate purchase: %s", text => {
+      const result = extractEvidence(text);
+      expect(result.signal).toBe("none");
+      expect(assess(lead, { timing: "Today", ...result.facts }, now).missing).toContain("timing");
+    });
+  it.each(["I'm ready to buy now. Actually, I changed my mind.", "We've changed our minds."])(
+    "honours a purchase retraction: %s", text => {
+      const result = extractEvidence(text);
+      expect(result.signal).toBe("none");
+      expect(assess(lead, { intent, ...result.facts }, now).missing).toContain("intent");
+    });
   it("separates human requests, ambiguous requests, and a confirmed close", () => {
     expect(extractEvidence("Can I speak to Adam?").signal).toBe("human");
     expect(extractEvidence("Let's do it").signal).toBe("unclear");

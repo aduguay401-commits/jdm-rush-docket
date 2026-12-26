@@ -1,5 +1,14 @@
 # Progress
 
+## 2026-12-26 — Local qualification and contact withdrawal validation
+
+feature/intent-guardrails. Read-only replay of 192 dockets and 62 events produced identical recommendations before and after corrections. Among 94 New Leads, 2 stay in Sales and 92 are candidates for Nurturing. No records changed.
+
+- lib/pipeline/qualification.ts and qualification.test.ts cover common requests for a person, changed minds and named months.
+- lib/pipeline/optOut.ts, contract.ts, routingState.ts, store.ts, leadRouting.ts and relay.ts distinguish email-only preferences, prevent automated contact after STOP and reject a conflicting resume.
+- lib/pipeline/automation.ts and checkins.ts pause scheduled outreach. optOut.test.ts, store.test.ts, leadRouting.test.ts and automation.test.ts cover replay and suppression.
+- 498 repository checks and 23 additional simulated scenarios passed. Isolated build, type check, mobile and desktop workflows passed. Lint had 12 existing warnings. Loopback mail capture confirmed four unique receipts, Adam-only handover and STOP before reminder. No deployment.
+
 ## 2026-12-25 — Phase 1 signed-out handover verification
 
 Local branch feature/nurture-returns. No deployment, database writes to production or messages. Vercel reported 4951dfd ready. Project settings showed observation mode. The public login page loaded in Chromium. Staff sign-in was tested only with loopback fixtures.

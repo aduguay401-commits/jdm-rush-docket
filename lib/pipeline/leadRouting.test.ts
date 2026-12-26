@@ -157,3 +157,16 @@ describe("Returning customer",()=>{
     expect(map([event,entry(action,2)],fields)).toMatchObject({stage:4,rush:false,archived:null});
   });
 });
+
+it("records STOP without a handover, promotion or automated reply", () => {
+  const stop = entry({...inbound("STOP"),optOut:true});
+  expect(map([stop])).toMatchObject({rush:false,ready:false,
+    routing:{optedOut:true,workspace:"nurturing",signal:"none"}});
+});
+
+it("keeps email-only withdrawal distinct and cannot weaken an earlier STOP", () => {
+  const email = {...inbound("No more emails please"),optOut:"email" as const};
+  expect(map([entry(email)])).toMatchObject({rush:true,routing:{optedOut:"email"}});
+  expect(map([entry({...inbound("STOP"),optOut:true}),entry(email,2)]))
+    .toMatchObject({rush:false,routing:{optedOut:true}});
+});

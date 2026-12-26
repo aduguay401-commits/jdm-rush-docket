@@ -52,3 +52,9 @@ it("keeps independently subscribed weekly delivery available on a live human tak
   expect(await automationState("id",email,"matches")).toBe("allow");
   expect(await automationState("id",email,"follow-up")).toBe("pause");
 });
+
+it("pauses matches and follow-ups after an explicit opt-out even if staff resume Rush", async () => {
+  read.mockResolvedValue({...order,routing:{mode:"live",workspace:"sales",optedOut:true}});
+  for (const kind of ["matches", "follow-up"] as const)
+    expect(await automationState("id",email,kind)).toBe("pause");
+});

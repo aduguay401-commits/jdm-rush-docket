@@ -19,7 +19,7 @@ export type Traffic = {
   type: "inbound" | "rush";
   assignedBy?: string;
   receipt?: true;
-  optOut?: true;
+  optOut?: true | "email";
   checkinConsent?: {days: number; email: string};
   reopen?: import("./returns").ReturnRoute;
   assessment?: import("./routingState").Assessment;

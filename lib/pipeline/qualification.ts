@@ -9,7 +9,7 @@ function clean(text: string) {
   return text.slice(0, 4000).replace(/[’‘]/g, "'").replace(/\s+/g, " ").trim();
 }
 
-const hesitant = /\b(?:not|no|never|cannot|maybe|might|unsure|undecided|uncertain|possibly|considering|just (?:looking|researching|browsing)|later|eventually|someday|tbd|unknown|n\/a|guidance)\b|n't\b/i;
+const hesitant = /\b(?:not|no|never|cannot|maybe|might|unsure|undecided|uncertain|possibly|considering|just (?:looking|researching|browsing)|later|eventually|someday|changed (?:my|our) mind(?:s)?|tbd|unknown|n\/a|guidance)\b|n't\b/i;
 const flexible = /\b(?:any trim|any variant|open to (?:other |all |any )?trims|flexible (?:on )?trim|trim (?:is )?flexible)\b/i;
 const makeModel = /\b(?:toyota|nissan|honda|mazda|mitsubishi|subaru|suzuki|daihatsu|isuzu|lexus|infiniti|acura|mitsuoka|hino|bmw|mercedes(?:-benz)?|audi|volkswagen|porsche)\s+([a-z\d-]+)\b/i;
 
@@ -44,12 +44,15 @@ function budget(text: string) {
     || stated.test(text) || (landed.test(text) && accepted.test(text));
 }
 
+// A named month alone cannot establish a 30-day deadline. Keep the customer's
+// new timing as evidence so it replaces a previous immediate timeline.
+const namedMonth = /\b(?:in|by|for|until|during|this|next|come|early|late|mid) (?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/i;
 const future = /\b(?:next (?:week|month|year)|months?|years?|tomorrow|in (?:a|the) (?:week|future)|(?:within|in) \w+ (?:days?|weeks?)|this (?:week|month))\b/i;
 const immediate = /\b(?:ready now|immediately|today|tomorrow|this (?:week|month)|right away|asap|now)\b/i;
 const duration = /(?:^|\b(?:within|in|next|up to) (?:the )?(?:next )?)(\d+|a|one|two|three|four) (day|week)s?\b/i;
 
 function timing(text: string, now: number) {
-  if (hesitant.test(text) || text.includes("?") || /\b(?:months|years?|next month)\b/i.test(text)) return false;
+  if (hesitant.test(text) || text.includes("?") || namedMonth.test(text) || /\b(?:months|years?|next month)\b/i.test(text)) return false;
   const date = /\b\d{4}-\d{2}-\d{2}\b/.exec(text)?.[0];
   if (date) {
     const deadline = Date.parse(date);
@@ -67,7 +70,8 @@ function timing(text: string, now: number) {
 const willing = /\b(?:i|we)(?:(?:'m|'re| am| are) (?:ready|willing) to|'d like to| would like to|'d|'ll| can| will| would| want to| plan to| intend to) (?:buy|purchase|proceed|move forward|commit)\b/i;
 const readyNow = /^(?:(?:yes|ok|okay|great)[, ]+)?(?:i|we)(?:(?:'m|'re| am| are) ready to (?:buy|purchase|proceed|move forward)|(?: want to|'d like to| will|'ll) (?:buy|purchase)(?: it| this(?: car)?)? (?:now|today|immediately))\b/i;
 const conditional = /\b(?:if|once|when|provided|unless|assuming|subject to|depending on)\b/i;
-const human = /\b(?:speak|talk|connect|chat|put me through|get me)(?: me)?(?: to| with)? (?:a |an |your )?(?:adam|marcus|person|human|agent|representative|sales rep)\b|\b(?:adam|marcus|a human) (?:call|contact|email) me\b|\b(?:i want|i need|please get me) (?:a |an )?(?:human|person|agent)\b/i;
+const human = /\b(?:speak|talk|connect|chat|put me through|get me)(?: me)?(?: to| with)? (?:a |an |your )?(?:adam|marcus|(?:real )?person|human|agent|representative|sales rep)\b|\b(?:adam|marcus|a human) (?:call|contact|email) me\b|\b(?:i want|i need|please get me) (?:a |an )?(?:human|person|agent)\b/i;
+const personalRequest = /\b(?:(?:can|could|may) (?:i|we)|(?:i|we) (?:want|need) to|(?:i|we)'d like to) (?:speak|talk|chat) (?:to|with) (?:someone|somebody)\b|\b(?:can|could|would) (?:someone|somebody) (?:please )?(?:call|phone|contact|email) (?:me|us)\b/i;
 const purchase = /^(?:please )?(?:(?:can|could|would) you (?:please )?)?(?:bid on|secure|buy|reserve|purchase|place a bid on) (?:this|that|the|it)\b|^(?:i|we)(?:'d like| want) to (?:(?:buy|purchase) (?:this|that) (?:vehicle|car|one)|bid on|secure|reserve|put down a deposit|pay (?:the |my )?deposit)\b/i;
 const deposit = /^where (?:do|can|should) (?:i|we) (?:send|pay|transfer) (?:my|our|the|a) deposit\b/i;
 const conditionalIntent = /\b(?:would you|could you|are you) (?:be )?(?:willing to |ready to )?(?:buy|purchase|proceed|move forward)\b/i;
@@ -98,13 +102,13 @@ export function extractEvidence(text: string, previousPrompt = "") {
   const previous = clean(previousPrompt).split(/(?<=[.!?])\s+/).at(-1) ?? "";
   const yes = affirmative.test(turn);
   const sentences = turn.split(/(?<=[.!?])\s+/);
-  const wantsHuman = sentences.some(sentence => human.test(sentence) &&
+  const wantsHuman = sentences.some(sentence => (human.test(sentence) || personalRequest.test(sentence)) &&
     !/\b(?:never|no|not|avoid)\b|n't\b/i.test(sentence.replace(/not ready to buy/i, "")));
   const handoff = () => result("human", "Customer requested a person.");
   if (wantsHuman && hesitant.test(turn)) return handoff();
   if (hesitant.test(turn)) {
     // Retain corrections as negative evidence so an earlier "yes" cannot win.
-    if (willing.test(turn) || /\b(?:ready|browsing|researching)\b/i.test(turn)) facts.intent = turn;
+    if (/changed (?:my|our) mind/i.test(turn) || willing.test(turn) || /\b(?:ready|browsing|researching)\b/i.test(turn)) facts.intent = turn;
     if (/\b(?:afford|budget|too expensive)\b/i.test(turn)) facts.budget = turn;
     return result("none", "");
   }
@@ -119,7 +123,7 @@ export function extractEvidence(text: string, previousPrompt = "") {
   if ((yes || accepted.test(turn)) && !turn.includes("?") && rangeQuestion(previous)) {
     facts.budget = previous + " — " + turn;
   }
-  const immediateAction = !conditional.test(turn) && !future.test(turn) && !duration.test(turn)
+  const immediateAction = !conditional.test(turn) && !future.test(turn) && !namedMonth.test(turn) && !duration.test(turn)
     && !/\b(?:but|after|before|pending|wait|soon|someday|next|on \d)\b/i.test(turn);
   let ready = false;
   for (const sentence of sentences) {
@@ -135,7 +139,7 @@ export function extractEvidence(text: string, previousPrompt = "") {
       if (immediateAction && readyNow.test(sentence)) ready = true;
     }
     if ((willing.test(sentence) || /^(?:within|in|next|ready|this|today|now|immediately|\d+ days?)\b/i.test(sentence)) &&
-        (duration.test(sentence) || immediate.test(sentence) || future.test(sentence))) facts.timing = sentence;
+        (duration.test(sentence) || immediate.test(sentence) || future.test(sentence) || namedMonth.test(sentence))) facts.timing = sentence;
   }
   if (ready) return result("ready", "Customer requested immediate purchase action.");
   if (wantsHuman) return handoff();

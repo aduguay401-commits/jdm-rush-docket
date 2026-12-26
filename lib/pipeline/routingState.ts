@@ -9,6 +9,7 @@ export interface Routing {
   reason: string;
   promotedAt?: number;
   engaged: boolean;
+  optedOut?: true | "email";
   owner?: import("./types").Role;
   returnTo?: import("./types").Role;
   quote?: "sent" | "failed" | "unconfirmed";

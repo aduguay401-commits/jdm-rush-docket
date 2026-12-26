@@ -23,7 +23,7 @@ export function offer(days: number) {
 
 export function safeLead(order: Order) {
   return order.routing?.mode === "live" && order.routing.workspace === "nurturing" &&
-    !order.routing.owner && order.rush && !order.archived && !order.ready && !order.attn &&
+    !order.routing.optedOut && !order.routing.owner && order.rush && !order.archived && !order.ready && !order.attn &&
     order.stage <= 1 && !order.deposit && order.agreement === "Not sent";
 }
 

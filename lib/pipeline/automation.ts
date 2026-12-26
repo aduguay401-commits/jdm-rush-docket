@@ -10,6 +10,7 @@ export async function automationState(docketId: string, recipient: string | null
   try {
     const order = await readOrder(docketId);
     if (!order) return "defer";
+    if (order.routing?.optedOut) return "pause";
     if (kind === "follow-up" && order.routing?.mode === "live" &&
         (order.routing.workspace === "nurturing" || order.routing.source === "exact_quote")) return "pause";
     if ((!order.rush && (kind !== "matches" || order.routing?.mode !== "live")) || order.stage >= 3 || (kind === "follow-up" && order.archived !== null))

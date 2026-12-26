@@ -52,7 +52,7 @@ export function threads(docket: Loaded) {
   return result;
 }
 
-function gate(docket: Loaded, saved?: StaffRecord) {
+function gate(docket: Loaded, channel: unknown, saved?: StaffRecord) {
   const order = saved?.order ?? snapshot(docket);
   const r = order.routing;
   const revision = saved?.revision ?? docket.events.at(-1)?.revision ?? 0;
@@ -76,7 +76,8 @@ function gate(docket: Loaded, saved?: StaffRecord) {
     ((e.action.type === "qualification" || e.action.type === "inbound") &&
       (e.action.signal === "human" || e.action.signal === "ready")) ||
     ["take", "resume", "dispatch", "retry", "archive", "restore"].includes(e.action.type))?.revision ?? 0;
-  return { docketId: docket.row.id, active: order.rush && order.archived === null, epoch,
+  const suppressed = r?.optedOut === true || (r?.optedOut === "email" && channel === "Email");
+  return { docketId: docket.row.id, active: order.rush && !suppressed && order.archived === null, epoch,
     ...(qualification ? {qualification} : {}) };
 }
 
@@ -84,7 +85,7 @@ function gate(docket: Loaded, saved?: StaffRecord) {
 async function qualify(db: DB, body: Body) {
   const [docket] = await load(db,id(body.docketId));
   if (!docket) return held;
-  const current = gate(docket);
+  const current = gate(docket,body.channel);
   if (!current.active || current.qualification?.mode !== "live" ||
       body.epoch !== current.epoch || body.revision !== current.qualification.revision) return held;
   const last = docket.events.findLast(e => e.action.type === "inbound")?.action;
@@ -117,7 +118,7 @@ async function qualify(db: DB, body: Body) {
     reason:requested?"Review the customer’s latest message before continuing.":""},Date.now());
   const saved = await appendEvent(db,docket,{type:"qualification",live:true,origin:"conversation",
     providerId:last.providerId,...result},relay);
-  const next = gate(docket,saved);
+  const next = gate(docket,body.channel,saved);
   return requested ? {...next,epoch:saved.revision} : next;
 }
 
@@ -175,8 +176,8 @@ async function traffic(db: DB, body: Body) {
     }
     return held;
   }
-  if (!action) return gate(docket);
-  const before = gate(docket);
+  if (!action) return gate(docket,body.channel);
+  const before = gate(docket,body.channel);
   if (enquiry) {
     const context = await replyContext(docket.row.campaigns ?? [], enquiry, before.active);
     if (context) action.matchContext = context;
@@ -189,7 +190,7 @@ async function traffic(db: DB, body: Body) {
       action.receipt = true;
   }
   const saved = await appendEvent(db, docket, action, relay);
-  const next = gate(docket,saved);
+  const next = gate(docket,body.channel,saved);
   if (action.type === "inbound" && snapshot(docket).archived && !saved.order.archived && next.qualification?.mode === "live")
     next.epoch = saved.revision;
   if (action.type === "inbound" && next.qualification &&
@@ -198,7 +199,7 @@ async function traffic(db: DB, body: Body) {
   const signal = saved.order.routing?.signal;
   const restoredRush = !before.active && !!snapshot(docket).archived && !saved.order.archived &&
     !saved.order.routing?.returnTo && next.epoch === saved.revision;
-  if (action.type === "inbound" && (before.active || restoredRush) && !next.active && next.qualification?.mode === "live" &&
+  if (saved.order.routing?.optedOut !== true && action.type === "inbound" && (before.active || restoredRush) && !next.active && next.qualification?.mode === "live" &&
       (signal === "ready" || signal === "human"))
     return {...next,epoch:saved.revision,handoverReceipt:signal};
   return next.active && action.matchContext ? { ...next, matchContext: action.matchContext } : next;

@@ -1,5 +1,9 @@
 # Issues
 
+## 2026-12-26 · Pre-activation review
+
+Local fixes address the tested false readiness, missed staff requests and opt-out gaps. Confirm rollout with compatible relay and controlled mailbox testing before live routing. Docket withdrawal is scoped to the matching record. Shared identities, marketing preference reconciliation and re-consent need review. Staff should check the 27 cards with overlapping email records before any migration. Real historical inbound context was available for only one New Leads card.
+
 ## Phase 1 release checks · 2026-12-25
 - Resolved locally on December 25. Both staff roles now resume a recipient-specific alert after login. Handover dispatch has a separate default-off agent permission. Keep agent emails disabled. Legacy observation intake still has its own notification path. Use synthetic accounts on loopback only.
 - The alert migration passed clean installation, reapplication and upgrade from 4951dfd with purchase constraints on disposable PostgreSQL. Reapply the revised SQL explicitly if the previous version was installed. Confirm actual deployment configuration after release.

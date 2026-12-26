@@ -59,6 +59,7 @@ vi.mock("./mapping", () => ({
       reviewed: false,
       ready: false,
       rush: false,
+      routing: row.optedOut ? {mode:"live", optedOut:true} : undefined,
       agreement: signed ? "Signed" : "Sent",
       deposit: null,
       msgs: [],
@@ -172,4 +173,10 @@ describe("writePipeline", () => {
   it("returns 404 for an unknown docket", async () => {
     expect(await status(writePipeline("zz", 0, ready, adam))).toBe(404);
   });
+});
+
+it("rejects Resume Rush after a contact opt-out", async () => {
+  state.tables.dockets[0].optedOut = true;
+  await expect(writePipeline("a",0,{type:"resume"},adam)).rejects.toThrow(/opt-out/);
+  expect(state.tables.pipeline_events).toHaveLength(0);
 });

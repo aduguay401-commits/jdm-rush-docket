@@ -1,4 +1,5 @@
 import "server-only";
+import { optOutScope } from "./optOut";
 import { routingMode, evaluate, previousQuestion } from "./leadRouting";
 import { permission } from "./checkins";
 import { returning } from "./returns";
@@ -143,6 +144,8 @@ export async function writePipeline(
   const { order } = mapRecord(row, signed, events);
   if (action.type === "move" && action.stage === 4 && !order.purchases)
     throw new PipelineError("Purchase approval is unavailable.", 403);
+  if (action.type === "resume" && order.routing?.optedOut === true)
+    throw new PipelineError("Rush cannot resume after a contact opt-out.", 409);
   if (action.type === "resume" && order.routing?.mode === "live" &&
       (order.ready || (order.routing.signal === "human" && order.attn)))
     throw new PipelineError("Clear readiness and resolve the handover before resuming Rush.", 409);
@@ -212,9 +215,10 @@ export async function appendEvent(
   const { row, signed, events } = docket;
   const { order, revision: latest } = mapRecord(row, signed, events);
   const docketId = row.id;
-  if (action.type === "inbound" && actor.role === "Relay" && order.routing?.mode === "live" &&
-      /^\s*(stop|unsubscribe|remove me|no more emails?|do not contact)\b/i.test(action.text)) {
-    action = {...action,optOut:true};
+  const scope = action.type === "inbound" && actor.role === "Relay" && order.routing?.mode === "live"
+    ? optOutScope(action.text) : undefined;
+  if (action.type === "inbound" && scope) {
+    action = {...action,optOut:scope};
   } else if (action.type === "inbound" && actor.role === "Relay" && order.routing?.mode === "live" && order.archived) {
     action = returning(order, action, Date.now());
   } else if (action.type === "inbound" && actor.role === "Relay" && order.routing?.mode === "live" && order.rush) {

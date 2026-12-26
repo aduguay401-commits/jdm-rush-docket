@@ -110,6 +110,10 @@ export function routeEvent(before: Order, updated: Order, event: PipelineEvent, 
     return {...updated,routing:{...routing,returnTo:undefined,signal:"none",reason:""}};
   if (a.type === "qualification") return applyAssessment(updated,a,at,true,a.origin === "intake");
   if (a.type === "inbound") {
+    if (a.optOut) {
+      const optedOut = routing.optedOut === true ? true : a.optOut;
+      return {...updated, rush:updated.rush && optedOut !== true, routing:{...routing, optedOut}};
+    }
     let engaged: Order = {...updated, routing:{...routing, engaged:true}};
     if (a.reopen && before.archived) {
       const {owner,protectedSale} = a.reopen;
