@@ -81,6 +81,13 @@ const db = createServer(async (req, res) => {
     return send(200,events.filter(e => e.action.approvalKey && searchParams.get("action->>approvalKey")==="eq."+e.action.approvalKey));
   const latest = events.findLast(e => ["dispatch","retry","delivery"].includes(e.action.type))?.action;
   const tables = {
+    "/rest/v1/pipeline_history": [
+      {provider_id:"wa-first",channel:"WhatsApp",direction:"in",author:"Customer",body:"What about delivery?",sent_at:"2026-01-01T16:00:00Z"},
+      {provider_id:"mail-reply",channel:"Email",direction:"out",author:"Rush",subject:"Your delivered estimate",body:"The estimate includes shipping to Vancouver and transport to Winnipeg. I’ve included the full breakdown below.\n\nYou can also collect the vehicle at the port. If you prefer that option, I can update the estimate and remove the inland transport cost. Just let me know which works better.",sent_at:"2026-01-02T16:00:00Z"},
+    ],
+    "/rest/v1/marcus_questions": [],
+    "/rest/v1/customer_questions": [],
+    "/rest/v1/sms_log": [],
     "/rest/v1/email_log": qualification === "off" ? [] : [{docket_id:id}],
     "/rest/v1/pipeline_handover_alerts": alerts.filter(row =>
       !searchParams.has("id") || searchParams.get("id") === "eq." + row.id),
@@ -99,6 +106,8 @@ const db = createServer(async (req, res) => {
       customer_email: "buyer@example.test", customer_phone: "+12045550123",
     }],
   };
+  if (pathname === "/rest/v1/dockets" && searchParams.get("select") === "customer_email,customer_first_name,created_at,lead_source")
+    tables[pathname][0].created_at = "2026-01-01T15:30:00Z";
   const rows = tables[pathname];
   if (!rows || req.method !== "GET") return send(404, {});
   const start = Number(searchParams.get("offset"));
@@ -239,6 +248,24 @@ try {
   const openDesktop = desktop.waitForResponse(r => r.url() === endpoint && r.request().method() === "PATCH");
   await desktop.locator(".card").click();
   assert.equal((await openDesktop).status(), 200);
+  const log = desktop.locator("#log");
+  await log.getByText("Your delivered estimate").waitFor();
+  assert.equal(await log.locator(".day-divider").count() >= 2, true);
+  assert.equal(await log.locator(".msg.in").first().innerText().then(t=>t.includes("What about delivery?")),true);
+  const emailToggle = log.getByRole("button",{name:"Show full email"});
+  await emailToggle.click();
+  await log.getByRole("button",{name:"Show less"}).click();
+  assert.equal(await log.locator(".observe").count(), 0);
+  const firstText = await log.innerText();
+  assert(firstText.indexOf("What about delivery?") < firstText.indexOf("Your delivered estimate"));
+  await desktop.locator("#channel").selectOption("Email");
+  assert.equal(await log.innerText(), firstText);
+  await desktop.locator("#channel").selectOption("WhatsApp");
+  if (process.env.PIPELINE_SCREENSHOT_DIR) {
+    await mkdir(process.env.PIPELINE_SCREENSHOT_DIR,{recursive:true});
+    await desktop.locator("#conv").screenshot({path:process.env.PIPELINE_SCREENSHOT_DIR+"/timeline.png"});
+  }
+  console.log("Chronological WhatsApp, expandable email and channel-independent timeline passed.");
   const relay = async (payload, token = "x".repeat(32), expected = 200) => {
     const result = await desktop.request.post(origin + "/api/system/pipeline",
       { headers: { Authorization: "Bearer " + token }, data: payload });
@@ -274,6 +301,11 @@ try {
   await desktop.evaluate(() => window.dispatchEvent(new Event("focus")));
   await desktop.getByText("Read for the team · opened by Marcus").waitFor();
   await mobile.getByText("Synthetic WhatsApp enquiry").waitFor();
+  await mobile.locator("#log").getByText("Your delivered estimate").waitFor();
+  assert(await mobile.locator("#log").evaluate(el=>el.scrollWidth<=el.clientWidth &&
+    el.scrollHeight-el.scrollTop-el.clientHeight < 5));
+  if (process.env.PIPELINE_SCREENSHOT_DIR)
+    await mobile.locator("#conv").screenshot({path:process.env.PIPELINE_SCREENSHOT_DIR+"/timeline-mobile.png"});
   for (const page of [desktop, mobile]) {
     assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
     assert(await page.locator("#composer").isVisible());

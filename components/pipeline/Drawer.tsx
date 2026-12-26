@@ -1,8 +1,16 @@
 "use client";
 
 import Image from "next/image";
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  Fragment,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { FormEvent, ReactNode } from "react";
+import { useTimeline } from "./useTimeline";
+import { emailPreview, type TimelineMessage } from "@/lib/pipeline/timeline";
 import { blocker } from "@/lib/pipeline/logic";
 import { ago } from "@/lib/pipeline/time";
 import { STAGES } from "@/lib/pipeline/types";
@@ -199,18 +207,56 @@ function Gallery({ msgs, now }: { msgs: Message[]; now: number }) {
   );
 }
 
+const calendar = new Intl.DateTimeFormat("en-CA", {
+  weekday: "short",
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+});
+const clock = new Intl.DateTimeFormat("en-CA", {
+  hour: "numeric",
+  minute: "2-digit",
+});
+
+function MessageBody({ message }: { message: TimelineMessage }) {
+  const [open, setOpen] = useState(false);
+  const preview =
+    message.channel === "Email" ? emailPreview(message.text) : message.text;
+  return (
+    <div className="body">
+      {message.subject && (
+        <strong className="subject">{message.subject}</strong>
+      )}
+      <div>{open ? message.text : preview}</div>
+      {preview !== message.text && (
+        <button
+          className="expand-mail"
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((value) => !value)}
+        >
+          {open ? "Show less" : "Show full email"}
+        </button>
+      )}
+    </div>
+  );
+}
+
 interface LogEntryProps {
-  message: Message;
-  now: number;
+  message: TimelineMessage;
   role: Role;
   busy?: boolean;
   onRetry?: (messageId: string) => void;
 }
 
-function LogEntry({ message, now, role, busy, onRetry }: LogEntryProps) {
+function LogEntry({ message, role, busy, onRetry }: LogEntryProps) {
   const { messageId, deliveryStatus, sender } = message;
   if (message.dir === "sys")
-    return <div className="msg sys">{message.text}</div>;
+    return (
+      <div className="msg sys">
+        {message.text} · {clock.format(message.at)}
+      </div>
+    );
   return (
     <div className={`msg ${message.dir}`}>
       <div className="by">
@@ -234,18 +280,20 @@ function LogEntry({ message, now, role, busy, onRetry }: LogEntryProps) {
             {sender && sender !== message.who && sender !== message.channel && (
               <span>{sender}</span>
             )}
-            {message.channel === "WhatsApp" ? (
+            {message.channel === "WhatsApp" && (
               <Icon name="wa" className="wa" />
-            ) : (
-              <Icon name="mail" />
             )}
-            {message.channel && `${message.channel} · `}
-            {ago(message.at, now)}
+            {message.channel === "Email" && <Icon name="mail" />}
+            <span>{message.channel ?? message.source}</span>
+            {message.source === "Recovered excerpt" && <span>· Excerpt</span>}
           </>
         )}
+        <time dateTime={new Date(message.at).toISOString()}>
+          {clock.format(message.at)}
+        </time>
       </div>
-      {(message.text || !message.files?.length) && (
-        <div className="body">{message.text}</div>
+      {(message.text || message.subject || !message.files?.length) && (
+        <MessageBody message={message} />
       )}
       {message.files?.map((file) => (
         <a
@@ -254,7 +302,11 @@ function LogEntry({ message, now, role, busy, onRetry }: LogEntryProps) {
           href={fileUrl(file)}
           download={file.name}
         >
-          <Icon name="files" />
+          {/^image\/(jpeg|png)$/.test(file.mime) ? (
+            <Thumb file={file} />
+          ) : (
+            <Icon name="files" />
+          )}
           <span>{file.name}</span>
           <span className="mut">{fileSize(file.size)}</span>
         </a>
@@ -379,8 +431,8 @@ function StaffNotice({ staff }: { staff: StaffDrawer }) {
           <Icon name="alert" />
           <div>
             <strong>
-              A team member changed the same fields. Your edits are kept but
-              not saved.
+              A team member changed the same fields. Your edits are kept but not
+              saved.
             </strong>
             <ul>
               {conflicts.map(({ label, saved, mine }) => (
@@ -550,14 +602,21 @@ export default function Drawer({
 
   if (staleStatus !== null && status !== staleStatus) setStaleStatus(null);
 
-  const incoming = order.msgs.filter((message) => message.dir === "in").at(-1);
+  const history = useTimeline(staff?.docketId, order.msgs);
+  const incoming = history.messages.findLast(
+    (m) =>
+      m.dir === "in" && (m.channel === "Email" || m.channel === "WhatsApp"),
+  );
+  const hasConversation = history.messages.some(
+    (m) => m.dir === "in" || m.dir === "out",
+  );
   const lastInAt = incoming?.at ?? 0;
   // A newer customer message moves the composer back to the channel they used.
   // A live message being written keeps its channel until it is sent or cleared.
   const pickedDraft = picked && staff?.drafts[picked.channel];
   const writing = Boolean(
     pickedDraft &&
-      (pickedDraft.text || pickedDraft.files.length || pickedDraft.uploading),
+    (pickedDraft.text || pickedDraft.files.length || pickedDraft.uploading),
   );
   const comms = !staff || Boolean(order.comms);
   const purchases = Boolean(staff && order.comms && order.purchases);
@@ -566,7 +625,9 @@ export default function Drawer({
     ? "Note"
     : picked && (picked.after === lastInAt || writing || offer)
       ? picked.channel
-      : (incoming?.channel ?? "WhatsApp");
+      : incoming?.channel === "Email"
+        ? "Email"
+        : "WhatsApp";
   const note = channel === "Note";
   const blockedEmail = channel === "Email" && staff?.emailBlocked;
   const customerChannel: CustomerChannel =
@@ -595,7 +656,7 @@ export default function Drawer({
       log.scrollTop = memory.current.stick
         ? log.scrollHeight
         : memory.current.logTop;
-  }, [memory, tab, order.msgs.length, order.readBy]);
+  }, [memory, tab, history.messages.length, history.loading, order.readBy]);
 
   useLayoutEffect(() => {
     const panel = orderRef.current;
@@ -823,19 +884,46 @@ export default function Drawer({
                   log.scrollHeight - log.scrollTop - log.clientHeight < 4;
               }}
             >
-              {order.msgs.map((message, index) => (
-                <LogEntry
-                  key={message.messageId ?? index}
-                  message={message}
-                  now={now}
-                  role={role}
-                  busy={staff?.busy}
-                  onRetry={
-                    staff && comms
-                      ? (messageId) => act({ type: "retry", messageId })
-                      : undefined
-                  }
-                />
+              {history.loading && (
+                <div className="msg sys" role="status">
+                  Loading earlier messages…
+                </div>
+              )}
+              {history.partial && (
+                <div className="msg sys" role="status">
+                  Some history could not load.{" "}
+                  <button
+                    type="button"
+                    className="expand-mail"
+                    onClick={history.retry}
+                  >
+                    Retry history
+                  </button>
+                </div>
+              )}
+              {!history.loading && !history.partial && !hasConversation && (
+                <p className="msg sys">No customer messages recorded yet.</p>
+              )}
+              {history.messages.map((message, index) => (
+                <Fragment key={message.messageId ?? message.at + ":" + index}>
+                  {(index === 0 ||
+                    calendar.format(message.at) !==
+                      calendar.format(history.messages[index - 1].at)) && (
+                    <div className="day-divider">
+                      {calendar.format(message.at)}
+                    </div>
+                  )}
+                  <LogEntry
+                    message={message}
+                    role={role}
+                    busy={staff?.busy}
+                    onRetry={
+                      staff && comms
+                        ? (messageId) => act({ type: "retry", messageId })
+                        : undefined
+                    }
+                  />
+                </Fragment>
               ))}
               {order.readBy && (
                 <div className="msg sys read">
@@ -930,13 +1018,15 @@ export default function Drawer({
                   )}
                 <div className="line">
                   <span className="mut" id="hint">
-                    {blockedEmail ? "Connect Adam’s Gmail to send email." : !comms
-                      ? "Never reaches the customer."
-                      : note
-                        ? "Never reaches the customer. Rush unaffected."
-                        : order.rush
-                          ? "Sending pauses Rush."
-                          : "Rush is paused."}
+                    {blockedEmail
+                      ? "Connect Adam’s Gmail to send email."
+                      : !comms
+                        ? "Never reaches the customer."
+                        : note
+                          ? "Never reaches the customer. Rush unaffected."
+                          : order.rush
+                            ? "Sending pauses Rush."
+                            : "Rush is paused."}
                   </span>
                   {staff && !note && (
                     <>
@@ -1209,7 +1299,9 @@ export default function Drawer({
                   memory={initialMemory}
                   side={
                     <span className="mut">
-                      {order.weekly.subscribed ? "Subscribed" : "Not subscribed"}
+                      {order.weekly.subscribed
+                        ? "Subscribed"
+                        : "Not subscribed"}
                     </span>
                   }
                 >

@@ -389,3 +389,24 @@ body:has(.pipeline){background:#000;touch-action:auto}
 
 .pipeline .staff-links{display:flex;justify-content:flex-end;align-items:center;gap:18px;padding:0 18px;background:#111;font-size:13px;color:#eee}
 .pipeline .staff-links :is(a,button){display:inline-flex;align-items:center;min-height:36px;color:inherit;text-decoration:underline;text-underline-offset:3px}
+
+/* One scroll surface for the whole docket. The composer only chooses the reply channel. */
+.pipeline #log{background:#101010;isolation:isolate}
+.pipeline #log>.msg,.pipeline #log>.day-divider{flex-shrink:0}
+.pipeline .day-divider{display:flex;align-items:center;gap:12px;color:#bababa;font-size:12px;font-weight:600;padding:7px 0}
+.pipeline .day-divider::before,.pipeline .day-divider::after{content:"";height:1px;background:#333;flex:1}
+.pipeline #log .by{flex-wrap:wrap;color:#c4c4c4;min-width:0}
+.pipeline #log .by time{white-space:nowrap;color:#bbb}
+.pipeline #log .by time::before{content:"· ";color:#969696}
+.pipeline #log .note .by{color:var(--warn)}
+.pipeline #log .in .body{background:#1c1c1c}
+.pipeline #log .body,.pipeline #log .msg{min-width:0;grid-template-columns:minmax(0,1fr)}
+.pipeline #log .body{max-width:100%;font-size:14px}
+.pipeline #log .subject{display:block;font-size:14px;line-height:1.4;margin-bottom:6px}
+.pipeline #log .expand-mail{font-size:13px;font-weight:700;color:#ff986e;background:none;border:none;cursor:pointer;min-height:38px;padding:6px 0;text-decoration:underline;text-underline-offset:3px}
+.pipeline #log .file .thumb{width:108px;height:76px}
+@media(max-width:760px){
+  .pipeline #log{padding:12px}
+  .pipeline #log .msg:not(.note):not(.sys){max-width:92%}
+  .pipeline #log .expand-mail{min-height:44px}
+}

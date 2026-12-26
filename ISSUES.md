@@ -1,5 +1,9 @@
 # Issues
 
+## 2026-12-26 · History recovery
+
+Production migration, application deployment and reviewed import pending. Repeated addresses, ambiguous or missing numbers, unlinked mailbox threads and historical attachments remain outside automatic recovery. Do not infer customer intent or merge histories based only on an address. The old WhatsApp queue is partial. Keep SMS sending separate from the historical SMS log.
+
 ## 2026-12-26 · Pre-activation review
 
 Local fixes address the tested false readiness, missed staff requests and opt-out gaps. Confirm rollout with compatible relay and controlled mailbox testing before live routing. Docket withdrawal is scoped to the matching record. Shared identities, marketing preference reconciliation and re-consent need review. Staff should check the 27 cards with overlapping email records before any migration. Real historical inbound context was available for only one New Leads card.

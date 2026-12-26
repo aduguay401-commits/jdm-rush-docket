@@ -1,5 +1,14 @@
 # Progress
 
+## 2026-12-26 — Unified drawer history · feature/unified-history
+
+Local implementation and validation complete. Production rollout and history import pending approval.
+
+- components/pipeline/Drawer.tsx, useTimeline.ts and pipeline.css show a chronological cross-channel thread with date dividers, email expansion, excerpts, attachment previews, private notes and visible loading and error states.
+- app/api/agent/pipeline/history/route.ts checks both mapped roles. lib/pipeline/legacyHistory.ts, readHistory.ts and timeline.ts read and merge supplemental data without changing order state. package.json and package-lock.json add node-html-parser to turn old email HTML into text.
+- supabase/migrations/20261226170000_pipeline_history.sql and scripts/import-history.mjs provide private, idempotent text recovery. PIPELINE.md, README.md and ISSUES.md describe scope and release.
+- The corresponding route and library tests and scripts/staff-pipeline.mjs cover access, separation, filtering, ordering, composer changes and mobile/desktop rendering. 513 Docket tests passed, type check and isolated build passed, lint reported 12 existing warnings and no errors. Disposable database rehearsal inserted 86 messages and zero on repeat. A sample included 12 WhatsApp excerpts, two customer emails, two portal entries and one private note. No live messages or writes.
+
 ## 2026-12-26 — Local qualification and contact withdrawal validation
 
 feature/intent-guardrails. Read-only replay of 192 dockets and 62 events produced identical recommendations before and after corrections. Among 94 New Leads, 2 stay in Sales and 92 are candidates for Nurturing. No records changed.
