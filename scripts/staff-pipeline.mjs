@@ -39,6 +39,17 @@ const db = createServer(async (req, res) => {
     return send(200, { id: user, role: "authenticated", aud: "authenticated" });
   if (pathname === "/rest/v1/profiles")
     return send(200, [{ role: people[user] }]);
+  if (user === "buyer" && req.method === "GET") {
+    if (pathname === "/rest/v1/dockets")
+      return send(200, [{ id, created_at: created, status: "report_sent", vehicle_make: "Honda",
+        vehicle_model: "Fit", report_url_token: "fixture-report", agreement_sent_at: created, agreement_signed: false }]);
+    if (pathname === "/rest/v1/marcus_questions" || pathname === "/rest/v1/customer_questions") {
+      assert.equal(searchParams.get("docket_id"), "eq." + id);
+      return send(200, pathname.endsWith("customer_questions") ? [{
+        id: "past", created_at: created, question_text: "Can I collect at port?", answer_text: "Yes, by appointment."
+      }] : []);
+    }
+  }
   if (req.headers.apikey !== "fixture-only") return send(403, {});
   if (pathname === "/rest/v1/pipeline_events" && req.method === "POST") {
     let raw = "";
@@ -198,6 +209,33 @@ try {
     await page.close();
   }
   if (!process.argv.includes("--qualification-only")) {
+  for (const width of [390, 1280]) {
+    const garage = await browser.newPage({ viewport: { width, height: 900 } });
+    await garage.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+    const history = "/account/messages?docket=" + id;
+    await garage.goto(origin + history);
+    assert.equal(new URL(garage.url()).searchParams.get("next"), history);
+    const session = { user: { id: "buyer" }, access_token: "buyer", refresh_token: "fixture", expires_at: 2100000000 };
+    await garage.context().addCookies([{
+      name: "sb-127-auth-token", value: "base64-" + Buffer.from(JSON.stringify(session)).toString("base64url"), url: origin,
+    }]);
+    for (const [path, href] of [["/account", "/account/docket/" + id + "/sign"], ["/account/find", "/report/fixture-report"], [history, "mailto:support@jdmrushimports.ca"]]) {
+      const response = await garage.goto(origin + path);
+      assert.equal(response.status(), 200, path);
+      assert.equal(await garage.locator('a[href="' + href + '"]').count(), 1, path);
+      assert.equal(await garage.locator('a[href*="/account/messages"],textarea').count(), 0);
+      assert(!/Unread Messages/i.test(await garage.locator("body").innerText()));
+      assert(await garage.evaluate(() => document.body.scrollWidth <= innerWidth));
+    }
+    const rows = await garage.locator("ol li").allTextContents();
+    assert.match(rows[0], /collect at port/);
+    assert.match(rows[1], /by appointment/);
+    assert.equal(await garage.locator('a[href^="https://wa.me/"]').count(), 1);
+    assert.equal((await garage.request.get(origin + "/account/messages?docket=" + wrongId)).status(), 404);
+    assert.equal((await garage.request.post(origin + "/api/customer/messages")).status(), 410);
+    await garage.close();
+  }
+  console.log("Garage history, access, actions and contact checks passed");
   await visit(null, 390);
   await visit("buyer", 390);
   const adam = await visit("adam", 1280);

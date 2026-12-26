@@ -1,5 +1,9 @@
 # Issues
 
+## 2026-12-26 · Garage transition
+
+Local change ready for review. Deploy the Docket release after approval. No migration or customer outreach is required. Keep legacy question and report tokens valid. Existing open Garage message tabs must use email or WhatsApp for new replies. Existing active and completed totals retain the previous docket grouping, including archived records in the completed group.
+
 ## 2026-12-26 · History recovery
 
 Production migration, application deployment and reviewed import pending. Repeated addresses, ambiguous or missing numbers, unlinked mailbox threads and historical attachments remain outside automatic recovery. Do not infer customer intent or merge histories based only on an address. The old WhatsApp queue is partial. Keep SMS sending separate from the historical SMS log.

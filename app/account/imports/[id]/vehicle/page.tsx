@@ -3,7 +3,6 @@ import { EmptyState, PageShell, StatusPill } from "@/app/account/_components/gar
 import {
   formatShortDate,
   getCustomerPortalContext,
-  getDocketHref,
   getResearchData,
   getShipmentForCustomer,
   getVehicleLabel,
@@ -40,14 +39,11 @@ export default async function VehicleInfoPage({ params }: { params: Promise<{ id
     research.dealerOptions[0] ??
     null;
   const photos = photoUrls(selectedOption?.photos);
-  const messagesHref = getDocketHref("/account/messages", docket.id);
 
   return (
     <div className="min-h-screen bg-[#111111] text-white">
       <AccountHeader
         customerName={context.customerName}
-        messagesHref={messagesHref}
-        unreadCount={context.unreadCount}
         title="Vehicle Info"
         backHref={`/account/imports/${encodeURIComponent(docket.id)}`}
         backLabel={`Back to ${vehicle}`}

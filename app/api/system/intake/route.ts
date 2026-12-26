@@ -15,11 +15,6 @@ import {
   renderRushWhatsAppLineText,
 } from '@/lib/rush'
 
-import {
-  buildAccountRegisterUrl,
-  renderAccountUpsellEmailFooter,
-  renderAccountUpsellEmailTextFooter,
-} from '@/lib/customer/AccountUpsell'
 import { fetchJPYtoCAD } from '@/lib/exchangeRate'
 import { escapeHtml } from '@/lib/html'
 import { createServerClient } from '@/lib/supabase/server'
@@ -38,7 +33,7 @@ import { savedLeadResponse } from '@/lib/intake/saved-lead-response';
 import { sendWhatsAppNotification } from '@/lib/whatsapp'
 import { postLeadToRush, rushWillEmail } from '@/lib/rushLead'
 import { normalizePhoneToE164 } from '@/lib/sms'
-import { getAppBaseUrl, getCustomerHomeBaseUrl } from '@/lib/urls'
+import { getAppBaseUrl } from '@/lib/urls'
 import { enrollForWeeklyMatches, formConsent } from '@/lib/nurture/enroll'
 
 type IntakePayload = {
@@ -406,13 +401,6 @@ export async function POST(request: Request) {
     }
     const fullName = `${customerFirstName ?? ''} ${customerLastName ?? ''}`.trim()
     const customerFirstNameForEmail = customerFirstName ?? 'there'
-    const customerHomeBaseUrl = docket.questions_url_token
-      ? getCustomerHomeBaseUrl(docket.questions_url_token)
-      : null
-    const customerAccountUrl = buildAccountRegisterUrl({
-      email: customerOriginalEmail,
-      nextPath: docket.questions_url_token ? `/questions/${docket.questions_url_token}` : '/account',
-    })
     const makeModelForSummary = [vehicleMake, vehicleModel].filter(Boolean).join(' ')
     const vehicleForSummary =
       vehicleDescription ?? (makeModelForSummary.length > 0 ? makeModelForSummary : 'N/A')
@@ -429,12 +417,6 @@ export async function POST(request: Request) {
       devMode && marcusOriginalEmail
         ? `[DEV MODE — This email would normally go to: ${marcusOriginalEmail}]\n\n`
         : ''
-
-    if (!customerHomeBaseUrl) {
-      console.warn('[Intake] Missing questions_url_token for customer answer link', {
-        docketId: docket.id,
-      })
-    }
 
     // Hand website leads to Rush (rush-relay emailchan) BEFORE the
     // confirmation, so the confirmation can say Rush is already on it. Rush
@@ -485,32 +467,16 @@ export async function POST(request: Request) {
         ? 'Thanks for sharing your plans with JDM Rush Imports. Here is your request summary.'
         : rushEmailing
         ? 'Got it — thanks for trusting JDM Rush with your search.'
-        : 'Thanks for trusting me and the JDM Rush team with your search. I have your request and I am reviewing it with our team in Japan now.'
+        : 'Thanks for your request. Our team in Japan will review your search.'
       const nextCopy = researching
         ? 'Start with our first-time buyer guide at https://www.jdmrushimports.ca/new-to-jdm and the import calculator below. Reply when you are ready to discuss a search.'
         : qualification && !rushEmailing
         ? `Our team will follow up by ${qualification.preferred_contact} about your request. Reply here if you need to update your preferences.`
         : rushEmailing
-        ? 'Rush, our AI car finder, is already searching Japan for you and will reply right here shortly — usually within minutes — with live matches and landed prices. Just reply to his email to keep the hunt going.'
-        : 'I will start researching options for you. If I need more details, I will reach out with quick questions. Otherwise, expect your custom JDM report within a few days.'
+        ? 'Rush, our AI car finder, is searching Japan for matches and landed prices. He’ll reply in this email thread shortly.'
+        : 'We’ll follow up with options or ask for any details we need.'
       const whatsAppLineHtml = rushEmailing ? renderAdamWhatsAppLineHtml() : renderRushWhatsAppLineHtml()
       const whatsAppLineText = rushEmailing ? renderAdamWhatsAppLineText() : renderRushWhatsAppLineText()
-      const answerLinkHtml = customerHomeBaseUrl && !rushEmailing && !researching
-        ? `<p style='color: #cccccc; font-size: 15px; line-height: 1.7; margin: 0 0 20px 0;'>
-    If I need more detail, I will send a few quick questions here:
-    <a href='${escapeHtml(customerHomeBaseUrl)}' target='_blank' style='color: #E55125; font-weight: 700; text-decoration: none;'>Answer these</a>.
-  </p>
-  <p style='color: #888888; font-size: 13px; line-height: 1.6; margin: 0 0 28px 0;'>No login required for that reply page.</p>`
-        : ''
-      const answerLinkText = customerHomeBaseUrl && !rushEmailing && !researching
-        ? `If I need more detail, I will send a few quick questions here.
-
-Answer these: ${customerHomeBaseUrl}
-
----`
-        : ''
-      const accountFooterHtml = renderAccountUpsellEmailFooter({ registerUrl: customerAccountUrl })
-      const accountFooterText = renderAccountUpsellEmailTextFooter({ registerUrl: customerAccountUrl })
       const bodySnapshot = `<div style='font-family: sans-serif; max-width: 600px; margin: 0 auto; background: #0d0d0d; color: #ffffff; padding: 40px 32px; border-radius: 12px;'>
   ${devModeBannerHtml}
   <img src='https://scfezjqjbzqbtfsveedl.supabase.co/storage/v1/object/public/docket-files/Assets/JDMRUSH_Imports_RGB_Colour-white_png.png' alt='JDM Rush Imports' style='height: 50px; margin-bottom: 32px; display: block;' />
@@ -525,7 +491,6 @@ Answer these: ${customerHomeBaseUrl}
     <p style='font-size: 14px; color: #aaaaaa; margin: 4px 0;'><strong style='color: #ffffff;'>Budget:</strong> ${escapeHtml(budgetForSummary)}</p>
     <p style='font-size: 14px; color: #aaaaaa; margin: 4px 0;'><strong style='color: #ffffff;'>Timeline:</strong> ${escapeHtml(timelineForSummary)}</p>
   </div>
-  ${answerLinkHtml}
   <hr style='border: 0; border-top: 1px solid #2a2a2a; margin: 30px 0;' />
   <p style='font-size: 18px; color: #ffffff; font-weight: 700; margin: 0 0 10px 0;'>What happens next</p>
   <p style='color: #cccccc; font-size: 15px; line-height: 1.7;'>
@@ -537,7 +502,7 @@ Answer these: ${customerHomeBaseUrl}
     <a href='https://www.jdmrushimports.ca/import-calculator' style='color: #E55125; text-decoration: none;'>Try the Import Calculator →</a>
   </p>
   <p style='color: #cccccc; font-size: 15px; line-height: 1.7; margin: 0 0 16px 0;'>
-    Questions? Just reply to this email.
+    Questions or changes? Just reply to this email.
   </p>
   <p style='color: #cccccc; font-size: 15px; line-height: 1.7; margin: 0 0 16px 0;'>
     ${whatsAppLineHtml}
@@ -545,7 +510,6 @@ Answer these: ${customerHomeBaseUrl}
   <p style='color: #cccccc; font-size: 15px; line-height: 1.7; margin: 0 0 28px 0;'>
     — Adam
   </p>
-  ${accountFooterHtml}
   <p style='color: #888888; font-size: 14px; margin-top: 32px; line-height: 1.6;'>
     <a href='mailto:support@jdmrushimports.ca' style='color: #E55125;'>support@jdmrushimports.ca</a>
   </p>
@@ -559,20 +523,17 @@ Your request:
 - Destination: ${destinationForSummary}
 - Budget: ${budgetForSummary}
 - Timeline: ${timelineForSummary}
-${answerLinkText}
 
 What happens next:
 ${nextCopy}
 
 Try the Import Calculator: https://www.jdmrushimports.ca/import-calculator
 
-Questions? Just reply to this email.
+Questions or changes? Just reply to this email.
 
 ${whatsAppLineText}
 
 — Adam
-
-${accountFooterText}
 
 support@jdmrushimports.ca`
       const sendResult = await sendEmail({

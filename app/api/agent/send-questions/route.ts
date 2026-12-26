@@ -2,11 +2,6 @@ import { requireAdminOrAgent } from "@/lib/admin/auth";
 import { sendEmail } from '@/lib/email';
 import { sendSMS } from '@/lib/sms';
 
-import {
-  buildAccountRegisterUrl,
-  renderAccountUpsellEmailFooter,
-  renderAccountUpsellEmailTextFooter,
-} from "@/lib/customer/AccountUpsell";
 import { escapeHtml } from "@/lib/html";
 import { createServerClient } from "@/lib/supabase/server";
 import { getCustomerHomeBaseUrl } from "@/lib/urls";
@@ -40,14 +35,12 @@ function buildQuestionsEmailHtml({
   firstName,
   vehicle,
   questionsUrl,
-  accountRegisterUrl,
   devMode,
   originalRecipient,
 }: {
   firstName: string;
   vehicle: string;
   questionsUrl: string;
-  accountRegisterUrl: string;
   devMode: boolean;
   originalRecipient: string | null;
 }) {
@@ -58,7 +51,6 @@ function buildQuestionsEmailHtml({
     devMode && originalRecipient
       ? `<div style="margin:0 0 16px;padding:12px;border:1px solid #E55125;border-radius:8px;background:#2a130a;color:#f8d1c5;font-size:13px;">[DEV MODE] This email would normally go to ${escapeHtml(originalRecipient)}</div>`
       : "";
-  const accountFooter = renderAccountUpsellEmailFooter({ registerUrl: accountRegisterUrl });
 
   return `<!doctype html>
 <html lang="en">
@@ -82,7 +74,6 @@ function buildQuestionsEmailHtml({
                   <a href="${safeQuestionsUrl}" style="color:#E55125;font-weight:700;text-decoration:none;">Answer these</a>
                 </p>
                 <p style="margin:0;color:#E55125;font-size:14px;line-height:1.6;">Adam<br />support@jdmrushimports.ca</p>
-                ${accountFooter}
               </td>
             </tr>
           </table>
@@ -213,16 +204,11 @@ export async function POST(request: Request) {
         ? docket.customer_first_name.trim()
         : "there";
     const questionsUrl = getCustomerHomeBaseUrl(docket.questions_url_token);
-    const accountRegisterUrl = buildAccountRegisterUrl({
-      email: originalRecipient,
-      nextPath: `/questions/${docket.questions_url_token}`,
-    });
     const subject = "I have a few quick questions about your JDM request";
     const html = buildQuestionsEmailHtml({
       firstName,
       vehicle,
       questionsUrl,
-      accountRegisterUrl,
       devMode,
       originalRecipient,
     });
@@ -237,8 +223,6 @@ I reviewed your ${vehicle} request and need a bit more detail before I pull the 
 Answer these: ${questionsUrl}
 
 Adam
-
-${renderAccountUpsellEmailTextFooter({ registerUrl: accountRegisterUrl })}
 
 support@jdmrushimports.ca`;
     try {

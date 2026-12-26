@@ -3,7 +3,6 @@ import { EmptyState, ImportCard, PageShell } from "@/app/account/_components/gar
 import {
   getCardStatus,
   getCustomerPortalContext,
-  getDocketHref,
   getVehicleLabel,
   type CustomerDocket,
 } from "@/lib/customer/dashboard";
@@ -15,15 +14,12 @@ function isCompletedDocket(docket: CustomerDocket) {
 
 export default async function ActiveImportsPage() {
   const context = await getCustomerPortalContext({ nextPath: "/account/imports" });
-  const messagesHref = getDocketHref("/account/messages", context.latestDocket?.id);
   const active = context.dockets.filter((docket) => !isCompletedDocket(docket));
 
   return (
     <div className="min-h-screen bg-[#111111] text-white">
       <AccountHeader
         customerName={context.customerName}
-        messagesHref={messagesHref}
-        unreadCount={context.unreadCount}
         title="My Active Imports"
         backHref="/account"
         backLabel="Back to My JDM Garage"

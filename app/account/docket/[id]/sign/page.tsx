@@ -80,7 +80,6 @@ export default async function SignAgreementPage({
   const invitation = invited?.version === UNIVERSAL_VERSION ? invited : null;
 
   const vehicle = invited?.vehicle ?? getVehicleLabel(docket);
-  const messagesHref = getDocketHref("/account/messages", docket.id);
   const carHref = getDocketHref("/account/car", docket.id);
   const chosenPath = resolveChosenPath({ chosen_path: docket.chosen_path, selected_path: docket.selected_path });
   const template = chosenPath ? pickTemplate(docket) : null;
@@ -94,7 +93,7 @@ export default async function SignAgreementPage({
 
   return (
     <div className="min-h-screen max-w-[100vw] overflow-x-clip bg-[#111111] text-white">
-      <AccountHeader customerName={context.customerName} messagesHref={messagesHref} unreadCount={context.unreadCount} />
+      <AccountHeader customerName={context.customerName} />
 
       <div className="max-w-[100vw] overflow-x-clip bg-black border-b border-white/[0.08] px-4 sm:px-6 lg:px-8 pt-7 pb-6 sm:pt-9 sm:pb-8">
         <div className="max-w-[1200px] mx-auto">

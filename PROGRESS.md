@@ -1,5 +1,15 @@
 # Progress
 
+## 2026-12-26 — My JDM Garage · feature/garage-self-service
+
+Local implementation complete. Production release pending.
+
+- app/account/page.tsx, _components, find, imports, completed and signing pages remove the inbox and status-derived unread totals. Prioritize signing and keep access to vehicle reports. GarageContact offers email and WhatsApp.
+- app/account/messages/page.tsx and lib/customer/dashboard.ts preserve read-only website history for authenticated owners. Removed MessagesClient and retired app/api/customer/messages writes with HTTP 410.
+- app/api/system/{intake,quote}, app/api/agent/send-questions, app/api/admin/remind, app/api/cron/follow-up and app/questions remove early account prompts. Removed lib/customer/AccountUpsell.tsx. Automatic questionnaire reminders require an open question. Staff-initiated questions and report links still work.
+- lib/pipeline/legacyHistory.ts distinguishes Website Q&A and JDM Rush Imports from Rush. No changes to logins, databases, the public marketing website or delivery configuration.
+- Intake, follow-up and legacy history tests plus scripts/staff-pipeline.mjs cover receipts, reminders, labels, authentication, cross-docket isolation, read-only history and 390px/1280px layouts. 529 tests passed, lint had 11 existing warnings and no errors, and type checking and isolated production build passed. Browser checks used loopback fixtures. No live sends or writes.
+
 ## 2026-12-26 — Unified drawer history · feature/unified-history
 
 Local implementation and validation complete. Production rollout and history import pending approval.

@@ -4,7 +4,6 @@ import { EmptyState, PageShell, StatusPill } from "@/app/account/_components/gar
 import {
   formatShortDate,
   getCustomerPortalContext,
-  getDocketHref,
   getVehicleLabel,
   type CustomerDocket,
 } from "@/lib/customer/dashboard";
@@ -38,9 +37,6 @@ function ReportCard({ docket }: { docket: CustomerDocket }) {
             Report Pending
           </button>
         )}
-        <Link href={getDocketHref("/account/messages", docket.id)} className="inline-flex min-h-12 items-center justify-center border border-white/[0.10] px-5 text-[13px] font-black uppercase text-white/55 transition hover:text-white">
-          Messages
-        </Link>
       </div>
     </article>
   );
@@ -48,14 +44,11 @@ function ReportCard({ docket }: { docket: CustomerDocket }) {
 
 export default async function FindMyJdmPage() {
   const context = await getCustomerPortalContext({ nextPath: "/account/find" });
-  const messagesHref = getDocketHref("/account/messages", context.latestDocket?.id);
 
   return (
     <div className="min-h-screen bg-[#111111] text-white">
       <AccountHeader
         customerName={context.customerName}
-        messagesHref={messagesHref}
-        unreadCount={context.unreadCount}
         title="Find My JDM"
         backHref="/account"
         backLabel="Back to My JDM Garage"

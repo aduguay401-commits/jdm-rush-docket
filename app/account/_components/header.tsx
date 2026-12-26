@@ -1,29 +1,8 @@
 import Link from "next/link";
 
-export const MOCK_CUSTOMER_NAME = "Sarah";
-const DEFAULT_UNREAD_COUNT = 0;
-
-function MessageIcon() {
-  return (
-    <svg
-      width="15"
-      height="15"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-    </svg>
-  );
-}
-
+const DEFAULT_CUSTOMER_NAME = "Customer";
 export function AccountHeader({
-  customerName = MOCK_CUSTOMER_NAME,
-  messagesHref = "/account/messages",
-  unreadCount = DEFAULT_UNREAD_COUNT,
+  customerName = DEFAULT_CUSTOMER_NAME,
   title = "My JDM Garage",
   centerTitle = false,
   backHref,
@@ -31,15 +10,13 @@ export function AccountHeader({
   breadcrumbs = [],
 }: {
   customerName?: string;
-  messagesHref?: string;
-  unreadCount?: number;
   title?: string;
   centerTitle?: boolean;
   backHref?: string;
   backLabel?: string;
   breadcrumbs?: { href: string; label: string }[];
 }) {
-  const safeName = customerName.trim() || MOCK_CUSTOMER_NAME;
+  const safeName = customerName.trim() || DEFAULT_CUSTOMER_NAME;
   const titleWrapperClassName = centerTitle ? "min-w-0 flex-1 text-center" : "min-w-0 flex-1";
   const titleClassName = centerTitle
     ? "mx-auto pb-0.5 text-[26px] font-black leading-[1.15] tracking-tight text-[#E55125] sm:text-[34px]"
@@ -59,23 +36,6 @@ export function AccountHeader({
           </a>
 
           <div className="flex shrink-0 items-center gap-3 sm:gap-4">
-            <Link
-              href={messagesHref}
-              className="flex items-center gap-1.5 px-1.5 py-1 hover:opacity-75 transition-opacity duration-150"
-              aria-label={`Messages — ${unreadCount} unread`}
-            >
-              <span className="text-[#E55125]">
-                <MessageIcon />
-              </span>
-              {unreadCount > 0 && (
-                <span className="bg-[#E55125] text-white text-[9px] font-bold leading-none w-[18px] h-[18px] flex items-center justify-center rounded-full shrink-0">
-                  {unreadCount}
-                </span>
-              )}
-            </Link>
-
-            <div className="w-px h-4 bg-white/[0.08]" />
-
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 bg-[#E55125]/20 border border-[#E55125]/40 flex items-center justify-center shrink-0">
                 <span className="text-[#E55125] text-[13px] font-bold uppercase">

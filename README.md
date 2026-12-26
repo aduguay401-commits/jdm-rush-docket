@@ -1,5 +1,11 @@
 # JDM Rush Docket
 
+## My JDM Garage
+
+Customers sign in at `/account` for searches, vehicle reports, agreements, invoices, documents and tracking. Email and WhatsApp handle general inquiries. The authenticated `/account/messages?docket=…` route preserves past website questions and answers for existing links. It has no composer. Stale posts to `/api/customer/messages` return HTTP 410 without writing. Existing token-based questions and report actions remain available.
+
+Intake and quote receipts omit account prompts and questionnaires. Staff can explicitly request answers. Reminder links require a pending question and a matching status. For the isolated browser checks in PIPELINE.md, `scripts/staff-pipeline.mjs` also tests the Garage on mobile and desktop.
+
 See the [sales pipeline development preview](PIPELINE.md) for local setup, browser checks and the rollout plan.
 
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).

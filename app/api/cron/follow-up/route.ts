@@ -2,11 +2,6 @@ import { weeklyEnabled } from '@/lib/nurture/preferences'
 import { automationState } from '@/lib/pipeline/automation'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { sendEmail } from '@/lib/email'
-import {
-  buildAccountRegisterUrl,
-  renderAccountUpsellEmailFooter,
-  renderAccountUpsellEmailTextFooter,
-} from '@/lib/customer/AccountUpsell'
 import { escapeHtml } from '@/lib/html'
 import { getCustomerHomeBaseUrl, getCustomerReportUrl } from '@/lib/urls'
 
@@ -33,6 +28,7 @@ type DocketRow = {
   customer_email: string | null
   report_url_token: string | null
   questions_url_token: string | null
+  marcus_questions: { question_text: string | null; answer_text: string | null; answered_at: string | null }[]
   vehicle_year: string | null
   vehicle_make: string | null
   vehicle_model: string | null
@@ -128,7 +124,6 @@ function buildEmailContent({
   step,
   firstName,
   vehicle,
-  docketStatus: _docketStatus,
   reportUrlToken,
   questionsUrlToken,
   devMode,
@@ -138,7 +133,6 @@ function buildEmailContent({
   step: 1 | 2 | 3
   firstName: string
   vehicle: string
-  docketStatus: string | null
   reportUrlToken: string | null
   questionsUrlToken: string | null
   devMode: boolean
@@ -148,13 +142,6 @@ function buildEmailContent({
   const subject = rawSubject.replace('[vehicle]', vehicle)
   const bodyLine = BODY_LINES[sequenceType][step]
   const questionsUrl = sequenceType === 'A' && questionsUrlToken ? getCustomerHomeBaseUrl(questionsUrlToken) : null
-  const accountRegisterUrl =
-    sequenceType === 'A'
-      ? buildAccountRegisterUrl({
-          email: originalRecipient,
-          nextPath: questionsUrlToken ? `/questions/${questionsUrlToken}` : '/account',
-        })
-      : null
   const cta =
     questionsUrl
       ? {
@@ -183,14 +170,6 @@ function buildEmailContent({
       ? `\n\nAnswer these: ${cta.url}`
       : `\n\n${cta.label} ${cta.url}`
     : ''
-  const accountFooterHtml =
-    sequenceType === 'A' && accountRegisterUrl
-      ? renderAccountUpsellEmailFooter({ registerUrl: accountRegisterUrl })
-      : ''
-  const accountFooterText =
-    sequenceType === 'A' && accountRegisterUrl
-      ? `\n\n${renderAccountUpsellEmailTextFooter({ registerUrl: accountRegisterUrl })}`
-      : ''
   const devBanner =
     devMode && originalRecipient
       ? `<div style="margin:0 0 16px;padding:12px;border:1px solid #E55125;border-radius:8px;background:#2a130a;color:#f8d1c5;font-size:13px;">[DEV MODE] This email would normally go to ${escapeHtml(originalRecipient)}</div>`
@@ -220,12 +199,11 @@ function buildEmailContent({
                 <p style="margin:0 0 16px;font-size:15px;line-height:1.7;color:#d6d6d6;">${bodyLine}</p>
                 <p style="margin:0 0 20px;font-size:15px;line-height:1.7;color:#d6d6d6;">${
                   sequenceType === 'A'
-                    ? 'If anything has changed with your budget, timing, or vehicle preferences, reply and I will adjust the search.'
+                    ? 'Reply to this email with any changes to your budget, timing, or vehicle preferences.'
                     : 'If you have updates on budget, timing, or vehicle preferences, reply and we will adjust immediately.'
                 }</p>
                 ${ctaHtml}
                 <p style="margin:0;color:#E55125;font-size:14px;line-height:1.6;">${sequenceType === 'A' ? 'Adam' : 'Adam &amp; the JDM Rush Team'}<br />support@jdmrushimports.ca</p>
-                ${accountFooterHtml}
               </td>
             </tr>
           </table>
@@ -239,10 +217,10 @@ function buildEmailContent({
 
 ${bodyLine}
 
-${sequenceType === 'A' ? 'If anything has changed with your budget, timing, or vehicle preferences, reply and I will adjust the search.' : 'If you have updates on budget, timing, or vehicle preferences, reply and we will adjust immediately.'}
+${sequenceType === 'A' ? 'Reply to this email with any changes to your budget, timing, or vehicle preferences.' : 'If you have updates on budget, timing, or vehicle preferences, reply and we will adjust immediately.'}
 ${textCta}
 
-${sequenceType === 'A' ? 'Adam' : 'Adam & the JDM Rush Team'}${accountFooterText}
+${sequenceType === 'A' ? 'Adam' : 'Adam & the JDM Rush Team'}
 
 support@jdmrushimports.ca`
 
@@ -380,7 +358,7 @@ export async function POST(request: Request) {
   const { data: dockets, error: docketsError } = await supabase
     .from('dockets')
     .select(
-      'id, status, agreement_signed, is_archived, is_flagged, customer_first_name, customer_email, report_url_token, questions_url_token, vehicle_year, vehicle_make, vehicle_model'
+      'id, status, agreement_signed, is_archived, is_flagged, customer_first_name, customer_email, report_url_token, questions_url_token, marcus_questions(question_text, answer_text, answered_at), vehicle_year, vehicle_make, vehicle_model'
     )
     .in('id', docketIds)
 
@@ -456,9 +434,10 @@ export async function POST(request: Request) {
       step,
       firstName,
       vehicle,
-      docketStatus,
       reportUrlToken: nonEmpty(docket.report_url_token),
-      questionsUrlToken: nonEmpty(docket.questions_url_token),
+      questionsUrlToken: docketStatus === 'questions_sent' && docket.marcus_questions?.some(
+        q => q.question_text?.trim() && !q.answer_text?.trim() && !q.answered_at
+      ) ? nonEmpty(docket.questions_url_token) : null,
       devMode: DEV_MODE,
       originalRecipient,
     })

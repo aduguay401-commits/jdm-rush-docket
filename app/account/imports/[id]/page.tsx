@@ -3,7 +3,6 @@ import { JourneyMiniTrack, PageShell, SpokeRow, StatusPill } from "@/app/account
 import {
   getAgreementSentAt,
   getCustomerPortalContext,
-  getDocketHref,
   getVehicleLabel,
   isShippingUnlocked,
 } from "@/lib/customer/dashboard";
@@ -17,7 +16,6 @@ export default async function ImportHubPage({ params }: { params: Promise<{ id: 
   });
   const docket = context.selectedDocket!;
   const vehicle = getVehicleLabel(docket);
-  const messagesHref = getDocketHref("/account/messages", docket.id);
   const agreementSentAt = await getAgreementSentAt(docket.id);
   const agreementStatus = docket.agreement_signed ? "Signed" : agreementSentAt ? "Ready" : "Pending";
 
@@ -25,8 +23,6 @@ export default async function ImportHubPage({ params }: { params: Promise<{ id: 
     <div className="min-h-screen bg-[#111111] text-white">
       <AccountHeader
         customerName={context.customerName}
-        messagesHref={messagesHref}
-        unreadCount={context.unreadCount}
         title={vehicle}
         backHref="/account/imports"
         backLabel="Back to My Active Imports"

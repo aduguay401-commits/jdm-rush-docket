@@ -153,7 +153,7 @@ export async function legacyHistory(
       channel: "Email",
       dir: "out",
       source: "Email log",
-      who: "JDM Rush",
+      who: "JDM Rush Imports",
       subject,
       text: text || "Email body unavailable.",
     });
@@ -167,9 +167,9 @@ export async function legacyHistory(
       messageId: id,
       at: Date.parse(row.created_at),
       channel: null,
-      source: "Website",
+      source: "Website Q&A",
       dir: fromCustomer ? "in" : "out",
-      who: fromCustomer ? customer : "JDM Rush",
+      who: fromCustomer ? customer : "JDM Rush Imports",
       text: clean(row.question_text),
     });
     if (row.answer_text && row.answered_at)
@@ -177,9 +177,9 @@ export async function legacyHistory(
         messageId: id + ":answer",
         at: Date.parse(row.answered_at),
         channel: null,
-        source: "Website",
+        source: "Website Q&A",
         dir: fromCustomer ? "out" : "in",
-        who: fromCustomer ? "JDM Rush" : customer,
+        who: fromCustomer ? "JDM Rush Imports" : customer,
         text: clean(row.answer_text),
       });
   }
@@ -198,7 +198,7 @@ export async function legacyHistory(
       at: Date.parse(row.created_at),
       channel: "SMS",
       dir: "out",
-      who: "JDM Rush",
+      who: "JDM Rush Imports",
       source: "SMS log",
       text: clean(row.body),
     });

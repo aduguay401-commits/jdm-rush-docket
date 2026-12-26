@@ -5,7 +5,6 @@ import {
   formatShortDate,
   getAgreementSentAt,
   getCustomerPortalContext,
-  getDocketHref,
   getVehicleLabel,
 } from "@/lib/customer/dashboard";
 
@@ -18,7 +17,6 @@ export default async function LegalAgreementPage({ params }: { params: Promise<{
   });
   const docket = context.selectedDocket!;
   const vehicle = getVehicleLabel(docket);
-  const messagesHref = getDocketHref("/account/messages", docket.id);
   const agreementSentAt = await getAgreementSentAt(docket.id);
   const agreementHref = docket.agreement_signed
     ? `/api/customer/docket/${encodeURIComponent(docket.id)}/agreement`
@@ -30,8 +28,6 @@ export default async function LegalAgreementPage({ params }: { params: Promise<{
     <div className="min-h-screen bg-[#111111] text-white">
       <AccountHeader
         customerName={context.customerName}
-        messagesHref={messagesHref}
-        unreadCount={context.unreadCount}
         title="Legal Agreement"
         backHref={`/account/imports/${encodeURIComponent(docket.id)}`}
         backLabel={`Back to ${vehicle}`}

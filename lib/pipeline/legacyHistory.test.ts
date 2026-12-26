@@ -119,12 +119,12 @@ describe("staff drawer history", () => {
     });
     expect(result.map((m) => m.who)).toEqual([
       "Jay",
-      "JDM Rush",
+      "JDM Rush Imports",
       "Jay",
-      "JDM Rush",
+      "JDM Rush Imports",
     ]);
     expect(
-      result.every((m) => m.source === "Website" && m.channel === null),
+      result.every((m) => m.source === "Website Q&A" && m.channel === null),
     ).toBe(true);
     expect(new Set(result.map((m) => m.messageId)).size).toBe(4);
   });

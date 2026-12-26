@@ -2,11 +2,6 @@ import { sendEmail } from '@/lib/email';
 
 import { createServerClient } from "@/lib/supabase/server";
 import { requireAdminOrAgent } from "@/lib/admin/auth";
-import {
-  buildAccountRegisterUrl,
-  renderAccountUpsellEmailFooter,
-  renderAccountUpsellEmailTextFooter,
-} from "@/lib/customer/AccountUpsell";
 import { getCustomerHomeBaseUrl, getCustomerReportUrl } from "@/lib/urls";
 
 type ReminderCta = {
@@ -25,11 +20,11 @@ function buildReminderCta({
   questionsUrlToken: string | null;
   reportUrlToken: string | null;
 }): ReminderCta {
-  if ((status === "questions_sent" || status === "new") && questionsUrlToken) {
+  if (status === "questions_sent" && questionsUrlToken) {
     return {
       kind: "questions",
       message:
-        "I sent you a few questions to help narrow down the right JDM options. Your answers help me keep the search accurate.",
+        "You can reply to this email or answer our questions below to help us narrow your search.",
       buttonLabel: "Answer these",
       buttonUrl: getCustomerHomeBaseUrl(questionsUrlToken),
     };
@@ -67,7 +62,7 @@ function buildReminderCta({
   return {
     kind: "reply",
     message:
-      "Just checking in on your docket. If anything has changed with your preferences, budget, or timing, reply to this email and we will adjust your search right away.",
+      "Has anything changed with your budget, timing, or vehicle preferences?",
     buttonLabel: null,
     buttonUrl: null,
   };
@@ -76,13 +71,11 @@ function buildReminderCta({
 function buildReminderEmailHtml({
   customerName,
   cta,
-  accountRegisterUrl,
   devMode,
   originalRecipient,
 }: {
   customerName: string;
   cta: ReminderCta;
-  accountRegisterUrl: string | null;
   devMode: boolean;
   originalRecipient: string;
 }) {
@@ -100,11 +93,7 @@ function buildReminderEmailHtml({
                     </td>
                   </tr>
                 </table>`
-      : `<p style=\"margin:0 0 16px;font-size:15px;line-height:1.7;color:#d6d6d6;\">Reply to this email and we will follow up right away.</p>`;
-  const accountFooter =
-    cta.kind === "questions" && accountRegisterUrl
-      ? renderAccountUpsellEmailFooter({ registerUrl: accountRegisterUrl })
-      : "";
+      : `<p style=\"margin:0 0 16px;font-size:15px;line-height:1.7;color:#d6d6d6;\">Reply to this email and we’ll follow up.</p>`;
   const signoff = cta.kind === "questions" ? "Adam" : "Adam &amp; the JDM Rush Team";
 
   return `<!doctype html>
@@ -127,7 +116,6 @@ function buildReminderEmailHtml({
                 <p style=\"margin:0 0 16px;font-size:15px;line-height:1.7;color:#d6d6d6;\">${cta.message}</p>
                 ${ctaButton}
                 <p style=\"margin:0;color:#E55125;font-size:14px;line-height:1.6;\">${signoff}<br />support@jdmrushimports.ca</p>
-                ${accountFooter}
               </td>
             </tr>
           </table>
@@ -152,7 +140,7 @@ export async function POST(
   const { data: docket, error: docketError } = await supabase
     .from("dockets")
     .select(
-      "id, status, customer_first_name, customer_last_name, customer_email, report_url_token, questions_url_token"
+      "id, status, customer_first_name, customer_last_name, customer_email, report_url_token, questions_url_token, marcus_questions(question_text, answer_text, answered_at)"
     )
     .eq("id", id)
     .maybeSingle<{
@@ -163,6 +151,7 @@ export async function POST(
       customer_email: string | null;
       report_url_token: string | null;
       questions_url_token: string | null;
+      marcus_questions: { question_text: string | null; answer_text: string | null; answered_at: string | null }[];
     }>();
 
   if (docketError) {
@@ -186,22 +175,16 @@ export async function POST(
   const customerName = [docket.customer_first_name, docket.customer_last_name].filter(Boolean).join(" ") || "there";
   const cta = buildReminderCta({
     status: docket.status,
-    questionsUrlToken: docket.questions_url_token,
+    questionsUrlToken: docket.marcus_questions?.some(
+      q => q.question_text?.trim() && !q.answer_text?.trim() && !q.answered_at
+    ) ? docket.questions_url_token?.trim() || null : null,
     reportUrlToken: docket.report_url_token,
   });
-  const accountRegisterUrl =
-    cta.kind === "questions"
-      ? buildAccountRegisterUrl({
-          email: docket.customer_email,
-          nextPath: docket.questions_url_token ? `/questions/${docket.questions_url_token}` : "/account",
-        })
-      : null;
   const recipientEmail = devMode ? adminEmail : docket.customer_email;
   const subject = "Following up on your JDM request";
   const html = buildReminderEmailHtml({
     customerName,
     cta,
-    accountRegisterUrl,
     devMode,
     originalRecipient: docket.customer_email,
   });
@@ -212,11 +195,7 @@ export async function POST(
     ? cta.kind === "questions"
       ? `\n\nAnswer these: ${cta.buttonUrl}`
       : `\n\n${cta.buttonLabel} ${cta.buttonUrl}`
-    : "\n\nReply to this email and we will follow up right away.";
-  const accountFooterText =
-    cta.kind === "questions" && accountRegisterUrl
-      ? `\n\n${renderAccountUpsellEmailTextFooter({ registerUrl: accountRegisterUrl })}`
-      : "";
+    : "\n\nReply to this email and we’ll follow up.";
   const signoff = cta.kind === "questions" ? "Adam" : "Adam & the JDM Rush Team";
 
   try {
@@ -225,7 +204,7 @@ export async function POST(
       to: recipientEmail,
       subject,
       html,
-      text: `${textDevPrefix}Hi ${customerName},\n\n${cta.message}${textCta}\n\n${signoff}${accountFooterText}\n\nsupport@jdmrushimports.ca`,
+      text: `${textDevPrefix}Hi ${customerName},\n\n${cta.message}${textCta}\n\n${signoff}\n\nsupport@jdmrushimports.ca`,
     });
 
     if (sendResult.error) {

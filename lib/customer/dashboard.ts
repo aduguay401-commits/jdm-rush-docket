@@ -102,7 +102,6 @@ export type CustomerPortalContext = {
   selectedDocket: CustomerDocket | null;
   latestDocket: CustomerDocket | null;
   customerName: string;
-  unreadCount: number;
 };
 
 const DOCKET_SELECT = [
@@ -147,10 +146,6 @@ function buildLoginRedirect(nextPath: string, message?: string) {
     params.set("message", message);
   }
   return `/account/login?${params.toString()}`;
-}
-
-function hasCustomerAction(docket: CustomerDocket) {
-  return docket.status === "report_sent" || docket.status === "questions_sent";
 }
 
 export function getDocketIdParam(searchParams: Record<string, string | string[] | undefined> | undefined) {
@@ -201,7 +196,6 @@ export async function getCustomerPortalContext({
 
   const nameFromDocket = latestDocket?.customer_first_name?.trim() || null;
   const customerName = getNameFromMetadata(session.user) ?? nameFromDocket ?? "there";
-  const unreadCount = dockets.filter(hasCustomerAction).length;
 
   return {
     user: session.user,
@@ -209,7 +203,6 @@ export async function getCustomerPortalContext({
     selectedDocket,
     latestDocket,
     customerName,
-    unreadCount,
   };
 }
 
@@ -275,15 +268,6 @@ export function getCardStatus(docket: CustomerDocket): {
   if (docket.status === "report_sent") {
     return {
       statusLabel: "Report ready — action needed",
-      statusColor: "orange",
-      activeSection: 1,
-      progressLabel: "Research stage",
-    };
-  }
-
-  if (docket.status === "questions_sent") {
-    return {
-      statusLabel: "Questions waiting for you",
       statusColor: "orange",
       activeSection: 1,
       progressLabel: "Research stage",

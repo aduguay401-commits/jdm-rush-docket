@@ -2,7 +2,6 @@ import { AccountHeader } from "@/app/account/_components/header";
 import { EmptyState, PageShell, StatusPill } from "@/app/account/_components/garage-ui";
 import {
   getCustomerPortalContext,
-  getDocketHref,
   getDocketInvoicesForCustomer,
   getVehicleLabel,
 } from "@/lib/customer/dashboard";
@@ -28,15 +27,12 @@ export default async function InvoicesPage({ params }: { params: Promise<{ id: s
   });
   const docket = context.selectedDocket!;
   const vehicle = getVehicleLabel(docket);
-  const messagesHref = getDocketHref("/account/messages", docket.id);
   const invoices = await getDocketInvoicesForCustomer(docket.id);
 
   return (
     <div className="min-h-screen bg-[#111111] text-white">
       <AccountHeader
         customerName={context.customerName}
-        messagesHref={messagesHref}
-        unreadCount={context.unreadCount}
         title="Invoices & Receipts"
         backHref={`/account/imports/${encodeURIComponent(docket.id)}`}
         backLabel={`Back to ${vehicle}`}

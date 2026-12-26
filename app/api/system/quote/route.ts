@@ -20,11 +20,6 @@ import {
   renderRushWhatsAppLineHtml,
   renderRushWhatsAppLineText,
 } from "@/lib/rush";
-import {
-  buildAccountRegisterUrl,
-  renderAccountUpsellEmailPanel,
-  renderAccountUpsellEmailTextFooter,
-} from "@/lib/customer/AccountUpsell";
 import { fetchJPYtoCAD } from "@/lib/exchangeRate";
 import { escapeHtml } from "@/lib/html";
 import {
@@ -302,7 +297,7 @@ export async function POST(request: Request) {
         : "";
 
     // Helper: build email HTML/text bodies.
-    const makeEmailHtml = (nurtureOptInUrl: string | null, accountRegisterUrl: string) => {
+    const makeEmailHtml = (nurtureOptInUrl: string | null) => {
       const nurtureOptInHtml = nurtureOptInUrl
         ? `<div style="background: #151515; border: 1px solid #2a2a2a; padding: 20px; margin: 24px 0;">
     <p style="font-size: 13px; color: #E55125; font-weight: 700; letter-spacing: 0.08em; margin: 0 0 8px 0;">WANT US TO KEEP LOOKING?</p>
@@ -319,7 +314,6 @@ export async function POST(request: Request) {
     <p style="color: #888888; font-size: 12px; line-height: 1.6; margin: 0;">By confirming, you agree to receive weekly vehicle match emails from ${escapeHtml(CASL_SENDER_IDENTITY)}. Unsubscribe anytime with one click.</p>
   </div>`
         : "";
-      const accountUpsellHtml = renderAccountUpsellEmailPanel({ registerUrl: accountRegisterUrl });
 
       return `<div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; background: #0d0d0d; color: #ffffff; padding: 40px 32px; border-radius: 12px;">
   ${devModeBannerHtml}
@@ -353,8 +347,6 @@ export async function POST(request: Request) {
 
   ${nurtureOptInHtml}
 
-  ${accountUpsellHtml}
-
   <hr style="border: 0; border-top: 1px solid #2a2a2a; margin: 30px 0;" />
 
   <p style="color: #888888; font-size: 13px; line-height: 1.6; margin: 0 0 12px 0;">
@@ -365,7 +357,7 @@ export async function POST(request: Request) {
   </p>
 
   <p style="color: #cccccc; font-size: 15px; line-height: 1.7; margin: 0 0 12px 0;">
-    Ready to move forward? Reply to this email and we'll get the ball rolling.
+    Questions or ready to buy? Reply to this email.
   </p>
   <p style="color: #cccccc; font-size: 15px; line-height: 1.7; margin: 0 0 12px 0;">
     ${renderRushWhatsAppLineHtml()}
@@ -429,10 +421,6 @@ export async function POST(request: Request) {
       );
     }
 
-    const accountRegisterUrl = buildAccountRegisterUrl({
-      email: customerOriginalEmail,
-      nextPath: "/account",
-    });
     const weekly = process.env.WEEKLY_MATCHES_ENABLED === "true";
     const nurtureOptInEnabled = isNurtureOptInEnabled() || weekly;
     let nurtureOptInUrl: string | null = null;
@@ -491,12 +479,11 @@ export async function POST(request: Request) {
     }
 
     // ── 10. Send email ───────────────────────────────────────────────
-    const htmlBody = makeEmailHtml(nurtureOptInUrl, accountRegisterUrl);
+    const htmlBody = makeEmailHtml(nurtureOptInUrl);
 
     const nurtureOptInText = nurtureOptInUrl
       ? `\nSend me up to 3 similar vehicles from Japan each week: ${nurtureOptInUrl}\nConfirming signs you up for weekly vehicle match emails from ${CASL_SENDER_IDENTITY}. You can unsubscribe anytime with one click.\n`
       : "";
-    const accountUpsellText = renderAccountUpsellEmailTextFooter({ registerUrl: accountRegisterUrl });
 
     const textBody = `${devModeBannerText}Your exact import quote — ${vehicleLabel}
 
@@ -515,9 +502,8 @@ What's included:
 
 ⚠️ This estimate is calculated at today's exchange rate of ${exchange.rate.toFixed(4)} JPY/CAD (Bank of Canada, ${exchange.date}). Final amounts may vary slightly based on the exchange rate at time of purchase and any changes in import fees. Duty classification for Japanese makes (0%) is based on Canada's tariff schedule and is our best assessment — not a legal guarantee.
 ${nurtureOptInText}
-${accountUpsellText}
 
-Ready to move forward? Reply to this email and we'll get the ball rolling.
+Questions or ready to buy? Reply to this email.
 
 ${renderRushWhatsAppLineText()}
 

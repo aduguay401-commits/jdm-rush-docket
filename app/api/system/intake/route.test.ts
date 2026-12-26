@@ -22,12 +22,11 @@ vi.mock('@/lib/exchangeRate', () => ({ fetchJPYtoCAD: mocks.fetchJPYtoCAD }));
 vi.mock('@/lib/supabase/server', () => ({ createServerClient: mocks.createServerClient }));
 vi.mock('@/lib/urls', () => ({
   getAppBaseUrl: () => 'https://example.invalid',
-  getCustomerHomeBaseUrl: () => 'https://example.invalid/customer',
+  getNurtureOptInUrl: () => 'https://example.invalid/weekly',
 }));
-vi.mock('@/lib/customer/AccountUpsell', () => ({
-  buildAccountRegisterUrl: () => 'https://example.invalid/register',
-  renderAccountUpsellEmailFooter: () => '',
-  renderAccountUpsellEmailTextFooter: () => '',
+vi.mock('@/lib/rushLead', () => ({
+  postLeadToRush: async () => null,
+  rushWillEmail: () => false,
 }));
 vi.mock('@/lib/intake/guardrails', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/intake/guardrails')>(),
@@ -38,6 +37,7 @@ vi.mock('@/lib/intake/guardrails', async (importOriginal) => ({
 }));
 
 import { POST } from './route';
+import { POST as quote } from '../quote/route';
 
 const docketId = '11111111-2222-4333-8444-555555555555';
 function intakeRequest(payload: Record<string, unknown> = {}, authenticated = true) {
@@ -85,9 +85,13 @@ beforeEach(() => {
   mocks.createServerClient.mockReturnValue({
     from: (table: string) => {
       if (table === 'dockets') return {
-        select: () => ({ limit: async () => ({ error: null }) }),
+        select: () => ({
+          limit: async () => ({ error: null }),
+          eq: async () => ({ data: [{ marketing_unsubscribe_token: 'test-weekly' }], error: null }),
+        }),
         insert: mocks.insertDocket,
       };
+      if (table === 'lead_saved_searches') return { insert: async () => ({ error: null }) };
       if (table === 'email_log') return { insert: mocks.insertEmailLog };
       throw new Error(`Unexpected database table: ${table}`);
     },
@@ -99,6 +103,30 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
+});
+
+describe('customer receipts', () => {
+  it.each(['intake', 'quote'])('keeps %s replies in the email thread', async (source) => {
+    vi.stubEnv('NURTURE_OPTIN_ENABLED', 'true');
+    vi.stubEnv('WEEKLY_MATCHES_ENABLED', 'false');
+    const response = source === 'intake' ? await POST(intakeRequest()) : await quote(
+      new Request('https://example.invalid/api/system/quote', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: 'qa@example.invalid', make: 'Honda', model: 'Acty',
+          vehiclePriceJPY: 950000, destinationCity: 'Winnipeg',
+        }),
+      }),
+    );
+    expect(response.status).toBe(200);
+    const receipt = mocks.sendEmail.mock.calls.find(([mail]) => mail.to === 'qa@example.invalid')?.[0];
+    for (const body of [receipt?.html, receipt?.text]) {
+      expect(body).toMatch(/reply to this email/i);
+      expect(body).toMatch(/Honda Acty/i);
+      expect(body).not.toMatch(/register|create an account|answer these|\/(questions|account|customer)\//i);
+      if (source === 'quote') expect(body).toContain('https://example.invalid/weekly');
+    }
+  });
 });
 
 describe('intake POST saved-lead receipt integration', () => {

@@ -7,7 +7,6 @@ import CustomerCommunicationTimeline, {
   type TimelineMarcusQuestion,
 } from "@/components/CustomerCommunicationTimeline";
 import MarkdownMessage from "@/components/MarkdownMessage";
-import { AccountUpsellPanel } from "@/lib/customer/AccountUpsell";
 import type { CustomerHomeBaseStatusCopy } from "@/lib/customer/homeBaseStatusCopy";
 
 type Question = {
@@ -31,7 +30,6 @@ type HomeBaseDocket = {
 };
 
 type CustomerQuestionsClientProps = {
-  accountRegisterUrl: string;
   allMarcusQuestions: TimelineMarcusQuestion[];
   askEndpoint: string;
   customerQuestions: TimelineCustomerQuestion[];
@@ -144,7 +142,6 @@ function ChevronIcon({ isExpanded }: { isExpanded: boolean }) {
 }
 
 export function CustomerQuestionsClient({
-  accountRegisterUrl,
   allMarcusQuestions,
   askEndpoint,
   customerQuestions,
@@ -438,7 +435,6 @@ export function CustomerQuestionsClient({
             </section>
           ) : null}
 
-          {answersSubmitted ? <AccountUpsellPanel registerUrl={accountRegisterUrl} /> : null}
 
           <section className="border border-white/[0.08] bg-black transition hover:border-[#E55125]/35">
             <button

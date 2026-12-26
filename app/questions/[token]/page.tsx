@@ -6,7 +6,6 @@ import type {
   TimelineCustomerQuestion,
   TimelineMarcusQuestion,
 } from "@/components/CustomerCommunicationTimeline";
-import { buildAccountRegisterPath } from "@/lib/customer/AccountUpsell";
 import { getCustomerHomeBaseStatusCopy } from "@/lib/customer/homeBaseStatusCopy";
 import { createServerClient } from "@/lib/supabase/server";
 import { getCustomerReportUrl } from "@/lib/urls";
@@ -80,14 +79,9 @@ export default async function CustomerQuestionsPage({ params }: CustomerQuestion
   const shouldShowQuestionForm = (statusCopy.showQuestionForm || unansweredQuestions.length > 0) && unansweredQuestions.length > 0;
   const reportUrl =
     statusCopy.showReportLink && docket.report_url_token ? getCustomerReportUrl(docket.report_url_token) : null;
-  const accountRegisterUrl = buildAccountRegisterPath({
-    email: docket.customer_email,
-    nextPath: `/questions/${encodeURIComponent(token)}`,
-  });
 
   return (
     <CustomerQuestionsClient
-      accountRegisterUrl={accountRegisterUrl}
       askEndpoint={`/api/customer/questions/${token}/ask`}
       customerQuestions={customerQuestions ?? []}
       docket={docket}

@@ -1,6 +1,6 @@
 import { AccountHeader } from "@/app/account/_components/header";
 import { EmptyState, ImportCard, PageShell } from "@/app/account/_components/garage-ui";
-import { getCustomerPortalContext, getDocketHref, getVehicleLabel, type CustomerDocket } from "@/lib/customer/dashboard";
+import { getCustomerPortalContext, getVehicleLabel, type CustomerDocket } from "@/lib/customer/dashboard";
 
 function isCompletedDocket(docket: CustomerDocket) {
   const status = docket.status?.toLowerCase() ?? "";
@@ -9,15 +9,12 @@ function isCompletedDocket(docket: CustomerDocket) {
 
 export default async function CompletedPurchasesPage() {
   const context = await getCustomerPortalContext({ nextPath: "/account/completed" });
-  const messagesHref = getDocketHref("/account/messages", context.latestDocket?.id);
   const completed = context.dockets.filter(isCompletedDocket);
 
   return (
     <div className="min-h-screen bg-[#111111] text-white">
       <AccountHeader
         customerName={context.customerName}
-        messagesHref={messagesHref}
-        unreadCount={context.unreadCount}
         title="My Completed Purchases"
         backHref="/account"
         backLabel="Back to My JDM Garage"
