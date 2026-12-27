@@ -1,4 +1,12 @@
 # Progress
+
+## 2026-12-26 — Weekly Matches live integration test
+
+Verified the production relay, the Rush Agent qualification instructions, Langflow health, and ASNET health from the relay host. A temporary loopback connection over verified SSH connected the local Docket inventory adapter to Tokyo. The initial Toyota Chaser query returned 50 rows. A two-page recheck took 54 seconds and repeated the same page. Ranking removed duplicates. Three estimates to Winnipeg matched the calculator at the December 24 Bank of Canada JPY rate. A single internal preview using those listings and disabled actions reached Adam's inbox from support. No trial, customer contact, Marcus mail, production configuration change or deployment.
+
+- lib/inventory/japanStock.ts and lib/nurture/weeklyInventory.ts add a caller-specific freshness limit, skip listings under negotiation and allow longer searches. The weekly flow uses a conservative 72-hour limit pending an agreed feed refresh schedule. The public pricing feed behaviour is unchanged.
+- lib/nurture/weekly.ts reserves more runtime for supplier verification. lib/nurture/weeklyInventory.test.ts covers stale and undated feeds and negotiation status. 570 tests, type check, isolated build and trial browser checks passed. Lint had 11 existing warnings and no errors.
+- ISSUES.md and PIPELINE.md record rollout blockers. Delivery stays disabled.
 ## 2026-12-26 — Marketing address confirmed
 
 Adam confirmed the sender address in lib/nurture/consent.ts. The Find My JDM trial invitation in app/api/system/intake/route.ts now includes the shared identity in HTML and plain text. The paired route.test.ts checks both forms and both formats. ISSUES.md and PIPELINE.md record the decision. No delivery or release settings changed. All 567 tests, type checking, isolated production build and mobile and desktop confirmation checks passed. Lint reported 11 existing warnings and no errors.

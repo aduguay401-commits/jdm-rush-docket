@@ -1,8 +1,12 @@
 # Issues
 
+## 2026-12-26 · Live Weekly Matches findings
+
+Verified Langflow V1 and one internal SMTP delivery. Block public release until the Japan Stock source is current, ASNET pagination is corrected or verified, and a permanent private integration is available to the production application. The default inventory object was last modified December 6. Do not refresh its timestamp without refreshing inventory. The ASNET recheck repeated the first 50 rows. Validate distinct page contents and check Japanese trim and transmission labels in the email. Weekly reply discovery remains off. Validate the enquiry round trip with an approved test identity before activating. No trial or campaign was started.
+
 ## 2026-12-26 · Trial release checks
 
-Weekly campaigns and check-ins remain off. Adam confirmed the mailing address on December 26. Verify the deployment schedule and runtime support, current account/duplicate suppression records, complaint and bounce ingestion, provider health, supplier completeness, SMTP acceptance and reply discovery before customer release. Recheck Langflow on the trusted host. Live SSH verification was unavailable during local commissioning. No live recipient test has run. Keep Marcus handover emails disabled. Halifax needs manual pricing and has no automated trial action. Anonymous identity deduplication uses normalized email. Linking a customer account also limits repeat trials when the customer ID is already known. Reconcile prior aliases manually. Review retention of minimal eligibility and suppression records before erasure requests. Subscription payments and SMS remain future work.
+Weekly campaigns and check-ins remain off. Adam confirmed the mailing address on December 26. Verify the deployment schedule and runtime support, current account/duplicate suppression records, complaint and bounce ingestion, provider health, supplier completeness, SMTP acceptance and reply discovery before customer release. Langflow verification and the first Adam-only inbox test were completed during the subsequent integration check. Keep Marcus handover emails disabled. Halifax needs manual pricing and has no automated trial action. Anonymous identity deduplication uses normalized email. Linking a customer account also limits repeat trials when the customer ID is already known. Reconcile prior aliases manually. Review retention of minimal eligibility and suppression records before erasure requests. Subscription payments and SMS remain future work.
 
 ## 2026-12-26 · Garage transition
 

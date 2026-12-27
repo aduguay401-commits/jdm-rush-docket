@@ -48,6 +48,7 @@ function makeJapanStockRow(overrides: Record<string, unknown> = {}) {
   };
 }
 
+const freshHeaders = () => new Headers({"last-modified":new Date().toUTCString()});
 const JS_INVENTORY_URL_PATTERN = /r2\.dev\/inventory\.json/;
 const ASNET_SEARCH_URL_PATTERN = /test-asnet-url.*\/search/;
 
@@ -92,7 +93,7 @@ function buildFetchMock(
     if (JS_INVENTORY_URL_PATTERN.test(urlStr)) {
       return {
         ok: true,
-        json: async () => japanStockRows,
+        headers: freshHeaders(), json: async () => japanStockRows,
       };
     }
 
@@ -440,7 +441,7 @@ describe("inventory()", () => {
       .fn()
       .mockImplementation(async (url: string) => {
         if (JS_INVENTORY_URL_PATTERN.test(String(url))) {
-          return { ok: true, json: async () => [makeJapanStockRow()] };
+          return { ok: true, headers:freshHeaders(), json: async () => [makeJapanStockRow()] };
         }
         throw new Error("Network error");
       });
@@ -505,7 +506,7 @@ describe("inventory()", () => {
       asnetResponse([{}]), asnetResponse([null]), null,
     ]) {
       vi.stubGlobal("fetch", async (url:string) => ({
-        ok:true, json: async () => JS_INVENTORY_URL_PATTERN.test(url) ? [] : body,
+        ok:true, headers:freshHeaders(), json: async () => JS_INVENTORY_URL_PATTERN.test(url) ? [] : body,
       }));
       await expect(inventory(BASE_SEARCH, false, true)).rejects.toThrow("incomplete");
     }
@@ -553,6 +554,26 @@ describe("inventory()", () => {
       vi.stubGlobal("fetch", buildFetchMock([], [makeAsnetResult(fields)]));
       await expect(inventory(BASE_SEARCH, false, true)).rejects.toThrow("incomplete");
     }
+  });
+
+  it("skips cars under negotiation without rejecting available cars", async () => {
+    vi.stubGlobal("fetch",buildFetchMock([],[
+      makeAsnetResult({deadline:"商談中"}),makeAsnetResult({exhibition_number:"OTHER"}),
+    ]));
+    const results = await inventory(BASE_SEARCH,true,true);
+    expect(results).toHaveLength(1);
+    expect(results[0].ref).toContain("OTHER");
+  });
+
+  it.each(["", "Sun, 06 Dec 2009 16:04:34 GMT"])("holds campaigns with unverified stock freshness %s", async lastModified => {
+    const mock=buildFetchMock([makeJapanStockRow()],[makeAsnetResult()]);
+    vi.stubGlobal("fetch",async (url:string)=>{
+      const result=await mock(url);
+      if (JS_INVENTORY_URL_PATTERN.test(url)) result.headers=new Headers({"last-modified":lastModified});
+      return result;
+    });
+    await expect(inventory(BASE_SEARCH,false,true)).rejects.toThrow("incomplete");
+    expect((await inventory(BASE_SEARCH)).map(x=>x.source)).toEqual(["asnet"]);
   });
 
   it("holds stale rates and excludes sold and expired units", async () => {

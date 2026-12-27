@@ -109,7 +109,7 @@ export function normalizeJapanStockInventoryRow(
   };
 }
 
-export async function fetchJapanStockInventory(strict = false): Promise<JapanStockInventory> {
+export async function fetchJapanStockInventory(strict = false, maxAgeMs?: number): Promise<JapanStockInventory> {
   const res = await fetch(JAPAN_STOCK_INVENTORY_URL, {
     cache: "no-store",
     ...(strict ? { signal: AbortSignal.timeout(30000) } : {}),
@@ -121,6 +121,12 @@ export async function fetchJapanStockInventory(strict = false): Promise<JapanSto
     );
   }
 
+  if (maxAgeMs !== undefined) {
+    const modified = Date.parse(res.headers.get("last-modified") ?? "");
+    const age = Date.now() - modified;
+    if (!Number.isFinite(age) || age < 0 || age > maxAgeMs)
+      throw new Error("Japan Stock freshness unverified");
+  }
   const data: unknown = await res.json();
   if (!Array.isArray(data)) {
     throw new Error("Japan Stock inventory is not an array");

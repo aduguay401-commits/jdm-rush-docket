@@ -109,6 +109,10 @@ The December 24 build spec calls this Phase 2. The trial replaces the older Mond
 
 Use a clean isolated copy with loopback Supabase fixtures as documented above. Run npm run lint, npm run type-check, npm test and npm run build. Run node scripts/staff-pipeline.mjs and node scripts/free-trial-browser.mjs sequentially. They use ports 3423–3425 and 59979. The trial harness uses OpenSSL and an ephemeral loopback certificate. To test the migration without database access install @electric-sql/pglite@0.6.4 in a temporary npm prefix, copy scripts/free-trial-sql.mjs beside that prefix's node_modules and run the copied module from the Docket root. It builds a disposable database and reapplies the migration.
 
+### Live integration check
+
+The local application reached the production ASNET search service through a temporary encrypted loopback transport. This connection ends with the test process. The deployment still needs an authenticated private integration. Keep the supplier firewall intact. The Japan Stock feed must carry a recent Last-Modified header for Weekly Matches. If missing or older than 72 hours, strict searches hold the edition. Reply checks may use the other source. The internal preview used ASNET only. Do not treat it as proof that the deployed scheduler, reply discovery or automated trial delivery ran.
+
 ### Activation order
 
 1. Adam confirmed 11 Humboldt Ave, Winnipeg, MB R3B 0S5, Canada on December 26, 2026. Review the message wording, verify the provider mailbox, ensure complaints and permanent bounces populate weekly_suppressions by normalized email and review existing suppression data. Confirm production ASNET and Japan Stock response contracts and inventory pricing against known vehicles. Confirm Vercel supports 15-minute cron and 300-second functions. Keep paid checkout and SMS disabled.

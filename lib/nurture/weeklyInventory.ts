@@ -156,7 +156,7 @@ async function fetchJapanStockListings(
   fxDate: string,
   strict: boolean,
 ): Promise<Listing[]> {
-  const rows = await fetchJapanStockInventory(strict);
+  const rows = await fetchJapanStockInventory(strict, 72 * 3600000);
   return rows
     .filter((row) => row.jpy_fob_price > 0 && matchesSearch(row, search))
     .map((row) => japanStockToListing(row, dest, exchangeRate, fxDate, search));
@@ -321,6 +321,8 @@ function asnetCarToListing(
   const ref = keys.join(":");
   if (car.final_price && /[1-9]/.test(String(car.final_price))) return null;
   if (car.final_price && !/^(?:-|0+)?$/.test(String(car.final_price).trim())) return incomplete();
+  // ASNET also puts a negotiation status in the date column.
+  if (String(car.deadline).trim() === "商談中") return null;
   if (car.deadline && String(car.deadline).trim() !== "-") {
     const date = String(car.deadline).trim().replaceAll("/", "-");
     if (!/^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:?\d{2})?)?$/.test(date))
@@ -413,7 +415,7 @@ async function fetchAsnetListings(
     body: JSON.stringify(payload),
     cache: "no-store",
     redirect: "error",
-    signal: AbortSignal.timeout(45000),
+    signal: AbortSignal.timeout(recheck ? 90000 : 75000),
   });
   if (!resp.ok || resp.status === 206) throw new Error("ASNET unavailable");
 

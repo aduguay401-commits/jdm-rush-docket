@@ -213,7 +213,7 @@ export async function weeklyCron(docketId?: string) {
       { status: 503 },
     );
   // Leave room for the final two supplier calls and SMTP before function timeout.
-  const deadline = Date.now()+145000;
+  const deadline = Date.now()+75000;
   for (const sub of data ?? []) {
     if (Date.now() >= deadline) break;
     try {
