@@ -281,6 +281,7 @@ describe("trial receipts",()=>{
       const receipt=mocks.sendEmail.mock.calls.find(([m])=>m.to==="qa@example.invalid")?.[0];
       for(const part of [receipt.html,receipt.text]){
         expect(part.includes("https://example.invalid/weekly")).toBe(action==="trial");
+        expect(part.includes("11 Humboldt Ave, Winnipeg, MB R3B 0S5, Canada")).toBe(action==="trial");
         expect(part).toContain("/nurture/ready/");
       }
     }

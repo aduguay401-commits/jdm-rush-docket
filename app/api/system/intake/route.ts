@@ -35,6 +35,7 @@ import { sendWhatsAppNotification } from '@/lib/whatsapp'
 import { postLeadToRush, rushWillEmail } from '@/lib/rushLead'
 import { normalizePhoneToE164 } from '@/lib/sms'
 import { getAppBaseUrl, getNurtureOptInUrl } from '@/lib/urls'
+import { CASL_SENDER_IDENTITY } from '@/lib/nurture/consent'
 import { formChoice, receiptAction } from '@/lib/nurture/enroll'
 
 type IntakePayload = {
@@ -518,7 +519,7 @@ export async function POST(request: Request) {
   </p>
   <p style='color: #cccccc; font-size: 15px; line-height: 1.7; margin: 0 0 16px 0;'>
     ${whatsAppLineHtml}
-    ${confirmUrl ? `<br><a style="display:inline-block;color:#F5683A;padding:14px 0;font-weight:bold" href="${escapeHtml(confirmUrl)}">Confirm my 3 free weekly searches</a><br>No card. No renewal. Unsubscribe anytime.` : ''}
+    ${confirmUrl ? `<br><a style="display:inline-block;color:#F5683A;padding:14px 0;font-weight:bold" href="${escapeHtml(confirmUrl)}">Confirm my 3 free weekly searches</a><br>No card. No renewal. Unsubscribe anytime.<br><span style="color:#bdbdbd;font-size:12px">${escapeHtml(CASL_SENDER_IDENTITY)}</span>` : ''}
     ${ready.html}
   </p>
   <p style='color: #cccccc; font-size: 15px; line-height: 1.7; margin: 0 0 28px 0;'>
@@ -546,7 +547,7 @@ Try the Import Calculator: https://www.jdmrushimports.ca/import-calculator
 Questions or changes? Just reply to this email.
 
 ${whatsAppLineText}
-${confirmUrl ? `Confirm my 3 free weekly searches: ${confirmUrl}\nNo card. No renewal. Unsubscribe anytime.` : ''}
+${confirmUrl ? `Confirm my 3 free weekly searches: ${confirmUrl}\nNo card. No renewal. Unsubscribe anytime.\n${CASL_SENDER_IDENTITY}` : ''}
 ${ready.text}
 — Adam
 

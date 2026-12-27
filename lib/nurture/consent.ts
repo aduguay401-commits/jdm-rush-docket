@@ -4,11 +4,9 @@ import { createHash } from "node:crypto";
 
 import { createServerClient } from "@/lib/supabase/server";
 
+// Adam confirmed the mailing address for customer marketing on 2026-12-26.
 export const CASL_SENDER_IDENTITY =
   "JDM Rush Imports Inc. | 11 Humboldt Ave, Winnipeg, MB R3B 0S5, Canada | support@jdmrushimports.ca";
-
-export const CASL_ADDRESS_CONFIRMATION_NOTE =
-  "Postal address from agreement templates; Adam to confirm before broad marketing send.";
 
 type HeaderReader = {
   get(name: string): string | null;

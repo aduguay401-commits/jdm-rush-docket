@@ -1,4 +1,7 @@
 # Progress
+## 2026-12-26 — Marketing address confirmed
+
+Adam confirmed the sender address in lib/nurture/consent.ts. The Find My JDM trial invitation in app/api/system/intake/route.ts now includes the shared identity in HTML and plain text. The paired route.test.ts checks both forms and both formats. ISSUES.md and PIPELINE.md record the decision. No delivery or release settings changed. All 567 tests, type checking, isolated production build and mobile and desktop confirmation checks passed. Lint reported 11 existing warnings and no errors.
 
 ## 2026-12-26 — Free Weekly Matches · feature/free-weekly-matches
 
