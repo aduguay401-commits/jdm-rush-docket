@@ -13,6 +13,7 @@ import {
 } from "@/lib/importCalculator";
 import { fetchJPYtoCAD } from "@/lib/exchangeRate";
 import { approvedPhoto, registerGalleryPhoto } from "./weeklyPhotos";
+import { paintLabel, trimLabel, transmissionCode } from "./listingLabels";
 import { matchesTransmission } from "./rank";
 import type { Listing, Search } from "@/lib/nurture/weeklyTypes";
 
@@ -87,7 +88,7 @@ function photoFromJapanStockRow(row: JapanStockInventoryRow): string | undefined
   if (typeof first === "string" && first.trim().length > 0) return first.trim();
   if (typeof first === "object" && first !== null) {
     const obj = first as Record<string, unknown>;
-    const url = obj.card ?? obj.url ?? obj.src ?? obj.href;
+    const url = obj.src ?? obj.card ?? obj.url ?? obj.href;
     if (typeof url === "string" && url.trim().length > 0) return url.trim();
   }
   return undefined;
@@ -113,7 +114,7 @@ function japanStockToListing(
   return {
     drivetrain: row.drivetrain ?? undefined,
     engine: typeof specs.engine === "string" ? specs.engine : undefined,
-    trim: typeof specs.trim === "string" ? specs.trim : undefined,
+    trim: typeof specs.trim === "string" ? trimLabel(specs.trim) : undefined,
     chassis: typeof specs.chassis === "string" ? specs.chassis : undefined,
     source: "japan_stock",
     ref: row.ref,
@@ -121,7 +122,7 @@ function japanStockToListing(
     make: row.make,
     model: row.model,
     transmission: row.transmission ?? undefined,
-    colour: row.ext_color ?? undefined,
+    colour: paintLabel(row.ext_color ?? undefined),
     km: row.mileage_km ?? undefined,
     condition: gradeToNumber(row.auction_grade),
     available: true,
@@ -150,7 +151,11 @@ async function fetchJapanStockListings(
   const rows = await fetchJapanStockInventory(strict, 72 * 3600000);
   return rows
     .filter((row) => row.jpy_fob_price > 0 && matchesSearch(row, search))
-    .map((row) => japanStockToListing(row, dest, exchangeRate, fxDate, search));
+    .map((row) => {
+      const listing = japanStockToListing(row, dest, exchangeRate, fxDate, search);
+      registerGalleryPhoto(listing,photoFromJapanStockRow(row));
+      return listing;
+    });
 }
 
 // ── ASNET source ──────────────────────────────────────────────────────────────
@@ -340,7 +345,7 @@ function asnetCarToListing(
   if (!makeTxt || !modelTxt || !verifiedLabel(search, makeTxt, modelTxt)) return incomplete();
 
   if (search.transmission) {
-    const trans = (car.transmission ?? "").toLowerCase();
+    const trans = transmissionCode(car.transmission);
     if (trans && !matchesTransmission(search.transmission, trans)) {
       return null;
     }
@@ -350,15 +355,15 @@ function asnetCarToListing(
   return {
     source: "asnet",
     ref,
-    trim: makerLines[2],
+    trim: trimLabel(makerLines[2]),
     engine: typeof car.engine === "string" ? car.engine : undefined,
     drivetrain: typeof car.drivetrain === "string" ? car.drivetrain : undefined,
     chassis: typeof car.chassis === "string" ? car.chassis : undefined,
     year,
     make: search.make,
     model: search.model,
-    transmission: car.transmission || undefined,
-    colour: car.color || undefined,
+    transmission: transmissionCode(car.transmission),
+    colour: paintLabel(car.color),
     km: parseAsnetMileage(car.mileage) ?? undefined,
     condition: gradeToNumber(car.rating ?? null),
     available: true,
@@ -390,13 +395,14 @@ async function fetchAsnetListings(
 
   if (!baseUrl || !apiKey) throw new Error("Missing ASNET configuration");
 
+  if (process.env.DEV_MODE === "false" && new URL(baseUrl).protocol !== "https:")
+    throw new Error("Weekly inventory requires a secure relay");
   const payload: Record<string, unknown> = {
     make: search.make.toUpperCase(),
     model: search.model.toUpperCase(),
     year_max: eligibilityCutoff(dest),
     listing_type: "as_one_price",
-    // The bot caches its last query for 10 min. Expand the second pass so
-    // it refreshes the original page as well as checking another page.
+    // The relay forces a fresh search for the two-page availability check.
     max_pages: recheck ? 2 : 1,
   };
 
@@ -418,12 +424,19 @@ async function fetchAsnetListings(
   }
 
   const listings: Listing[] = [];
+  const seen = new Set<string>();
   for (const car of raw) {
     if (typeof car !== "object" || !car || Array.isArray(car) ||
         typeof car.maker !== "string" || !car.maker.trim() || car.exhibition_number == null) {
       if (strict) throw new Error("Invalid ASNET response");
       continue;
     }
+    const id = [car.corner_id,car.auction_count,car.exhibition_number].join(":");
+    if (seen.has(id)) {
+      if (strict) throw new Error("Repeated inventory result");
+      continue;
+    }
+    seen.add(id);
     const listing = asnetCarToListing(
       car as AsnetCar,
       dest,

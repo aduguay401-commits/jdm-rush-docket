@@ -24,6 +24,7 @@ const NEVER_ELIGIBLE = CURRENT_YEAR - 5;
 
 function makeJapanStockRow(overrides: Record<string, unknown> = {}) {
   return {
+    verified_at: new Date().toISOString(),
     ref: "JS-001",
     url: "https://example.com/js-001",
     year: ALWAYS_ELIGIBLE,
@@ -576,9 +577,36 @@ describe("inventory()", () => {
     expect((await inventory(BASE_SEARCH)).map(x=>x.source)).toEqual(["asnet"]);
   });
 
+  it("refuses to treat duplicate stock entries as distinct options",async()=>{
+    vi.stubGlobal("fetch",buildFetchMock([makeJapanStockRow(),makeJapanStockRow()],[]));
+    await expect(inventory(BASE_SEARCH,true,true)).rejects.toThrow("incomplete");
+  });
+
+  it("rejects repeated pages even if the reported row count matches", async () => {
+    vi.stubGlobal("fetch",buildFetchMock([], [makeAsnetResult(),makeAsnetResult()]));
+    await expect(inventory(BASE_SEARCH,true,true)).rejects.toThrow("incomplete");
+    expect(await inventory(BASE_SEARCH,true)).toHaveLength(1);
+  });
+
+  it("requires per-car verification even after a recent file upload", async () => {
+    for (const verified_at of [undefined,"2001-01-01","2100-01-01","invalid"]) {
+      vi.stubGlobal("fetch",buildFetchMock([makeJapanStockRow({verified_at})],[]));
+      await expect(inventory(BASE_SEARCH,true,true)).rejects.toThrow("incomplete");
+    }
+  });
+
+  it("normalizes Japanese trim and paint labels without guessing seller notes",async()=>{
+    vi.stubGlobal("fetch",buildFetchMock([], [makeAsnetResult({
+      maker:"トヨタ\nチェイサー\nツアラーＶ、純正リアスポイラー",color:"ブラック 色替有",transmission:"FAT"
+    })]));
+    const rows=await inventory({...BASE_SEARCH,transmission:"Automatic"},true,true);
+    expect(rows[0]).toMatchObject({trim:"Tourer V",colour:"Black (colour changed)",transmission:"AT"});
+    expect(rank({...BASE_SEARCH,trim:"Tourer V"},rows,[])).toHaveLength(1);
+  });
+
   it("holds stale rates and excludes sold and expired units", async () => {
     vi.stubGlobal("fetch", buildFetchMock([], [makeAsnetResult({final_price:"1,750"}),
-      makeAsnetResult({deadline:"2020/01/02 09:00"})]));
+      makeAsnetResult({exhibition_number:"EX-EXPIRED",deadline:"2020/01/02 09:00"})]));
     vi.mocked(fetchJPYtoCAD).mockResolvedValueOnce({ date:"2000-01-01", rate:0.009 });
     await expect(inventory(BASE_SEARCH, false, true)).rejects.toThrow("Stale");
     expect(await inventory(BASE_SEARCH, true, true)).toEqual([]);

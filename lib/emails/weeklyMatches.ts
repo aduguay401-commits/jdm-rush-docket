@@ -1,5 +1,6 @@
 import "server-only";
 
+import { transmissionLabel } from "@/lib/nurture/listingLabels";
 import { escapeHtml } from "@/lib/html";
 import { CASL_SENDER_IDENTITY } from "@/lib/nurture/consent";
 import type { Search, Snapshot } from "@/lib/nurture/weeklyTypes";
@@ -74,7 +75,7 @@ function toCard(match: Snapshot, index: number): Card {
     rank: index + 1,
     label,
     deviations: match.deviations?.length ? "Close match · " + match.deviations.map(clean).join(" · ") : "",
-    details: [clean(match.colour), clean(match.transmission), km].filter(Boolean).join(" · "),
+    details: [clean(match.colour), transmissionLabel(match.transmission), km].filter(Boolean).join(" · "),
     estimate: `Estimated $${Math.round(match.deliveredCad).toLocaleString("en-CA")} CAD delivered to ${clean(match.destination)}`,
     basis: clean(match.basis),
     reference,

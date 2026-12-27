@@ -1,5 +1,15 @@
 # Progress
 
+## 2026-12-27 — Weekly inventory reliability
+
+Local implementation and isolated validation complete. Full local feed run in progress. No public inventory changes, deployment, delivery or subscription changes.
+
+- lib/inventory/japanStock.ts checks per-record age and the dedicated feed URL for Weekly Matches. lib/nurture/weeklyInventory.ts rejects duplicate supplier results and requires HTTPS in live mode. lib/nurture/weeklyPhotos.ts handles reference-matched stock originals without customer-facing supplier links.
+- lib/nurture/listingLabels.ts and lib/emails/weeklyMatches.ts map supported Japanese trim, colour and gearbox codes into English while preserving known repaint disclosures. Unrecognized seller prose is omitted.
+- lib/nurture/listingLabels.test.ts, weeklyInventory.test.ts and weeklyPhotos.test.ts cover the new paths. PIPELINE.md and ISSUES.md document the deployment order and outstanding verification.
+
+594 unit tests, type checking, isolated production build and mobile and desktop staff and trial suites passed. Lint reported 11 existing warnings. Four loopback relay requests used captured search data and validated three fresh stock photos and English output. Tokyo pagination returned 50 plus 17 distinct listings in a separate isolated live test. Companion commits are asnet-research-bot 001ada9, rush-relay 6611446 and beforward-weekly-stock ee1a815.
+
 ## 2026-12-27 — Housekeeping controls, support mailbox monitoring and exceptions
 
 Implemented and tested on feature/free-weekly-matches. No live changes or notifications. The support account returned an unusable quota reading. The read-only size scan measured 31,389,451 bytes across All Mail, Trash and Spam. No message bodies were requested.

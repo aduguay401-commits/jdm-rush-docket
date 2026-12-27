@@ -5,7 +5,7 @@ December 27 update. Cleanup, exception alerts and mailbox size checks are implem
 
 ## 2026-12-26 · Live Weekly Matches findings
 
-Verified Langflow V1 and one internal SMTP delivery. Block public release until the Japan Stock source is current, ASNET pagination is corrected or verified, and a permanent private integration is available to the production application. The default inventory object was last modified December 6. Do not refresh its timestamp without refreshing inventory. The ASNET recheck repeated the first 50 rows. Validate distinct page contents and check Japanese trim and transmission labels in the email. Weekly reply discovery remains off. Validate the enquiry round trip with an approved test identity before activating. No trial or campaign was started.
+December 27 update. Tokyo pagination passed in an isolated live test. The deployed bot is unchanged. Three newly scraped listings and images passed a Docket integration test. The clean full catalog validation job started locally under jdm-weekly-stock-validation.service. Check completion and row count before publication. Production relay SSH host identity verification remains outstanding. Release requires deploying the gateway and bot, activating the dedicated verified feed, and testing availability, reply discovery and the existing consent and release gates. Keep all delivery flags off.
 
 ## 2026-12-26 · Trial release checks
 

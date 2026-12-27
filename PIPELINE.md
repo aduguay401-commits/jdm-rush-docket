@@ -123,7 +123,7 @@ Docket history reads sent campaigns for one record in batches of 50. View Matche
 
 ### Listing photos
 
-Each emailed option requires one distinct inline JPEG or PNG. ASNET gallery URLs stay on the server. For Japan Stock, configure WEEKLY_PHOTO_ORIGINS with comma-separated approved HTTPS origins before enabling delivery. Verify the feed and its photo hosts together.
+Each emailed option requires one distinct inline JPEG or PNG. The private gallery and reference-matched Japan Stock originals stay on the server. Verify approval to use supplier photographs before release. WEEKLY_PHOTO_ORIGINS is for additional approved image hosting origins. Unknown Japanese seller comments are omitted. Only supported trim, colour and gearbox labels are translated.
 
 The sender checks up to nine ranked candidates to fill three slots. Missing, invalid or duplicate images skip that option. If candidates exist but none have usable photos, hold the email without consuming a trial delivery.
 
@@ -133,7 +133,9 @@ Use a clean isolated copy with loopback Supabase fixtures as documented above. R
 
 ### Live integration check
 
-The local application reached the production ASNET search service through a temporary encrypted loopback transport. This connection ends with the test process. The deployment still needs an authenticated private integration. Keep the supplier firewall intact. The Japan Stock feed must carry a recent Last-Modified header for Weekly Matches. If missing or older than 72 hours, strict searches hold the edition. Reply checks may use the other source. The internal preview used ASNET only. Do not treat it as proof that the deployed scheduler, reply discovery or automated trial delivery ran.
+The December 27 isolated Tokyo test verified 67 distinct Chasers across two pages. The production service still needs asnet-research-bot 001ada9. The Rush relay adapter in 6611446 is opt-in. Configure the relay with a dedicated WEEKLY_RELAY_KEY and the restricted Tokyo connection as documented in rush-relay/README.md. Set WEEKLY_ASNET_URL to https://rush.jdmrushimports.ca/webhook/weekly and WEEKLY_ASNET_KEY to the relay key. Keep the upstream key off Docket. Test on the deployed hosts before enabling delivery. An incomplete response or duplicate listing holds a strict search.
+
+Use the isolated scraper from beforward-weekly-stock ee1a815. Check the complete local run before publishing the separate weekly/inventory.json key or enabling its timer. Set WEEKLY_STOCK_URL to that feed's HTTPS URL. The website feed stays independent. Each row needs a verified_at timestamp. Both the file and the rows must be no older than 72 hours. Copying the website inventory into this file will fail verification. Never advance a timestamp to force a send. Test a real enquiry and confirm that the reference and available vehicle agree before launch.
 
 ### Activation order
 

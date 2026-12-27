@@ -25,6 +25,12 @@ const maxBytes = 1_500_000;
 const gallery = "https://imgl.asnet2.com";
 
 export function registerGalleryPhoto(listing: Listing, thumb?: string) {
+  if (listing.source === "japan_stock" && thumb) {
+    const match = thumb.match(/^https:\/\/image-cdn\.beforward\.jp\/large\/\d+\/\d+\/([a-z0-9]+)_[a-z0-9]+\.jpe?g$/i);
+    if (match && match[1].toUpperCase() === listing.ref.toUpperCase())
+      privatePhotos.set(listing,thumb);
+    return;
+  }
   if (
     listing.source !== "asnet" ||
     !thumb ||
@@ -49,7 +55,7 @@ async function download(listing: Listing) {
     redirect: "error",
     cache: "no-store",
     signal: AbortSignal.timeout(6000),
-    headers: internal ? { Referer: "https://www.asnet.jp/" } : {},
+    headers: internal && listing.source === "asnet" ? { Referer: "https://www.asnet.jp/" } : {},
   });
   if (
     response.status !== 200 ||

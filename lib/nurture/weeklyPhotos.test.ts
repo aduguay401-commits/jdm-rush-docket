@@ -54,3 +54,15 @@ it("refuses an untrusted URL and never substitutes another car's image", async (
   );
   expect(fetch).not.toHaveBeenCalled();
 });
+
+it("only embeds Japan Stock originals with a matching stock reference",async()=>{
+  const row={...car("CD123"),source:"japan_stock" as const};
+  const get=vi.fn(async()=>new Response(fixture));
+  vi.stubGlobal("fetch",get);
+  registerGalleryPhoto(row,"https://image-cdn.beforward.jp/large/202612/123/CD124_ab.jpg");
+  await expect(illustratedMatches([row],[row])).rejects.toThrow();
+  expect(get).not.toHaveBeenCalled();
+  registerGalleryPhoto(row,"https://image-cdn.beforward.jp/large/202612/123/CD123_ab.jpg");
+  expect(await illustratedMatches([row],[row])).toHaveLength(1);
+  expect(JSON.stringify(row)).not.toContain("beforward");
+});

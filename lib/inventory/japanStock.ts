@@ -110,7 +110,9 @@ export function normalizeJapanStockInventoryRow(
 }
 
 export async function fetchJapanStockInventory(strict = false, maxAgeMs?: number): Promise<JapanStockInventory> {
-  const res = await fetch(JAPAN_STOCK_INVENTORY_URL, {
+  const url = maxAgeMs === undefined ? JAPAN_STOCK_INVENTORY_URL :
+    process.env.WEEKLY_STOCK_URL || JAPAN_STOCK_INVENTORY_URL;
+  const res = await fetch(url, {
     cache: "no-store",
     ...(strict ? { signal: AbortSignal.timeout(30000) } : {}),
   });
@@ -132,6 +134,20 @@ export async function fetchJapanStockInventory(strict = false, maxAgeMs?: number
     throw new Error("Japan Stock inventory is not an array");
   }
 
+  // Republishing an old or merged catalog must never renew its listings.
+  if (maxAgeMs !== undefined) {
+    const now = Date.now();
+    const seenRefs = new Set<string>();
+    if (process.env.WEEKLY_STOCK_URL && !data.length) throw new Error("Empty weekly stock feed");
+    for (const item of data) {
+      const ref = isRecord(item) ? asString(item.ref)?.toUpperCase() : null;
+      if (strict && (!ref || seenRefs.has(ref))) throw new Error("Unverified stock reference");
+      if (ref) seenRefs.add(ref);
+      const seen = isRecord(item) && typeof item.verified_at === "string" ? Date.parse(item.verified_at) : NaN;
+      if (!Number.isFinite(seen) || seen > now || now-seen > maxAgeMs)
+        throw new Error("Listing freshness unverified");
+    }
+  }
   const rows = data
     .filter(isRecord)
     .map((row) => normalizeJapanStockInventoryRow(row))
