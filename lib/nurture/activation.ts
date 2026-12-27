@@ -4,6 +4,7 @@ import { load } from "@/lib/pipeline/store";
 import { createServerClient } from "@/lib/supabase/server";
 import { isNurtureTokenShape } from "./consent";
 import { weeklyDestination } from "./weeklyInventory";
+import { deliveryIssues } from "./deliveryConfig.mjs";
 import { trialEnabled } from "./trial";
 import { routingMode } from "@/lib/pipeline/leadRouting";
 
@@ -12,15 +13,7 @@ export function trialAvailable() {
     trialEnabled() &&
     routingMode() === "live" &&
     process.env.WEEKLY_DELIVERY_ENABLED === "true" &&
-    process.env.DEV_MODE === "false" &&
-    process.env.NEXT_PUBLIC_APP_URL?.startsWith("https://") &&
-    (process.env.WEEKLY_READY_SECRET?.trim().length ?? 0) >= 32 &&
-    !!(
-      process.env.SMTP_USER &&
-      process.env.SMTP_PASS &&
-      process.env.WEEKLY_ASNET_URL &&
-      process.env.WEEKLY_ASNET_KEY
-    )
+    deliveryIssues(process.env).length === 0
   );
 }
 

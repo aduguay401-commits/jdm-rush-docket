@@ -127,8 +127,11 @@ const server = spawn(
       WEEKLY_READY_SECRET: "x".repeat(40),
       SMTP_USER: "fixture",
       SMTP_PASS: "fixture",
-      WEEKLY_ASNET_KEY: "fixture",
-      WEEKLY_ASNET_URL: origin,
+      WEEKLY_ASNET_KEY: "f".repeat(40),
+      WEEKLY_ASNET_URL: publicOrigin,
+      WEEKLY_STOCK_URL: publicOrigin + "/weekly/inventory.json",
+      WEEKLY_PHOTO_ORIGINS: publicOrigin,
+      CRON_SECRET: "fixture-cron",
     },
   },
 );

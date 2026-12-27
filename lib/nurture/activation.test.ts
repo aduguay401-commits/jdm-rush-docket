@@ -60,13 +60,16 @@ beforeEach(() => {
   ])
     vi.stubEnv(key, "true");
   for (const key of [
-    "WEEKLY_ASNET_URL",
     "WEEKLY_ASNET_KEY",
     "SMTP_USER",
     "SMTP_PASS",
     "WEEKLY_READY_SECRET",
   ])
     vi.stubEnv(key, "x".repeat(40));
+  vi.stubEnv("WEEKLY_ASNET_URL", "https://relay.example.test/weekly");
+  vi.stubEnv("WEEKLY_STOCK_URL", "https://photos.example.test/weekly/inventory.json");
+  vi.stubEnv("WEEKLY_PHOTO_ORIGINS", "https://photos.example.test");
+  vi.stubEnv("CRON_SECRET", "fixture-cron");
   vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://example.test");
   vi.stubEnv("DEV_MODE", "false");
   vi.stubEnv("PIPELINE_QUALIFICATION_MODE", "live");
@@ -105,5 +108,23 @@ it("does not start when delivery is disabled, recipient changed or destination u
 it("does not schedule rejected claims", async () => {
   f.rpc.mockResolvedValue({ data: false });
   expect((await submit()).headers.get("location")).toContain("error=1");
+  expect(f.after).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["WEEKLY_STOCK_URL", ""],
+  ["WEEKLY_STOCK_URL", "http://feed.example.test/stock.json"],
+  ["WEEKLY_PHOTO_ORIGINS", "https://photos.example.test/inventory"],
+  ["WEEKLY_ASNET_KEY", "short"],
+  ["WEEKLY_ASNET_URL", "https://user:password@example.test"],
+  ["CRON_SECRET", "  "],
+  ["VERCEL_ENV", "preview"],
+  ["NEXT_PUBLIC_APP_URL", "https://example.test/path"],
+])("holds trial enrolment when %s is unusable", async (key, value) => {
+  vi.stubEnv(key, value);
+  expect(await readOffer(token)).toBeNull();
+  await submit();
+  expect(f.load).not.toHaveBeenCalled();
+  expect(f.rpc).not.toHaveBeenCalled();
   expect(f.after).not.toHaveBeenCalled();
 });

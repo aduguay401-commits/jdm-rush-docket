@@ -644,3 +644,19 @@ describe("inventory()", () => {
     expect(await inventory(BASE_SEARCH, true, true)).toEqual([]);
   });
 });
+
+it("holds partial stock downloads even if the response contains valid rows", async () => {
+  const get = buildFetchMock([makeJapanStockRow()], [makeAsnetResult()]);
+  vi.stubEnv("WEEKLY_ASNET_URL", "http://test-asnet-url:8765");
+  vi.stubEnv("WEEKLY_ASNET_KEY", "test-key");
+  vi.stubGlobal("fetch", async (url: string) => {
+    const result = await get(url);
+    return JS_INVENTORY_URL_PATTERN.test(url) ? { ...result, status: 206 } : result;
+  });
+  try {
+    await expect(inventory(BASE_SEARCH, false, true)).rejects.toThrow("incomplete");
+  } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
+});

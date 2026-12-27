@@ -127,6 +127,20 @@ const lease = await c.lease();
 await one("select weekly_permission($1,false,null,null,'test')", [d.token]);
 assert.equal(await c.claim(lease, 1), null);
 assert.equal(await c.start(), false);
+// A confirmed complaint or permanent bounce can arrive while a search runs.
+for (const reason of ["complaint","hard_bounce"]) {
+  const email = reason + "@example.test";
+  const original = await seed(email);
+  assert(await original.start());
+  const pending = await original.lease();
+  assert(pending);
+  await one("insert into weekly_suppressions(email,reason) values ($1,$2) returning email", [email,reason]);
+  assert.equal(await original.claim(pending,1),null);
+  assert.equal((await one("select state from weekly_trials where email=$1",[email])).state,"cancelled");
+  assert.equal((await one("select active from lead_saved_searches where id=$1",[original.sid])).active,false);
+  const repeat = await seed(email.toUpperCase());
+  assert.equal(await repeat.start(),false);
+}
 const e = await seed("unknown@example.test");
 assert(await e.start());
 const pending = await e.claim(await e.lease(), 1);

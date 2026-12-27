@@ -1,5 +1,9 @@
 # Issues
 
+## 2026-12-27 — Free trial activation remains off
+
+Missing settings and partial responses are now handled locally. The production environment name inventory lacks weekly configuration on both applications. Verified provider event ingestion, protected delivery infrastructure, a fresh catalog after the scraper hold, and controlled inbox confirmation remain open. See docs/weekly-release.md. A successful database suppression test only proves behavior after a verified event has been recorded.
+
 ## 2026-12-27 — Weekly photo path collision
 
 Resolved locally. The same reference check that kept private identifiers out of emails also blocked hosted inventory photos needed to construct those emails. The verified downloader now handles those paths privately. Full crawl and fresh live supply checks are deferred until the build is finished at Adam’s request. Do not treat the saved catalog as fresh.

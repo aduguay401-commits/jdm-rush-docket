@@ -1,5 +1,14 @@
 # Progress
 
+## 2026-12-27 — Free trial release readiness
+
+Completed locally. No deployment, crawl, production data changes, customer messages or activation.
+
+- lib/nurture/activation.ts and deliveryConfig.mjs share the release settings checks with scripts/weekly-preflight.mjs. The website cannot start an invitation through a misconfigured trial service. lib/inventory/japanStock.ts rejects partial HTTP responses during strict matching.
+- .env.example documents the dedicated feed, signing secret and trial switch. docs/weekly-release.md records activation dependencies, controlled verification and shutdown.
+- Updated activation, inventory and intake tests plus scripts/free-trial-browser.mjs. scripts/check-weekly-preflight.mjs verifies launch diagnostics with synthetic values. scripts/free-trial-sql.mjs checks complaints and permanent bounces during an active search.
+- Passed 610 Docket tests, 183 website tests, ten release checks, type checking, build, mobile and desktop browser fixtures, disposable database policy and trial/housekeeping tests, and selected relay tests. Lint completed with 11 existing warnings and no errors.
+
 ## 2026-12-27 — Weekly Matches hosted photo recovery
 
 Local implementation. The inventory refresh remains paused at Adam’s request. No live inventory, mail, user, deployment or schedule changes.

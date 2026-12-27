@@ -117,7 +117,7 @@ export async function fetchJapanStockInventory(strict = false, maxAgeMs?: number
     ...(strict ? { signal: AbortSignal.timeout(30000) } : {}),
   });
 
-  if (!res.ok) {
+  if (!res.ok || (strict && res.status === 206)) {
     throw new Error(
       `Failed to fetch Japan Stock inventory: ${res.status} ${res.statusText}`,
     );

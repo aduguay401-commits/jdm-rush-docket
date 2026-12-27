@@ -262,8 +262,12 @@ describe("trial receipts",()=>{
     vi.stubEnv("PIPELINE_QUALIFICATION_MODE","live");
     vi.stubEnv("PIPELINE_QUALIFICATION_FROM","2020-01-01T00:00:00Z");
     vi.stubEnv("NEXT_PUBLIC_APP_URL","https://example.invalid");
-    for(const key of ["SMTP_USER","SMTP_PASS","WEEKLY_ASNET_URL","WEEKLY_ASNET_KEY","WEEKLY_READY_SECRET"])
+    for(const key of ["SMTP_USER","SMTP_PASS","WEEKLY_ASNET_KEY","WEEKLY_READY_SECRET"])
       vi.stubEnv(key,"X".repeat(40));
+    vi.stubEnv("WEEKLY_ASNET_URL", "https://relay.example.test/weekly");
+    vi.stubEnv("WEEKLY_STOCK_URL", "https://photos.example.test/weekly/inventory.json");
+    vi.stubEnv("WEEKLY_PHOTO_ORIGINS", "https://photos.example.test");
+    vi.stubEnv("CRON_SECRET", "fixture-cron");
     mocks.sendEmail.mockResolvedValue({error:null,data:{accepted:["qa@example.invalid"]}});
     for (const action of ["request_only","trial"]) {
       mocks.sendEmail.mockClear();
