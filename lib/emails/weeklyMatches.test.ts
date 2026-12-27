@@ -159,6 +159,19 @@ const trial = {
   search: { make: "Toyota", model: "Chaser", destination: "Winnipeg" },
 };
 
+it("keeps the branded trial and its inline photo free of supplier attribution", () => {
+  const cid = "vehicle-12345678-1234-1234-1234-123456789abc@jdmrushimports.ca";
+  const { subject, html, text } = renderJapanMatches({
+    firstName: "Sam", unsubscribeUrl, trial, photoIds: [cid],
+    matches: [snapshot({ photoUrl: "https://imgl.asnet2.com/private.jpg" })],
+  });
+  expect(subject + html + text).not.toMatch(/asnet|RAW-|japan[_ ]stock/i);
+  expect(html).toContain("cid:" + cid);
+  expect(html).toContain('bgcolor="#000000"');
+  expect(html).toContain('bgcolor="#111111"');
+  expect(html).toContain("WEEKLY MATCHES");
+});
+
 it("shows the search, disclosures, next date and direct handover in both trial formats", () => {
   const result = renderJapanMatches({
     firstName: "Sam", unsubscribeUrl, trial, matches: [snapshot({deviations:["5,000 km above your preference"]})],

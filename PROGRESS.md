@@ -1,5 +1,11 @@
 # Progress
 
+## 2026-12-26 — Branded Weekly Matches email
+
+Completed locally. lib/emails/weeklyMatches.ts uses the site’s black background, charcoal cards, orange rules and buttons, JDM Rush logo and a vehicle-first headline. Explicit background colours support email clients that strip styles. The supplier mention was in the private test note. Removed it from the local preview harness. lib/emails/weeklyMatches.test.ts checks the subject, HTML and plain text for supplier names and private photo links with inline photos.
+
+574 tests passed. Type check passed and lint reported 11 existing warnings. Browser previews at 375, 390, 768 and 1280 pixels loaded the logo and three photos without overflow. No deployment or email sent.
+
 ## 2026-12-26 — Weekly Matches listing photos
 
 Completed locally on feature/free-weekly-matches. Each option now includes its own inline vehicle photo. No production deployment or campaign activation.

@@ -92,18 +92,18 @@ function renderCardHtml(card: Card): string {
     ? `<p style="${FONT}font-size:14px;line-height:1.6;color:#bbbbbb;margin:0 0 14px 0;">${escapeHtml(card.details)}</p>`
     : "";
   const basis = card.basis
-    ? `<p style="${FONT}font-size:12px;line-height:1.6;color:#999999;margin:0 0 18px 0;">${escapeHtml(card.basis)}</p>`
+    ? `<p style="${FONT}font-size:12px;line-height:1.6;color:#aaaaaa;margin:0 0 18px 0;">${escapeHtml(card.basis)}</p>`
     : "";
 
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:536px;margin:0 auto 24px auto;background-color:#111111;border:1px solid #2a2a2a;border-collapse:collapse;">
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#111111" style="max-width:536px;margin:0 auto 32px auto;background-color:#111111;border-collapse:collapse;">
   ${photo}
   <tr>
-    <td class="card" style="padding:24px;">
-      <p style="${FONT}font-size:12px;font-weight:700;line-height:1.4;color:#E55125;margin:0 0 8px 0;">MATCH ${card.rank}</p>
-      <h2 style="${FONT}font-size:20px;font-weight:700;line-height:1.3;color:#ffffff;margin:0 0 6px 0;">${label}</h2>
+    <td class="card" bgcolor="#111111" style="background-color:#111111;border-top:3px solid #E55125;padding:24px;">
+      <p style="${FONT}font-size:12px;font-weight:700;letter-spacing:1.6px;line-height:1.4;color:#FF794D;margin:0 0 8px 0;">MATCH ${card.rank}</p>
+      <h2 style="${FONT}font-size:24px;letter-spacing:-0.6px;font-weight:800;line-height:1.3;color:#ffffff;margin:0 0 6px 0;">${label}</h2>
       ${details}
       ${card.deviations ? `<p style="${FONT}font-size:14px;line-height:1.6;color:#ff966e;margin:0 0 14px;">${escapeHtml(card.deviations)}</p>` : ""}
-      <p style="${FONT}font-size:16px;font-weight:700;line-height:1.5;color:#ffffff;margin:0 0 6px 0;">${escapeHtml(card.estimate)}</p>
+      <p style="${FONT}font-size:18px;font-weight:700;line-height:1.4;color:#ffffff;margin:0 0 6px 0;">${escapeHtml(card.estimate)}</p>
       ${basis}
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
         <tr>
@@ -112,7 +112,7 @@ function renderCardHtml(card: Card): string {
           </td>
         </tr>
       </table>
-      <p style="${FONT}font-size:12px;line-height:1.6;color:#999999;text-align:center;margin:12px 0 0 0;">Reference ${escapeHtml(card.reference)}</p>
+      <p style="${FONT}font-size:12px;line-height:1.6;color:#aaaaaa;text-align:center;margin:12px 0 0 0;">Reference ${escapeHtml(card.reference)}</p>
     </td>
   </tr>
 </table>`;
@@ -169,8 +169,10 @@ export function renderJapanMatches(input: RenderJapanMatchesInput): JapanMatches
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark" />
+    <meta name="supported-color-schemes" content="dark" />
     <title>${escapeHtml(subject)}</title>
     <style>
+      :root { color-scheme:dark; supported-color-schemes:dark; }
       td { overflow-wrap:anywhere; word-break:break-word; }
       a:focus-visible { outline:3px solid white; outline-offset:2px; }
       @media only screen and (max-width:480px) {
@@ -179,26 +181,27 @@ export function renderJapanMatches(input: RenderJapanMatchesInput): JapanMatches
       }
     </style>
   </head>
-  <body style="margin:0;padding:0;background:#0d0d0d;color:#ffffff;">
+  <body bgcolor="#000000" style="margin:0;padding:0;background-color:#000000;color:#ffffff;">
     <div style="display:none;max-height:0;overflow:hidden;">${escapeHtml(cards[0]?.estimate ?? intro)}</div>
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#0d0d0d" style="background:#0d0d0d;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#000000" style="background-color:#000000;">
       <tr>
         <td align="center" style="padding:0;">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;margin:0 auto;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#000000" style="background-color:#000000;max-width:600px;margin:0 auto;border-top:4px solid #E55125;">
             <tr>
-              <td class="shell" align="left" style="padding:40px 32px;">
-                <img src="${LOGO_URL}" alt="JDM Rush Imports" height="50" style="display:block;height:50px;width:auto;border:0;margin:0 0 32px 0;" />
-                <h1 style="${FONT}font-size:26px;font-weight:700;line-height:1.3;color:#ffffff;margin:0 0 16px 0;">${escapeHtml(heading)}</h1>
+              <td class="shell" align="left" bgcolor="#000000" style="background-color:#000000;padding:32px;">
+                <img src="${LOGO_URL}" alt="JDM Rush Imports" width="194" style="display:block;height:auto;width:194px;max-width:100%;border:0;margin:0 0 28px;" />
+                <p style="${FONT}font-size:12px;font-weight:800;letter-spacing:1.8px;color:#FF794D;line-height:1.5;margin:0 0 6px;">WEEKLY MATCHES</p>
+                <h1 style="${FONT}font-size:32px;letter-spacing:-1px;font-weight:800;line-height:1.3;color:#ffffff;margin:0 0 16px 0;">${escapeHtml(vehicle || heading)}</h1>
                 <p style="${FONT}font-size:15px;line-height:1.7;color:#cccccc;margin:0 0 6px 0;">${escapeHtml(greeting)}</p>
                 <p style="${FONT}font-size:15px;line-height:1.7;color:#cccccc;margin:0 0 28px 0;">${escapeHtml(intro)}</p>
                 ${cards.map(renderCardHtml).join("\n")}
                 <p style="${FONT}font-size:15px;line-height:1.7;color:#cccccc;margin:4px 0 20px 0;">${escapeHtml(help)}</p>
-                ${ready ? `<a href="${escapeHtml(ready)}" style="${FONT}display:block;line-height:44px;text-align:center;font-size:15px;font-weight:700;text-decoration:none;color:#97C459;border:1px solid #97C459;margin-bottom:20px;">${readyLabel}</a>` : ""}
+                ${ready ? `<a href="${escapeHtml(ready)}" style="${FONT}display:block;line-height:44px;text-align:center;font-size:15px;font-weight:700;text-decoration:none;color:#FF794D;border:2px solid #E55125;margin-bottom:20px;">${readyLabel}</a>` : ""}
                 <p style="${FONT}font-size:15px;line-height:1.7;color:#ffffff;margin:0;">Adam &amp; the JDM Rush Team<br /><a href="mailto:${SUPPORT_EMAIL}" style="display:inline-block;line-height:44px;color:#F5683A;text-decoration:none;">${SUPPORT_EMAIL}</a></p>
                 <hr style="border:0;border-top:1px solid #2a2a2a;margin:30px 0 20px 0;" />
-                <p style="${FONT}font-size:12px;line-height:1.6;color:#888888;margin:0 0 8px 0;">${escapeHtml(reason)}</p>
-                <p style="${FONT}font-size:12px;line-height:1.6;color:#888888;margin:0 0 8px 0;">${escapeHtml(CASL_SENDER_IDENTITY)}</p>
-                <p style="${FONT}font-size:12px;line-height:1.6;color:#888888;margin:0;"><a href="${escapeHtml(unsubscribeUrl)}" target="_blank" style="display:inline-block;line-height:44px;color:#F5683A;text-decoration:underline;">Unsubscribe from weekly matches</a></p>
+                <p style="${FONT}font-size:12px;line-height:1.6;color:#aaaaaa;margin:0 0 8px 0;">${escapeHtml(reason)}</p>
+                <p style="${FONT}font-size:12px;line-height:1.6;color:#aaaaaa;margin:0 0 8px 0;">${escapeHtml(CASL_SENDER_IDENTITY)}</p>
+                <p style="${FONT}font-size:12px;line-height:1.6;color:#aaaaaa;margin:0;"><a href="${escapeHtml(unsubscribeUrl)}" target="_blank" style="display:inline-block;line-height:44px;color:#F5683A;text-decoration:underline;">Unsubscribe from weekly matches</a></p>
               </td>
             </tr>
           </table>
