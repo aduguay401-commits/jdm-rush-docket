@@ -108,7 +108,7 @@ function renderCardHtml(card: Card): string {
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
         <tr>
           <td align="center" bgcolor="#E55125" style="background-color:#E55125;">
-            <a href="${escapeHtml(card.mailto)}" style="${FONT}display:block;padding:15px 20px;color:#0A0A0A;font-size:15px;font-weight:700;text-decoration:none;line-height:1.3;">Enquire about this vehicle</a>
+            <a href="${escapeHtml(card.mailto)}" aria-label="Enquire about ${label}, reference ${escapeHtml(card.reference)}" style="${FONT}display:block;padding:15px 20px;color:#0A0A0A;font-size:15px;font-weight:700;text-decoration:none;line-height:1.3;">Enquire</a>
           </td>
         </tr>
       </table>

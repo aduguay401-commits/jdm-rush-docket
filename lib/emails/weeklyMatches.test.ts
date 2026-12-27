@@ -80,6 +80,7 @@ describe("renderJapanMatches", () => {
       snapshot({ reference: "JRM-1" }),
       snapshot({ reference: "JRM-2", model: "Mark II & Co?#" }),
     ]);
+    expect(html.match(/>Enquire<\/a>/g)).toHaveLength(2);
     const links = mailtos(html);
     expect(links.map((link) => link.pathname)).toEqual(Array(2).fill("support@jdmrushimports.ca"));
     links.forEach((link, index) => {
@@ -179,7 +180,7 @@ it("shows the search, disclosures, next date and direct handover in both trial f
   expect(result.subject).toBe("Your Japan matches · Toyota Chaser");
   for (const version of [result.html, result.text]) {
     for (const phrase of ["Free search 1 of 3", trial.nextDate, "Close match · 5,000 km above your preference",
-      "Enquire about this vehicle", "I’m ready to buy now", readyUrl, unsubscribeUrl]) expect(version).toContain(phrase);
+      "Enquire", "I’m ready to buy now", readyUrl, unsubscribeUrl]) expect(version).toContain(phrase);
   }
 });
 

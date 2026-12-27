@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-26 — Weekly Matches enquiry button
+
+Completed locally. lib/emails/weeklyMatches.ts shortens the visible button to Enquire and names the vehicle and reference for screen readers. The email draft and plain text instructions are unchanged. lib/emails/weeklyMatches.test.ts verifies both buttons and their distinct references. All 574 tests and type checking passed. Lint reported 11 existing warnings. No deployment or mail sent.
+
 
 ## 2026-12-26 — Branded Weekly Matches email
 
