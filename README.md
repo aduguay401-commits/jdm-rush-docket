@@ -1,5 +1,9 @@
 # JDM Rush Docket
 
+## Free Weekly Matches
+
+The optional free trial is disabled by default. See [trial setup and tests](PIPELINE.md#free-weekly-matches) before enabling offers. Existing quotes, contact permissions and customer accounts do not start trials.
+
 ## My JDM Garage
 
 Customers sign in at `/account` for searches, vehicle reports, agreements, invoices, documents and tracking. Email and WhatsApp handle general inquiries. The authenticated `/account/messages?docket=…` route preserves past website questions and answers for existing links. It has no composer. Stale posts to `/api/customer/messages` return HTTP 410 without writing. Existing token-based questions and report actions remain available.

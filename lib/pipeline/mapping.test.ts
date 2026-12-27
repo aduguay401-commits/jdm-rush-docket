@@ -201,3 +201,21 @@ describe("pipeline event replay", () => {
     expect(() => map({}, false, events)).toThrow(PipelineError);
   });
 });
+
+it("limits weekly progress to the trial switch and labels an empty delivered search", () => {
+  const trial = {delivered:1,state:"active" as const,due_at:"2027-01-01",retry_at:null};
+  const weeklyRow = { ...row, trial, campaigns:[{inventory_refs:[], message_id:"trial", sent_at:"2026-12-25",
+    match_config:{search:{make:"Toyota",model:"Chaser",destination:"Winnipeg"}}}] };
+  try {
+    for (const name of ["DOCKET_PIPELINE_ENABLED","PIPELINE_COMMS_ENABLED","WEEKLY_MATCHES_ENABLED"])
+      vi.stubEnv(name, "true");
+    vi.stubEnv("WEEKLY_TRIALS_ENABLED", "false");
+    expect(mapRecord(weeklyRow,false,[]).order.weekly?.trial).toBeUndefined();
+    vi.stubEnv("WEEKLY_TRIALS_ENABLED", "true");
+    const { order } = mapRecord(weeklyRow,false,[]);
+    expect(order.weekly?.trial).toEqual(trial);
+    expect(order.msgs.at(-1)?.text).toContain("No new vehicles");
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

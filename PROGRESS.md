@@ -1,5 +1,15 @@
 # Progress
 
+## 2026-12-26 — Free Weekly Matches · feature/free-weekly-matches
+
+Local implementation and synthetic verification. No production changes, messages or billing. Website companion branch aduguay401-commits/weekly-japan-matches through 06b6e49.
+
+- app/api/system/{intake,quote}, lib/intake/saved-lead-response.ts and lib/nurture/{enroll,activation,trial}.ts validate the chosen versioned action and return an invitation acknowledgement on accepted receipt. app/nurture/{opt-in,ready} and matching APIs require customer confirmation. lib/nurture/ready.ts binds the time-limited contact request to the current recipient and shared pipeline.
+- supabase/migrations/20261226190000_free_trials.sql adds service-only trial, withdrawal, offer, lease and settlement logic. No existing subscriptions are automatically enrolled. lib/nurture/weekly.ts, app/api/cron/nurture-matches and vercel.json schedule an initial run and eligible Winnipeg Fridays, with retries and uncertain sends held for reconciliation.
+- lib/inventory/japanStock.ts, lib/nurture/{weeklyInventory,weeklyTypes,rank,replies}.ts and lib/emails/weeklyMatches.ts handle supplier completeness, eligibility, close matches, references, fresh price checks, no-result updates and automatic expiry.
+- lib/pipeline/{store,types,mapping,purchaseDispatch}.ts, components/pipeline/{Drawer,Nurturing,Routing,StaffPipeline,WeeklyControls}.tsx and pipeline.css expose trial progress. app/api/agent/pipeline/weekly/cancel checks Adam's role. Existing takeover and alert paths retained.
+- Related unit tests, scripts/free-trial-{sql,browser}.mjs and scripts/staff-pipeline.mjs validate permissions, schedule, duplicate suppression, messaging, confirmation, expiry and staff workflows. Docket 567 tests passed, type checks and production build passed, lint 11 prior warnings and zero errors. Website 182 tests and ten synthetic form submissions passed. See PIPELINE.md and ISSUES.md for release gates.
+
 ## 2026-12-26 — My JDM Garage · feature/garage-self-service
 
 Local implementation complete. Production release pending.

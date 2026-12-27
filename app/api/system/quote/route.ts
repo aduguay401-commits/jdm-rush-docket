@@ -1,3 +1,4 @@
+import { canInvite } from "@/lib/nurture/activation";
 // ── Loop 2.1-i: POST /api/system/quote ──────────────────────────────────
 //
 // Public endpoint the jdm-rush-next site calls when a customer submits
@@ -29,7 +30,7 @@ import {
   calculateCardEstimate,
 } from "@/lib/importCalculator";
 import type { DutyType } from "@/lib/importCalculator";
-import { buildAnchorModelKey, CASL_SENDER_IDENTITY, getConsentRequestMeta, changePermission } from "@/lib/nurture/consent";
+import { buildAnchorModelKey, CASL_SENDER_IDENTITY } from "@/lib/nurture/consent";
 import { createServerClient } from "@/lib/supabase/server";
 import {
   INTAKE_GUARDRAILS,
@@ -41,7 +42,7 @@ import {
   appendNoteToNewestDocketForEmail,
   isUnderWelcomeEmailCap,
 } from "@/lib/intake/guardrails";
-import { formConsent } from "@/lib/nurture/enroll";
+import { formChoice, receiptAction } from "@/lib/nurture/enroll";
 import { getNurtureOptInUrl } from "@/lib/urls";
 
 function isNurtureOptInEnabled(): boolean {
@@ -52,6 +53,8 @@ function isNurtureOptInEnabled(): boolean {
 
 interface QuotePayload {
   marketing_consent?: boolean;
+  weekly_matches_action?: string;
+  weekly_matches_version?: string;
   ref?: string;
   year?: number | string;
   make?: string;
@@ -258,12 +261,13 @@ export async function POST(request: Request) {
 
     // ── 7. Dedupe: check for existing docket (idempotent retries) ──
 
+    const choice = /^halifax\b/i.test(rawDestination.trim()) ? null : formChoice(request,body);
     if (ref && email) {
       // Reuse a docket created in the last 10 minutes for same email+ref
       const tenMinAgo = new Date(Date.now() - 10 * 60 * 1000).toISOString();
       const { data: existing } = await supabase
         .from("dockets")
-        .select("id, questions_url_token")
+        .select("id, questions_url_token, lead_source_detail")
         .eq("customer_email", email)
         .eq("vehicle_description", ref)
         .gte("created_at", tenMinAgo)
@@ -271,7 +275,7 @@ export async function POST(request: Request) {
         .limit(1)
         .maybeSingle();
 
-      if (existing?.questions_url_token) {
+      if (existing?.questions_url_token && (choice?.action !== "trial" || existing.lead_source_detail?.weekly_choice?.action === "trial")) {
         return NextResponse.json({
           ok: true,
           totalDeliveredCAD: breakdown.totalDeliveredCAD,
@@ -302,16 +306,16 @@ export async function POST(request: Request) {
         ? `<div style="background: #151515; border: 1px solid #2a2a2a; padding: 20px; margin: 24px 0;">
     <p style="font-size: 13px; color: #E55125; font-weight: 700; letter-spacing: 0.08em; margin: 0 0 8px 0;">WANT US TO KEEP LOOKING?</p>
     <p style="color: #cccccc; font-size: 14px; line-height: 1.7; margin: 0 0 16px 0;">
-      We can send you up to 3 similar vehicles from Japan about once a week based on this quote. You are not signed up unless you confirm on the next page.
+      Confirm on the next page for up to three matches per search. No card. No renewal.
     </p>
     <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center" style="border-collapse: separate; margin: 0 auto 14px auto; width: 100%;">
       <tr>
         <td align="center" bgcolor="#E55125" style="background-color: #E55125; padding: 15px 20px;">
-          <a href="${escapeHtml(nurtureOptInUrl)}" target="_blank" style="display: inline-block; color: #ffffff; font-family: Arial, Helvetica, sans-serif; font-size: 15px; font-weight: 700; text-decoration: none; line-height: 1.3;">Send me up to 3 similar vehicles from Japan each week</a>
+          <a href="${escapeHtml(nurtureOptInUrl)}" target="_blank" style="display: inline-block; color: #0A0A0A; font-family: Arial, Helvetica, sans-serif; font-size: 15px; font-weight: 700; text-decoration: none; line-height: 1.3;">Confirm my 3 free weekly searches</a>
         </td>
       </tr>
     </table>
-    <p style="color: #888888; font-size: 12px; line-height: 1.6; margin: 0;">By confirming, you agree to receive weekly vehicle match emails from ${escapeHtml(CASL_SENDER_IDENTITY)}. Unsubscribe anytime with one click.</p>
+    <p style="color: #888888; font-size: 12px; line-height: 1.6; margin: 0;">By confirming, you agree to receive three free vehicle match emails from ${escapeHtml(CASL_SENDER_IDENTITY)}. Unsubscribe anytime with one click.</p>
   </div>`
         : "";
 
@@ -346,6 +350,7 @@ export async function POST(request: Request) {
   </div>
 
   ${nurtureOptInHtml}
+  ${ready.html}
 
   <hr style="border: 0; border-top: 1px solid #2a2a2a; margin: 30px 0;" />
 
@@ -381,6 +386,7 @@ export async function POST(request: Request) {
     const cadFormattedForInsert = breakdown.totalDeliveredCAD
       .toLocaleString("en-CA");
 
+
     const docketInsert = {
       status: "new" as const,
       customer_email: customerOriginalEmail,
@@ -403,6 +409,7 @@ export async function POST(request: Request) {
       lead_source_detail: {
         route: "/api/system/quote",
         inventory_ref: ref,
+        ...(choice ? {weekly_choice:choice} : {}),
       },
       additional_notes: `Exact quote computed: $${cadFormattedForInsert} CAD landed to ${breakdown.destinationLabel}`,
     };
@@ -422,10 +429,10 @@ export async function POST(request: Request) {
     }
 
     const weekly = process.env.WEEKLY_MATCHES_ENABLED === "true";
-    const nurtureOptInEnabled = isNurtureOptInEnabled() || weekly;
+    const nurtureOptInEnabled = weekly ? choice?.action === "trial" : isNurtureOptInEnabled();
     let nurtureOptInUrl: string | null = null;
 
-    if (nurtureOptInEnabled) {
+    if (nurtureOptInEnabled && (!weekly || await canInvite(docket.id,customerOriginalEmail))) {
       try {
         const { data: tokenRow, error: tokenError } = await supabase
           .from("dockets")
@@ -448,10 +455,12 @@ export async function POST(request: Request) {
           exchangeRate: exchange.rate,
         });
 
+        const offer = randomUUID();
         const { error: savedSearchError } = await supabase.from("lead_saved_searches").insert({
           docket_id: docket.id,
           email: customerOriginalEmail,
           anchor_ref: ref,
+          ...(choice ? {offer_version:choice.version,offer_token:offer,offer_at:new Date().toISOString()} : {}),
           anchor_url: null,
           anchor_year: anchorYear,
           anchor_make: make,
@@ -468,21 +477,18 @@ export async function POST(request: Request) {
           throw savedSearchError;
         }
 
-        nurtureOptInUrl = getNurtureOptInUrl(String(token));
-        if (formConsent(request, body.marketing_consent)) {
-          const enrolled = await changePermission(String(token), getConsentRequestMeta(request.headers), true, "quote_form");
-          if (enrolled) nurtureOptInUrl = null;
-        }
+        nurtureOptInUrl = getNurtureOptInUrl(choice ? offer : String(token));
       } catch (savedSearchSeedError) {
         console.error("[Quote] Saved search opt-in seed skipped", savedSearchSeedError);
       }
     }
 
     // ── 10. Send email ───────────────────────────────────────────────
+    const ready = await receiptAction(docket.id,customerOriginalEmail);
     const htmlBody = makeEmailHtml(nurtureOptInUrl);
 
     const nurtureOptInText = nurtureOptInUrl
-      ? `\nSend me up to 3 similar vehicles from Japan each week: ${nurtureOptInUrl}\nConfirming signs you up for weekly vehicle match emails from ${CASL_SENDER_IDENTITY}. You can unsubscribe anytime with one click.\n`
+      ? `\nConfirm my 3 free weekly searches: ${nurtureOptInUrl}\nConfirming signs you up for three free vehicle match emails from ${CASL_SENDER_IDENTITY}. You can unsubscribe anytime with one click.\n`
       : "";
 
     const textBody = `${devModeBannerText}Your exact import quote — ${vehicleLabel}
@@ -502,6 +508,7 @@ What's included:
 
 ⚠️ This estimate is calculated at today's exchange rate of ${exchange.rate.toFixed(4)} JPY/CAD (Bank of Canada, ${exchange.date}). Final amounts may vary slightly based on the exchange rate at time of purchase and any changes in import fees. Duty classification for Japanese makes (0%) is based on Canada's tariff schedule and is our best assessment — not a legal guarantee.
 ${nurtureOptInText}
+${ready.text}
 
 Questions or ready to buy? Reply to this email.
 
@@ -511,19 +518,22 @@ ${renderRushWhatsAppLineText()}
 support@jdmrushimports.ca`;
 
     // ── Layer 4: welcome-email cap — skip the send (not the docket) beyond cap ──
+    let invited = false;
     const underWelcomeCap = await isUnderWelcomeEmailCap(supabase, normalizedEmail);
     if (!underWelcomeCap) {
       console.warn("[Guardrail L4] quote welcome-email cap reached — email skipped for this address");
     } else {
       // Send email.  If it fails, mark the docket so it's not an orphan.
       try {
-        await sendEmail({
+        const result = await sendEmail({
           from: fromEmail,
           to: customerRecipientEmail!,
           subject,
           html: htmlBody,
           text: textBody,
         });
+        if (result.error) throw new Error("Quote delivery failed");
+        invited = Boolean(choice && nurtureOptInUrl && !devMode && result.data?.accepted?.length);
       } catch {
         console.error("[Quote] Email send failed");
 
@@ -579,6 +589,7 @@ support@jdmrushimports.ca`;
       ok: true,
       totalDeliveredCAD: breakdown.totalDeliveredCAD,
       reportToken: docket.questions_url_token,
+      ...(invited ? {weekly_invitation:true} : {}),
     });
   } catch {
     console.error("[Quote] Unexpected error");

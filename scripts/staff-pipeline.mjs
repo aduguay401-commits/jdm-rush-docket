@@ -11,6 +11,9 @@ const host = "127.0.0.1";
 const origin = "http://127.0.0.1:3423";
 const id = "340ee500-dfd2-458e-84f1-cb93fb892bbf";
 let qualification = "off";
+const trialsOnly = process.argv.includes("--trials-only");
+let trialsEnabled = false;
+let trialState = "active";
 const created = new Date().toISOString();
 const people = { adam: "admin", marcus: "agent", buyer: "customer" };
 const events = [];
@@ -90,6 +93,22 @@ const db = createServer(async (req, res) => {
   }
   if (pathname === "/rest/v1/pipeline_events" && searchParams.has("action->>approvalKey"))
     return send(200,events.filter(e => e.action.approvalKey && searchParams.get("action->>approvalKey")==="eq."+e.action.approvalKey));
+  if (trialsEnabled && pathname === "/rest/v1/rpc/weekly_permission" && req.method === "POST") {
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    const args = JSON.parse(raw);
+    assert.equal(args.p_enabled, false);
+    assert.equal(args.p_source, "weekly_staff_cancel");
+    assert.equal(args.p_token, wrongId);
+    trialState = "cancelled";
+    return send(200, true);
+  }
+  if (trialsEnabled && pathname === "/rest/v1/weekly_trials" && searchParams.has("state")) {
+    assert.equal(searchParams.get("docket_id"), "eq." + id);
+    return send(200, [{email:"buyer@example.test",dockets:{
+      customer_email:"buyer@example.test", marketing_unsubscribe_token:wrongId,
+    }}]);
+  }
   const latest = events.findLast(e => ["dispatch","retry","delivery"].includes(e.action.type))?.action;
   const tables = {
     "/rest/v1/pipeline_history": [
@@ -103,6 +122,9 @@ const db = createServer(async (req, res) => {
     "/rest/v1/pipeline_handover_alerts": alerts.filter(row =>
       !searchParams.has("id") || searchParams.get("id") === "eq." + row.id),
     "/rest/v1/nurture_email_sends": campaigns,
+    "/rest/v1/weekly_trials": [{docket_id:id, delivered:1, state:trialState,
+      due_at:trialState === "active" ? "2027-01-08T15:00:00Z" : null, retry_at:null}],
+    "/rest/v1/lead_saved_searches": [{id:agentAlertId, active:trialState === "active"}],
     "/rest/v1/pipeline_unmatched": held,
     "/rest/v1/pipeline_pending": latest && latest.type !== "delivery" ?
       [{ docket_id: id, message_id: latest.requestId ?? latest.messageId }] : [],
@@ -112,7 +134,8 @@ const db = createServer(async (req, res) => {
     "/rest/v1/dockets": [{
       id, created_at: created, status: "new", lead_source: qualification === "off" ? "find_my_jdm" : "exact_quote",
       customer_first_name: "Test", customer_last_name: "Buyer",
-      destination_city:"Winnipeg",marketing_consent:false,marketing_unsubscribe_token:wrongId,
+      destination_city:"Winnipeg",marketing_consent:trialsEnabled && trialState === "active",marketing_unsubscribe_token:wrongId,
+      marketing_unsubscribed_at:trialState === "cancelled" ? created : null,
       vehicle_make: "Honda", vehicle_model: "Fit", agreement_signed: qualification === "off",
       customer_email: "buyer@example.test", customer_phone: "+12045550123",
     }],
@@ -133,7 +156,7 @@ const startServer = (comms) => spawn(process.execPath, ["node_modules/next/dist/
     PATH: process.env.PATH, NODE_ENV: "production", DEV_MODE: "true",
     NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:59979",
     NEXT_PUBLIC_SUPABASE_ANON_KEY: "preview-only", SUPABASE_SERVICE_ROLE_KEY: "fixture-only",
-    WEEKLY_MATCHES_ENABLED:String(comms),NEXT_PUBLIC_APP_URL:origin,
+    WEEKLY_TRIALS_ENABLED:String(trialsEnabled),WEEKLY_MATCHES_ENABLED:String(comms),NEXT_PUBLIC_APP_URL:origin,
     PIPELINE_PUBLIC_ORIGIN: origin, PIPELINE_PURCHASES_ENABLED: String(comms),
     PIPELINE_AGREEMENT_VERSION: "universal-draft-1", PIPELINE_DEPOSIT_INSTRUCTIONS: "Fixture instructions",
     DOCKET_BRIDGE_TOKEN: "x".repeat(32),
@@ -208,7 +231,7 @@ try {
     assert.equal((await page.request.get(origin + "/agent/alert/" + other)).status(), 404);
     await page.close();
   }
-  if (!process.argv.includes("--qualification-only")) {
+  if (!trialsOnly && !process.argv.includes("--qualification-only")) {
   for (const width of [390, 1280]) {
     const garage = await browser.newPage({ viewport: { width, height: 900 } });
     await garage.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
@@ -548,7 +571,7 @@ try {
       await page.screenshot({path:dir + "/" + qualification + "-" + label + ".png", animations:"disabled"});
     }
   };
-  for (qualification of ["observe", "live"]) {
+  for (qualification of (trialsOnly ? [] : ["observe", "live"])) {
     await browser.close();
     server.kill();
     await once(server,"exit");
@@ -682,6 +705,53 @@ try {
       console.log("Staff archive and returning customer ownership passed.");
     }
     console.log(qualification + " workspace, role access, drawer routing and inbound handover passed.");
+  }
+  if (!process.argv.includes("--qualification-only")) {
+    await browser.close();
+    server.kill();
+    await once(server,"exit");
+    events.length = signatures.length = campaigns.length = held.length = storedFiles.length = 0;
+    qualification = "live";
+    trialsEnabled = true;
+    campaigns.push({docket_id:id,status:"sent",sent_at:created,message_id:"<empty-week>",
+      match_config:{search:{make:"Honda",model:"Fit",destination:"Winnipeg"}},inventory_refs:[]});
+    server = startServer(true);
+    await Promise.race([once(server,"exit").then(() => {throw Error("Trial server exited");}),delay(1200)]);
+    browser = await chromium.launch();
+    const endpoint = origin + "/api/agent/pipeline/weekly/cancel";
+    for (const [user, width] of [["marcus", 390], ["adam", 1280]]) {
+      const page = await visit(user, width);
+      await page.getByRole("navigation",{name:"Workspaces"}).getByRole("button",{name:/Nurturing/}).click();
+      await page.getByText("Weekly 1/3", {exact:true}).waitFor();
+      assert.match(await page.locator(".metrics").innerText(), /Active weekly trials across all leads\s*1/i);
+      await capture(page,"weekly-" + width);
+      await page.locator("button.nrow").click();
+      await page.getByText(/No new vehicles met the search criteria/).waitFor();
+      if (width === 390) await page.locator('[data-tab="order"][role=tab]').click();
+      const controls = page.locator('details[data-s="weekly"]');
+      await controls.locator("summary").click();
+      await controls.getByText(/Next search/).scrollIntoViewIfNeeded();
+      await capture(page,"weekly-controls-" + width);
+      const cancel = controls.getByRole("button",{name:"Stop Weekly Matches"});
+      if (user === "marcus") {
+        assert.equal(await cancel.count(),0);
+        const denied = await page.request.post(endpoint,{headers:{"X-Pipeline-Role":"Adam"},data:{docketId:id}});
+        assert.equal(denied.status(),403);
+        assert.equal(trialState,"active");
+      } else {
+        page.once("dialog",dialog => dialog.accept());
+        const pending = page.waitForResponse(r => r.url() === endpoint);
+        await cancel.click();
+        const result = await pending;
+        assert.equal(result.status(),200,await result.text());
+        await controls.getByText("1/3 · cancelled").waitFor();
+        await page.locator("#dclose").click();
+        await page.locator("button.nrow").getByText("Weekly off", {exact:true}).waitFor();
+        assert.match(await page.locator(".metrics").innerText(), /Active weekly trials across all leads\s*0/i);
+      }
+      await page.close();
+    }
+    console.log("Weekly progress, empty search, active count and Adam-only cancellation passed at 390 and 1280.");
   }
 } finally {
   server.kill();

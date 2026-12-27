@@ -1,0 +1,159 @@
+import { PGlite } from "@electric-sql/pglite";
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+const db = new PGlite();
+await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
+create schema storage; create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+create table public.dockets(id uuid primary key default gen_random_uuid(),status text, customer_first_name text,customer_phone text,lead_source text,lead_source_set_at timestamptz,lead_source_detail jsonb);
+grant select,insert on public.dockets to service_role;`);
+for (const file of [
+  "021_pipeline_events",
+  "022_pipeline_communications",
+  "022_pipeline_communications",
+])
+  await db.exec(readFileSync("supabase/migrations/" + file + ".sql", "utf8"));
+await db.exec(`create table customers(id uuid primary key);
+alter table dockets add customer_id uuid, add customer_email text,add destination_city text,add vehicle_make text, add vehicle_model text, add vehicle_description text;
+alter default privileges grant select,insert,update on tables to service_role;
+grant update on dockets to service_role;`);
+for (const file of [
+  "011_nurture_phase2_consent",
+  "012_nurture_phase3_matching",
+  "20261223193911_weekly_campaigns",
+  "20261223193911_weekly_campaigns",
+  "20261223194310_weekly_consent",
+  "20261223194310_weekly_consent",
+])
+  await db.exec(readFileSync("supabase/migrations/" + file + ".sql", "utf8"));
+const migration = readFileSync(
+  "supabase/migrations/20261226190000_free_trials.sql",
+  "utf8",
+);
+await db.exec(migration);
+await db.exec(migration);
+const one = async (sql, args = []) => (await db.query(sql, args)).rows[0];
+await db.exec("set role authenticated");
+await assert.rejects(
+  one("select start_free_trial(null,null,null)"),
+  /permission denied/,
+);
+await assert.rejects(one("select * from weekly_trials"), /permission denied/);
+await db.exec("set role service_role");
+async function seed(email) {
+  const { id, token } = await one(
+    "insert into dockets(customer_email,lead_source) values($1,'exact_quote') returning id,marketing_unsubscribe_token as token",
+    [email],
+  );
+  const { sid, offer } = await one(
+    "insert into lead_saved_searches(docket_id,email,offer_version,offer_token,offer_at) values($1,$2,'weekly-free-v1',gen_random_uuid(),now()) returning id sid,offer_token offer",
+    [id, email],
+  );
+  const start = async () =>
+    (await one("select start_free_trial($1,null,null) ok", [offer])).ok;
+  const lease = async () =>
+    (await one("select lease_free_trial($1) job", [sid])).job;
+  const claim = async (job, n) =>
+    (
+      await one(
+        "select claim_free_trial($1,$2,$3,$4,0,'[]',$5,'test',gen_random_uuid()::text) slot",
+        [sid, job, email, id, JSON.stringify({ edition: n })],
+      )
+    ).slot;
+  return { start, lease, claim, token, sid };
+}
+const a = await seed("buyer@example.test"),
+  b = await seed(" BUYER@example.test ");
+assert.equal(
+  (await one("select start_free_trial($1,null,null) ok", [a.token])).ok,
+  false,
+);
+assert.equal(await a.lease(), null);
+assert(
+  (
+    await one(
+      "select can_offer_free_trial(docket_id,email) ok from lead_saved_searches where id=$1",
+      [a.sid],
+    )
+  ).ok,
+);
+assert(await a.start());
+assert.equal(
+  (
+    await one(
+      "select can_offer_free_trial(docket_id,email) ok from lead_saved_searches where id=$1",
+      [b.sid],
+    )
+  ).ok,
+  false,
+);
+assert(await a.start());
+assert.equal(await b.start(), false);
+for (let n = 1; n <= 3; n++) {
+  const job = await a.lease();
+  assert(job);
+  assert.equal(await a.lease(), null);
+  const slot = await a.claim(job, n);
+  assert(slot);
+  assert.equal(await a.claim(job, n), null);
+  assert((await one("select finish_free_trial($1,true) ok", [slot])).ok);
+  assert.equal(
+    (await one("select finish_free_trial($1,true) ok", [slot])).ok,
+    false,
+  );
+  assert.equal(await a.lease(), null);
+  const trial = await one(
+    "select *,extract(isodow from due_at at time zone 'America/Winnipeg') dow,extract(hour from due_at at time zone 'America/Winnipeg') hr,due_at>=now()+interval '71 hours 59 minutes' spaced from weekly_trials",
+  );
+  assert.equal(trial.delivered, n);
+  if (n < 3) {
+    assert.equal(+trial.dow, 5);
+    assert.equal(+trial.hr, 9);
+    assert(trial.spaced);
+    await db.exec(
+      "reset role;update weekly_trials set due_at=now();update outreach_slots set claimed_at=now()-interval '8 days';update nurture_email_sends set sent_at=now()-interval '8 days';set role service_role",
+    );
+  } else assert.equal(trial.state, "complete");
+}
+assert.equal(await a.start(), false);
+assert.equal(
+  (await one("select active from lead_saved_searches where id=$1", [a.sid]))
+    .active,
+  false,
+);
+const c = await seed("cancel@example.test"),
+  d = await seed("Cancel@example.test");
+assert(await c.start());
+const lease = await c.lease();
+await one("select weekly_permission($1,false,null,null,'test')", [d.token]);
+assert.equal(await c.claim(lease, 1), null);
+assert.equal(await c.start(), false);
+const e = await seed("unknown@example.test");
+assert(await e.start());
+const pending = await e.claim(await e.lease(), 1);
+assert((await one("select finish_free_trial($1,false) ok", [pending])).ok);
+assert.equal(await e.lease(), null);
+const retry = await seed("retry@example.test");
+assert(await retry.start());
+for (let i = 0; i < 3; i++) {
+  assert(await retry.lease());
+  await db.exec(
+    "update weekly_trials set retry_at=now() where email='retry@example.test'",
+  );
+}
+assert.equal(await retry.lease(), null);
+assert.equal(
+  (
+    await one(
+      "select state from weekly_trials where email='retry@example.test'",
+    )
+  ).state,
+  "review",
+);
+const stop = await seed("stop@example.test");
+assert(await stop.start());
+await db.exec(`insert into pipeline_events(docket_id,revision,actor_role,action,baseline)
+ select docket_id,1,'Relay','{"type":"inbound","optOut":"email","channel":"Email","providerId":"test-stop"}',
+ '{"stage":0,"rush":true,"reviewed":false,"archived":null}' from weekly_trials where email='stop@example.test'`);
+assert.equal(await stop.lease(), null);
+console.log("Free trial SQL checks passed");
+await db.close();

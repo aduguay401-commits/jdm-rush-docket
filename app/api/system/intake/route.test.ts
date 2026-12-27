@@ -83,6 +83,7 @@ beforeEach(() => {
     select: () => ({ single: async () => ({ data: { id: docketId, questions_url_token: 'test-token' }, error: null }) }),
   });
   mocks.createServerClient.mockReturnValue({
+    rpc: async (name:string) => ({data:name==="can_offer_free_trial"}),
     from: (table: string) => {
       if (table === 'dockets') return {
         select: () => ({
@@ -253,3 +254,35 @@ describe('Personalized sourcing and Rush separation', () => {
     expect(mocks.insertDocket).toHaveBeenCalledWith(expect.objectContaining({ lead_source: 'rush_whatsapp' }))
   })
 })
+
+describe("trial receipts",()=>{
+  it.each(["quote","intake"])("sends only a verified invitation for an explicit %s choice",async source=>{
+    for (const key of ["DOCKET_PIPELINE_ENABLED","PIPELINE_COMMS_ENABLED","WEEKLY_DELIVERY_ENABLED","WEEKLY_TRIALS_ENABLED","WEEKLY_MATCHES_ENABLED"])
+      vi.stubEnv(key,"true");
+    vi.stubEnv("PIPELINE_QUALIFICATION_MODE","live");
+    vi.stubEnv("PIPELINE_QUALIFICATION_FROM","2020-01-01T00:00:00Z");
+    vi.stubEnv("NEXT_PUBLIC_APP_URL","https://example.invalid");
+    for(const key of ["SMTP_USER","SMTP_PASS","WEEKLY_ASNET_URL","WEEKLY_ASNET_KEY","WEEKLY_READY_SECRET"])
+      vi.stubEnv(key,"X".repeat(40));
+    mocks.sendEmail.mockResolvedValue({error:null,data:{accepted:["qa@example.invalid"]}});
+    for (const action of ["request_only","trial"]) {
+      mocks.sendEmail.mockClear();
+      const req=intakeRequest({
+        weekly_matches_version:"weekly-free-v1",weekly_matches_action:action,marketing_consent:action==="trial",
+        customer_first_name:"Fixture",customer_last_name:"Buyer",preferred_contact:"Email",
+        customer_phone:"+12045550123",timeline:"Just researching",budget:"I need guidance",
+        destination_city:"Winnipeg",contact_permission:"yes",brief_version:"2",
+        email:"qa@example.invalid", make:"Honda",model:"Acty",vehiclePriceJPY:950000,destinationCity:"Winnipeg",
+      });
+      const res=await (source==="quote" ? quote(req) : POST(req));
+      const body=await res.json();
+      expect(res.status,JSON.stringify(body)).toBe(200);
+      expect(Boolean(body.weekly_invitation)).toBe(action==="trial");
+      const receipt=mocks.sendEmail.mock.calls.find(([m])=>m.to==="qa@example.invalid")?.[0];
+      for(const part of [receipt.html,receipt.text]){
+        expect(part.includes("https://example.invalid/weekly")).toBe(action==="trial");
+        expect(part).toContain("/nurture/ready/");
+      }
+    }
+  });
+});

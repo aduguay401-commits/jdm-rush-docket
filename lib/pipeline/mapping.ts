@@ -2,6 +2,7 @@ import { replayCheckin } from "./checkins";
 import { initialRouting, routingMode, routeEvent, prospective } from "./leadRouting";
 import { PipelineError, type PipelineEvent, type StaffRecord } from "./contract";
 import { commsEnabled, replayCommunication } from "./history";
+import { trialEnabled } from "../nurture/trial";
 import { currentSearch, intakeLimits, inferCriteria, weeklyEnabled, describe, type Campaign, type Criteria } from "../nurture/preferences";
 import { purchasesEnabled } from "./purchaseFlags";
 import { parseChange } from "./input";
@@ -20,6 +21,7 @@ export interface LegacyRow {
   weekly_transmission?: string;
   weekly_mileage?: string;
   campaigns?: Campaign[];
+  trial?: import("./types").WeeklyTrial | null;
   id: string;
   created_at: string | null;
   status: string | null;
@@ -220,9 +222,10 @@ export function mapRecord(row: LegacyRow, signed: boolean, events: PipelineEvent
     criteria ??= inferCriteria(order.vehicle, row.weekly_transmission);
     const search = criteria ? currentSearch(order, criteria, row.budget_bracket) : null;
     order.weekly = { subscribed, search: intakeLimits(search, row.vehicle_year, row.weekly_mileage) };
+    if (trialEnabled()) order.weekly.trial = row.trial ?? null;
     for (const c of row.campaigns ?? []) order.msgs.push({
       who: "Weekly Japan Matches", dir: "out", channel: "Email", at: Date.parse(c.sent_at),
-      text: c.inventory_refs.map((m,i) => (i+1) + ". " + describe(m)).join("\n"),
+      text: c.inventory_refs.map((m,i) => (i+1) + ". " + describe(m)).join("\n") || "No new vehicles met the search criteria this time.",
     });
     if (row.campaigns?.length) order.msgs.sort((a,b) => a.at - b.at);
   } else delete order.weekly;

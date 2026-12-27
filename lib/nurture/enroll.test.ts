@@ -1,32 +1,52 @@
-import { afterEach,beforeEach,expect,it,vi } from "vitest";
-vi.mock("server-only",()=>({}));
-const rpc=vi.hoisted(()=>vi.fn());
-vi.mock("@/lib/supabase/server",()=>({createServerClient:()=>({rpc})}));
-import { formConsent,enrollForWeeklyMatches } from "./enroll";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
+vi.mock("./activation", () => ({
+  trialAvailable: () => process.env.TEST_AVAILABLE === "true",
+}));
+vi.mock("./ready", () => ({
+  readyUrl: async () => "https://docket.example/ready/test",
+}));
+import { formChoice, receiptAction } from "./enroll";
 
-const req=(secret="fixture",type="application/json")=>new Request("https://example.test",{
-  headers:{"x-intake-proxy-secret":secret,"content-type":type},
+const req = (secret = "fixture", type = "application/json") =>
+  new Request("https://example.test", {
+    headers: { "x-intake-proxy-secret": secret, "content-type": type },
+  });
+const choice = {
+  weekly_matches_action: "trial",
+  weekly_matches_version: "weekly-free-v1",
+  marketing_consent: true,
+};
+beforeEach(() => {
+  vi.stubEnv("TEST_AVAILABLE", "true");
+  vi.stubEnv("INTAKE_PROXY_SECRET", "fixture");
 });
-beforeEach(()=>{
-  vi.stubEnv("WEEKLY_MATCHES_ENABLED","true");
-  vi.stubEnv("INTAKE_PROXY_SECRET","fixture");
-});
-afterEach(()=>vi.unstubAllEnvs());
-it.each([false,"true","yes",1,{},null,undefined])("ignores non-consent %j",value=>{
-  expect(formConsent(req(),value)).toBe(false);
-});
-it("requires an enabled, trusted form and rejects Rush tool calls",()=>{
-  expect(formConsent(req(),true)).toBe(true);
-  expect(formConsent(req("wrong"),true)).toBe(false);
-  expect(formConsent(req("fixture","text/plain"),true)).toBe(false);
-  expect(formConsent(req(),true,true)).toBe(false);
-  vi.stubEnv("WEEKLY_MATCHES_ENABLED","false");
-  expect(formConsent(req(),true)).toBe(false);
-});
-it("uses one database operation and reports failure without retrying consent",async()=>{
-  rpc.mockResolvedValueOnce({data:true}).mockResolvedValueOnce({data:false});
-  await enrollForWeeklyMatches(req(),"lead");
-  expect(rpc).toHaveBeenCalledWith("enroll_weekly_intake",expect.objectContaining({p_id:"lead"}));
-  await expect(enrollForWeeklyMatches(req(),"lead")).rejects.toThrow();
-  expect(rpc).toHaveBeenCalledTimes(2);
+afterEach(() => vi.unstubAllEnvs());
+it.each([false, "true", "yes", 1, {}, null, undefined])(
+  "ignores non-consent %j",
+  (value) => {
+    expect(
+      formChoice(req(), { ...choice, marketing_consent: value }),
+    ).toBeNull();
+  },
+);
+it("requires a deliberate action, trusted form and current version", async () => {
+  expect(formChoice(req(), choice)?.action).toBe("trial");
+  expect(
+    formChoice(req(), { ...choice, weekly_matches_action: "request_only" })
+      ?.action,
+  ).toBe("request_only");
+  expect(formChoice(req(), { marketing_consent: true })).toBeNull();
+  expect(
+    formChoice(req(), { ...choice, weekly_matches_version: "old" }),
+  ).toBeNull();
+  expect(formChoice(req("wrong"), choice)).toBeNull();
+  expect(formChoice(req("fixture", "text/plain"), choice)).toBeNull();
+  expect(formChoice(req(), choice, true)).toBeNull();
+  expect((await receiptAction("1", "example@example.test")).html).toContain(
+    "ready to buy",
+  );
+  vi.stubEnv("TEST_AVAILABLE", "false");
+  expect(formChoice(req(), choice)).toBeNull();
+  expect((await receiptAction("1", "example@example.test")).html).toBe("");
 });

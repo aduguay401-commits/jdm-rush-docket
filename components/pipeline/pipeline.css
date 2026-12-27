@@ -337,7 +337,9 @@ body:has(.pipeline){background:#000;touch-action:auto}
 }
 
 /* weekly Japan matches: staff only, and only when the order carries weekly data */
+.pipeline .tag.trial{border:1px solid #E55125;border-radius:0;color:#ff916b;background:transparent}
 .pipeline .weekly{padding:0}
+.pipeline .weekly .progress{grid-column:1/-1}
 .pipeline .weekly .acts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}
 
 /* lead routing: workspaces, nurturing list and the drawer summary. Only with routing data */

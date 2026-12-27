@@ -178,6 +178,8 @@ export default function Nurturing({
       )
       .map(({ routing }) => routing?.customerKey),
   ).size;
+  const trialsEnabled = orders.some(order => order.weekly?.trial !== undefined);
+  const activeTrials = orders.filter(order => order.weekly?.trial?.state === "active").length;
   const waiting = customers.filter((customer) =>
     dockets(customer).some((order) => nurtured(order) && urgent(order)),
   ).length;
@@ -208,6 +210,12 @@ export default function Nurturing({
           {filterButton("engaged", "Engaged")}
         </div>
         <dl className="metrics">
+          {trialsEnabled && (
+            <div>
+              <dt>Active weekly trials across all leads</dt>
+              <dd>{activeTrials}</dd>
+            </div>
+          )}
           <div>
             <dt>Ready or needs a person</dt>
             <dd>{waiting}</dd>

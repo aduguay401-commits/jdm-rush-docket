@@ -109,9 +109,10 @@ export function normalizeJapanStockInventoryRow(
   };
 }
 
-export async function fetchJapanStockInventory(): Promise<JapanStockInventory> {
+export async function fetchJapanStockInventory(strict = false): Promise<JapanStockInventory> {
   const res = await fetch(JAPAN_STOCK_INVENTORY_URL, {
     cache: "no-store",
+    ...(strict ? { signal: AbortSignal.timeout(30000) } : {}),
   });
 
   if (!res.ok) {
@@ -125,8 +126,10 @@ export async function fetchJapanStockInventory(): Promise<JapanStockInventory> {
     throw new Error("Japan Stock inventory is not an array");
   }
 
-  return data
+  const rows = data
     .filter(isRecord)
     .map((row) => normalizeJapanStockInventoryRow(row))
     .filter((row): row is JapanStockInventoryRow => row != null);
+  if (strict && rows.length !== data.length) throw new Error("Incomplete Japan Stock inventory");
+  return rows;
 }

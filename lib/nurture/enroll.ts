@@ -1,20 +1,45 @@
 import "server-only";
-import { getConsentRequestMeta } from "./consent";
-import { createServerClient } from "@/lib/supabase/server";
+import { trialAvailable } from "./activation";
+import { readyUrl } from "./ready";
+import { escapeHtml } from "@/lib/html";
 
-// The website forwards a literal boolean and its server-only proxy credential.
-// Neither ordinary contact permission nor a conversation tool grants consent.
-export function formConsent(request:Request, value:unknown, rush=false) {
+export function formChoice(request: Request, payload: object, rush = false) {
+  const input = payload as Record<string, unknown>;
   const secret = process.env.INTAKE_PROXY_SECRET;
-  return !rush && process.env.WEEKLY_MATCHES_ENABLED === "true" && value === true &&
-    !!secret && request.headers.get("x-intake-proxy-secret") === secret &&
-    request.headers.get("content-type")?.split(";")[0].trim() === "application/json";
+  if (
+    rush ||
+    !trialAvailable() ||
+    !secret ||
+    request.headers.get("x-intake-proxy-secret") !== secret ||
+    request.headers.get("content-type")?.split(";")[0].trim() !==
+      "application/json" ||
+    input.weekly_matches_version !== "weekly-free-v1"
+  )
+    return null;
+  const action = input.weekly_matches_action;
+  if (
+    action !== "request_only" &&
+    !(action === "trial" && input.marketing_consent === true)
+  )
+    return null;
+  return {
+    action,
+    version: "weekly-free-v1",
+    scope: "weekly_matches",
+    at: new Date().toISOString(),
+  };
 }
 
-export async function enrollForWeeklyMatches(request:Request,docketId:string) {
-  const meta = getConsentRequestMeta(request.headers);
-  const {error,data} = await createServerClient().rpc("enroll_weekly_intake", {
-    p_id:docketId,p_ip:meta.ip_hash,p_agent:meta.user_agent,
-  });
-  if (error || data !== true) throw new Error("Weekly enrollment unavailable.");
+export async function receiptAction(docketId: string, email?: string | null) {
+  const url =
+    trialAvailable() && email ? await readyUrl(docketId, email) : null;
+  return url
+    ? {
+        html:
+          '<p><a style="display:inline-block;padding:14px 0;color:#97C459;font-weight:bold" href="' +
+          escapeHtml(url) +
+          '">I’m ready to buy now</a></p>',
+        text: "\nI’m ready to buy now: " + url + "\n",
+      }
+    : { html: "", text: "" };
 }

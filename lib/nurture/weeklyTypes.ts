@@ -8,6 +8,8 @@ export interface Listing {
   model: string;
   trim?: string;
   transmission?: string;
+  drivetrain?: string;
+  engine?: string;
   colour?: string;
   km?: number;
   condition?: number;
@@ -25,6 +27,9 @@ export interface Search {
   destination: string;
   trim?: string;
   transmission?: string;
+  drivetrain?: string;
+  engine?: string;
+  minGrade?: number;
   maxCad?: number;
   targetCad?: number;
   preferredYear?: number;
@@ -34,6 +39,7 @@ export interface Search {
   colour?: string;
 }
 export interface Match extends Listing {
+  deviations?: string[];
   sources: { source: Source; ref: string }[];
 }
 export interface Snapshot extends Match {

@@ -54,6 +54,7 @@ interface Props {
   now: number;
   busy: boolean;
   onAction: (action: Action) => void;
+  onCancelled?: () => void;
 }
 
 export default function WeeklyControls({
@@ -63,7 +64,31 @@ export default function WeeklyControls({
   now,
   busy,
   onAction,
+  onCancelled,
 }: Props) {
+  const [cancelStatus, setCancelStatus] = useState<"idle" | "saving" | "failed" | "done">("idle");
+  const trial = weekly.trial;
+  const due = trial?.retry_at ?? trial?.due_at;
+  const scheduled = due && Number.isFinite(Date.parse(due)) ? new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Winnipeg", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+  }).format(new Date(due)) : null;
+
+  async function cancelTrial() {
+    if (!onCancelled || !window.confirm("Stop Weekly Matches for this email address across all leads?")) return;
+    setCancelStatus("saving");
+    try {
+      const response = await fetch("/api/agent/pipeline/weekly/cancel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Pipeline-Role": "Adam" },
+        body: JSON.stringify({ docketId }),
+      });
+      if (!response.ok || !(await response.json()).success) throw new Error();
+      setCancelStatus("done");
+      onCancelled();
+    } catch {
+      setCancelStatus("failed");
+    }
+  }
   const [draft, setDraft] = useState(() => held.get(docketId)?.draft ?? {});
   const saved = toValues(weekly.search);
   const values: Values = { ...saved, ...draft };
@@ -162,9 +187,19 @@ export default function WeeklyControls({
         Delivery city and landed maximum come from this order:{" "}
         {place || "no city yet"}, {limit}.
       </p>
+      {trial?.state === "active" && scheduled && (
+        <p className="progress mut">{trial.retry_at ? "Retry after" : "Next search"} {scheduled} (Winnipeg time)</p>
+      )}
+      {cancelStatus === "failed" && <p className="progress" role="alert">Cancellation unconfirmed. Refresh to check.</p>}
+      {cancelStatus === "done" && <p className="progress" role="status">Weekly Matches stopped.</p>}
       <div className="acts">
+        {(trial?.state === "active" || trial?.state === "review") && onCancelled && (
+          <button type="button" disabled={busy || cancelStatus === "saving" || cancelStatus === "done"} onClick={cancelTrial}>
+            {cancelStatus === "saving" ? "Stopping…" : "Stop Weekly Matches"}
+          </button>
+        )}
         <button disabled={busy || !changed}>Save criteria</button>
-        {!weekly.subscribed && (
+        {!weekly.subscribed && !trial && (
           <button
             type="button"
             disabled={busy || !order.email.trim()}
@@ -176,7 +211,7 @@ export default function WeeklyControls({
           </button>
         )}
       </div>
-      {!weekly.subscribed && (
+      {!weekly.subscribed && !trial && (
         <p className="mut">
           {order.email.trim()
             ? "Send the link only when the customer asks for weekly matches. It also saves these criteria. Emails start after they confirm."

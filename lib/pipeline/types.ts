@@ -53,9 +53,16 @@ export interface Approval extends Offer {
   requestedAt: number;
   decidedAt?: number;
 }
+export interface WeeklyTrial {
+  delivered: number;
+  state: "active" | "cancelled" | "complete" | "review";
+  due_at: string | null;
+  retry_at: string | null;
+}
+
 export interface Order {
   routing?: import("./routingState").Routing;
-  weekly?: { subscribed: boolean; search: import("../nurture/weeklyTypes").Search | null };
+  weekly?: { trial?: WeeklyTrial | null; subscribed: boolean; search: import("../nurture/weeklyTypes").Search | null };
   purchases?: boolean;
   approval?: Approval;
   comms?: boolean;

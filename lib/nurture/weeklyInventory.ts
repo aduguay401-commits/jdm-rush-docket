@@ -12,15 +12,17 @@ import {
   type DutyType,
 } from "@/lib/importCalculator";
 import { fetchJPYtoCAD } from "@/lib/exchangeRate";
+import { matchesTransmission } from "./rank";
 import type { Listing, Search } from "@/lib/nurture/weeklyTypes";
 
 // ── Eligibility ───────────────────────────────────────────────────────────────
 // Quebec: 25 full calendar years. All other Canadian destinations: 15 years.
-// "Full years" means the vehicle's model year must be <= (current year - offset).
+// "Full years" means the vehicle's model year must be < (current year - offset).
 
 function eligibilityCutoff(dest: DestinationCity): number {
   const offset = dest === "montreal-qc" ? 25 : 15;
-  return new Date().getFullYear() - offset;
+  const year = new Intl.DateTimeFormat("en", { timeZone: "America/Winnipeg", year: "numeric" }).format();
+  return Number(year) - offset;
 }
 
 function checkEligible(year: number, dest: DestinationCity): boolean {
@@ -36,11 +38,6 @@ function approvedPhoto(value?: string) {
     !/(^|\.)asnet2?\.com$/i.test(u.hostname) &&
     process.env.WEEKLY_PHOTO_ORIGINS?.split(",").map(s=>s.trim()).includes(u.origin)
     ? value : undefined;
-}
-
-function transmission(value: string) {
-  const key = value.trim().toLowerCase();
-  return key === "manual" ? "mt" : key === "automatic" ? "at" : key;
 }
 
 // ── Shared estimate helper ────────────────────────────────────────────────────
@@ -59,7 +56,7 @@ function computeDelivered(
     dutyType,
     exchangeRate,
   });
-  return Math.round(bd.totalDeliveredCAD);
+  return Math.ceil(bd.totalDeliveredCAD);
 }
 
 // ── JapanStock source ─────────────────────────────────────────────────────────
@@ -83,7 +80,7 @@ function matchesSearch(
 
   if (search.transmission) {
     const trans = (row.transmission ?? "").toLowerCase();
-    if (trans && transmission(trans) !== transmission(search.transmission)) {
+    if (trans && !matchesTransmission(search.transmission, trans)) {
       return false;
     }
   }
@@ -107,8 +104,8 @@ function photoFromJapanStockRow(row: JapanStockInventoryRow): string | undefined
 
 function gradeToNumber(raw: string | null): number | undefined {
   if (!raw) return undefined;
-  const n = parseFloat(raw.trim());
-  return Number.isFinite(n) ? n : undefined;
+  const n = Number(raw.trim());
+  return n > 0 && n <= 10 ? n : undefined;
 }
 
 function japanStockToListing(
@@ -123,6 +120,8 @@ function japanStockToListing(
   const photoUrl = approvedPhoto(photoFromJapanStockRow(row));
   const specs = row.specs && typeof row.specs === "object" ? row.specs as Record<string,unknown> : {};
   return {
+    drivetrain: row.drivetrain ?? undefined,
+    engine: typeof specs.engine === "string" ? specs.engine : undefined,
     trim: typeof specs.trim === "string" ? specs.trim : undefined,
     chassis: typeof specs.chassis === "string" ? specs.chassis : undefined,
     source: "japan_stock",
@@ -155,8 +154,9 @@ async function fetchJapanStockListings(
   dest: DestinationCity,
   exchangeRate: number,
   fxDate: string,
+  strict: boolean,
 ): Promise<Listing[]> {
-  const rows = await fetchJapanStockInventory();
+  const rows = await fetchJapanStockInventory(strict);
   return rows
     .filter((row) => row.jpy_fob_price > 0 && matchesSearch(row, search))
     .map((row) => japanStockToListing(row, dest, exchangeRate, fxDate, search));
@@ -169,6 +169,77 @@ async function fetchJapanStockListings(
 //          maker (make\nmodel\nnotes), model_code, mileage, color, transmission,
 //          rating, start_price (thousands of yen), deadline, thumb.
 
+// Explicit dropdown labels from asnet-research-bot/src/asnet.py. Match the
+// returned row, never assume it is the requested model just because the bot
+// selected a similar dropdown option. Preserve body variants (Sambar vs Truck).
+const makers: Record<string, string> = {
+  "TOYOTA": "トヨタ", "NISSAN": "日産", "HONDA": "ホンダ", "MAZDA": "マツダ", "MITSUBISHI": "三菱",
+  "SUBARU": "スバル", "SUZUKI": "スズキ", "DAIHATSU": "ダイハツ", "ISUZU": "いすゞ", "LEXUS": "レクサス",
+  "MITSUOKA": "ミツオカ", "HINO": "日野", "EUNOS": "ユーノス", "UD": "日産ディーゼル", "NISSAN DIESEL": "日産ディーゼル",
+  "FUSO": "三菱ふそう", "MITSUBISHI FUSO": "三菱ふそう", "AUDI": "アウディ", "BMW": "ＢＭＷ", "ALPINA": "ＢＭＷアルピナ",
+  "BMW ALPINA": "ＢＭＷアルピナ", "MERCEDES-BENZ": "メルセデス・ベンツ", "MERCEDES BENZ": "メルセデス・ベンツ",
+  "MERCEDES": "メルセデス・ベンツ", "BENZ": "メルセデス・ベンツ", "MERCEDES-AMG": "メルセデスＡＭＧ",
+  "MERCEDES AMG": "メルセデスＡＭＧ", "AMG": "ＡＭＧ", "MAYBACH": "マイバッハ", "SMART": "スマート",
+  "VOLKSWAGEN": "フォルクスワーゲン", "VW": "フォルクスワーゲン", "PORSCHE": "ポルシェ", "RUF": "ルーフ", "OPEL": "オペル",
+  "MINI": "ＭＩＮＩ", "VOLVO": "ボルボ", "SAAB": "サーブ", "LAND ROVER": "ランドローバー", "LANDROVER": "ランドローバー",
+  "RANGE ROVER": "ランドローバー", "JAGUAR": "ジャガー", "DAIMLER": "デイムラー", "BENTLEY": "ベントレー",
+  "ROLLS-ROYCE": "ロールスロイス", "ROLLS ROYCE": "ロールスロイス", "ASTON MARTIN": "アストンマーティン", "LOTUS": "ロータス",
+  "MCLAREN": "マクラーレン", "ROVER": "ローバー", "MG": "ＭＧ", "TVR": "ＴＶＲ", "CATERHAM": "ケータハム",
+  "MORGAN": "モーガン", "TRIUMPH": "トライアンフ", "AUSTIN": "オースチン", "FERRARI": "フェラーリ",
+  "LAMBORGHINI": "ランボルギーニ", "MASERATI": "マセラティ", "ALFA ROMEO": "アルファロメオ", "ALFAROMEO": "アルファロメオ",
+  "FIAT": "フィアット", "ABARTH": "フィアット", "LANCIA": "ランチア", "PEUGEOT": "プジョー", "CITROEN": "シトロエン",
+  "RENAULT": "ルノー", "DS": "ＤＳオートモービル", "FORD": "フォード", "CHEVROLET": "シボレー", "CHEVY": "シボレー",
+  "CADILLAC": "キャデラック", "CHRYSLER": "クライスラー", "JEEP": "クライスラー・ジープ", "DODGE": "ダッジ", "GMC": "ＧＭＣ",
+  "HUMMER": "ハマー", "LINCOLN": "リンカーン", "BUICK": "ビュイック", "PONTIAC": "ポンテアック", "TESLA": "テスラ",
+  "HYUNDAI": "ヒュンダイ", "KIA": "起亜",
+};
+const models: Record<string, string> = {
+  "HONDA ACTY": "アクティ", "HONDA VAMOS": "バモス", "HONDA N-VAN": "N-VAN", "HONDA N-BOX": "N-BOX",
+  "HONDA BEAT": "ビート", "HONDA S660": "S660", "HONDA CIVIC": "シビック", "HONDA INTEGRA": "インテグラ",
+  "HONDA NSX": "NSX", "HONDA S2000": "S2000", "HONDA FIT": "フィット", "HONDA STEPWGN": "ステップワゴン",
+  "HONDA ODYSSEY": "オデッセイ", "SUZUKI EVERY": "エブリイ", "SUZUKI CARRY": "キャリイ", "SUZUKI JIMNY": "ジムニー",
+  "SUZUKI ALTO": "アルト", "SUZUKI WAGON R": "ワゴンR", "SUZUKI CAPPUCCINO": "カプチーノ",
+  "SUZUKI SWIFT": "スイフト", "SUZUKI HUSTLER": "ハスラー", "SUZUKI SPACIA": "スペーシア",
+  "DAIHATSU HIJET": "ハイゼット", "DAIHATSU ATRAI": "アトレー", "DAIHATSU COPEN": "コペン",
+  "DAIHATSU MIRA": "ミラ", "DAIHATSU MOVE": "ムーヴ", "DAIHATSU TANTO": "タント", "SUBARU SAMBAR": "サンバー",
+  "SUBARU IMPREZA": "インプレッサ", "SUBARU WRX": "WRX", "SUBARU LEGACY": "レガシィ",
+  "SUBARU FORESTER": "フォレスター", "SUBARU BRZ": "BRZ", "MITSUBISHI MINICAB": "ミニキャブ",
+  "MITSUBISHI PAJERO": "パジェロ", "MITSUBISHI PAJERO MINI": "パジェロミニ", "MITSUBISHI DELICA": "デリカ",
+  "MITSUBISHI LANCER": "ランサー", "MITSUBISHI GTO": "GTO", "MITSUBISHI EK WAGON": "eKワゴン",
+  "TOYOTA HIACE": "ハイエース", "TOYOTA SUPRA": "スープラ", "TOYOTA LAND CRUISER": "ランドクルーザー",
+  "TOYOTA LAND CRUISER PRADO": "ランドクルーザープラド", "TOYOTA CROWN": "クラウン", "TOYOTA CHASER": "チェイサー",
+  "TOYOTA MARK II": "マークII", "TOYOTA ARISTO": "アリスト", "TOYOTA SOARER": "ソアラ",
+  "TOYOTA CELICA": "セリカ", "TOYOTA MR2": "MR2", "TOYOTA 86": "86", "TOYOTA COROLLA": "カローラ",
+  "TOYOTA ALPHARD": "アルファード", "TOYOTA PRIUS": "プリウス", "TOYOTA TOWN ACE": "タウンエース",
+  "TOYOTA LITE ACE": "ライトエース", "NISSAN SKYLINE": "スカイライン", "NISSAN GT-R": "GT-R",
+  "NISSAN SILVIA": "シルビア", "NISSAN FAIRLADY Z": "フェアレディZ", "NISSAN 180SX": "180SX",
+  "NISSAN MARCH": "マーチ", "NISSAN CLIPPER": "クリッパー", "NISSAN ELGRAND": "エルグランド",
+  "NISSAN LAUREL": "ローレル", "NISSAN CEDRIC": "セドリック", "NISSAN STAGEA": "ステージア",
+  "NISSAN CUBE": "キューブ", "NISSAN PAO": "パオ", "NISSAN FIGARO": "フィガロ", "MAZDA RX-7": "RX-7",
+  "MAZDA RX-8": "RX-8", "MAZDA ROADSTER": "ロードスター", "MAZDA MX-5": "ロードスター", "MAZDA SCRUM": "スクラム",
+  "MAZDA BONGO": "ボンゴ", "MAZDA DEMIO": "デミオ",
+};
+const bodies: Record<string, string> = {
+  "VAN": "バン", "TRUCK": "トラック", "TRUCKS": "トラック", "WAGON": "ワゴン", "DIAS": "ディアス", "TRY": "トライ",
+  "CARGO": "カーゴ", "PICKUP": "ピックアップ", "COUPE": "クーペ", "SEDAN": "セダン", "TOURING": "ツーリング",
+  "SPORT": "スポーツ", "SPORTS": "スポーツ", "HYBRID": "ハイブリッド", "CUSTOM": "カスタム",
+};
+
+function verifiedLabel(search: Search, make: string, model: string): boolean {
+  const normalize = (v: string) => v.normalize("NFKC").toUpperCase().replace(/[\s_-]+/g, "");
+  const matches = (actual: string, requested: string, translated?: string) =>
+    normalize(actual) === normalize(requested) || (!!translated && normalize(actual) === normalize(translated));
+  const brand = search.make.trim().toUpperCase();
+  if (!matches(make, brand, makers[brand])) return false;
+  const requested = search.model.trim().toUpperCase().replace(/\s+/g, " ");
+  const key = brand + " " + requested;
+  if (matches(model, requested, models[key])) return true;
+  const base = Object.keys(models).filter(name => key.startsWith(name + " ")).sort((a,b) => b.length - a.length)[0];
+  if (!base) return false;
+  const suffix = key.slice(base.length + 1).split(" ").map(word => bodies[word]);
+  return suffix.every(Boolean) && normalize(model) === normalize(models[base] + suffix.join(""));
+}
+
 const ERA_BASES: Record<string, number> = { S: 1925, H: 1988, R: 2018 };
 
 function parseAsnetYear(raw: string | undefined): number | null {
@@ -179,7 +250,8 @@ function parseAsnetYear(raw: string | undefined): number | null {
   if (first in ERA_BASES && /^\d+$/.test(rest)) {
     return ERA_BASES[first] + parseInt(rest, 10);
   }
-  const n = parseInt(s, 10);
+  if (!/^\d{4}$/.test(s)) return null;
+  const n = Number(s);
   return n > 1900 && n < 2200 ? n : null;
 }
 
@@ -188,7 +260,7 @@ function parseAsnetPrice(raw: string | undefined): number | null {
   if (!raw) return null;
   const lines = raw.split("\n").map((l) => l.trim()).filter(Boolean);
   const first = lines[0] ?? "";
-  if (!/^[¥￥]?[\d,]+(?:千円)?$/.test(first)) return null;
+  if (!/^[¥￥]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:千円)?$/.test(first)) return null;
   const digits = first.replace(/[^\d]/g, "");
   if (!digits) return null;
   return parseInt(digits, 10) * 1000;
@@ -200,29 +272,22 @@ function parseAsnetMileage(raw: string | undefined): number | null {
   const lines = raw.split("\n").map((l) => l.trim()).filter(Boolean);
   const last = lines[lines.length - 1] ?? "";
 
-  const senMatch = last.match(/(\d[\d,]*)\s*千\s*km/i);
+  const senMatch = last.match(/^(\d[\d,]*)\s*千\s*km$/i);
   if (senMatch) {
     const n = parseInt(senMatch[1].replace(/,/g, ""), 10);
     return Number.isFinite(n) ? n * 1000 : null;
   }
 
-  const kmMatch = last.match(/(\d[\d,]*)\s*km/i);
+  const kmMatch = last.match(/^(\d[\d,]*)\s*km$/i);
   if (kmMatch) {
     const n = parseInt(kmMatch[1].replace(/,/g, ""), 10);
     return n <= 1_500_000 ? n : null;
   }
 
   // Fallback: digits only, assume thousands (ASNET grid displays 千km).
-  const digits = last.replace(/[^\d]/g, "");
-  if (!digits) return null;
-  const val = parseInt(digits, 10) * 1000;
+  if (!/^\d+$/.test(last)) return null;
+  const val = parseInt(last, 10) * 1000;
   return val <= 1_500_000 ? val : null;
-}
-
-function parseAsnetGrade(raw: string | undefined): number | undefined {
-  if (!raw) return undefined;
-  const n = parseFloat(raw.trim());
-  return Number.isFinite(n) ? n : undefined;
 }
 
 interface AsnetCar {
@@ -245,18 +310,33 @@ function asnetCarToListing(
   exchangeRate: number,
   fxDate: string,
   search: Search,
+  strict: boolean,
 ): Listing | null {
+  function incomplete(): null {
+    if (strict) throw new Error("Unverifiable ASNET listing");
+    return null;
+  }
   const keys = [car.corner_id,car.auction_count,car.exhibition_number];
-  if (keys.some(k => !["string","number"].includes(typeof k) || !String(k).trim())) return null;
+  if (keys.some(k => !["string","number"].includes(typeof k) || !String(k).trim())) return incomplete();
   const ref = keys.join(":");
-  if (typeof car.deadline === "string" && /^\d{4}-\d{2}-\d{2}/.test(car.deadline) &&
-      Date.parse(car.deadline) <= Date.now()) return null;
   if (car.final_price && /[1-9]/.test(String(car.final_price))) return null;
+  if (car.final_price && !/^(?:-|0+)?$/.test(String(car.final_price).trim())) return incomplete();
+  if (car.deadline && String(car.deadline).trim() !== "-") {
+    const date = String(car.deadline).trim().replaceAll("/", "-");
+    if (!/^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:?\d{2})?)?$/.test(date))
+      return incomplete();
+    const day = new Date(date.slice(0, 10));
+    if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== date.slice(0, 10)) return incomplete();
+    const deadline = Date.parse(date.length === 10 ? date + "T00:00:00+09:00"
+      : /(?:Z|[+-]\d{2}:?\d{2})$/.test(date) ? date : date + "+09:00");
+    if (!Number.isFinite(deadline)) return incomplete();
+    if (deadline <= Date.now()) return null;
+  } else if (String(car.auction_count) !== "0") return incomplete();
   const priceJpy = parseAsnetPrice(car.start_price);
-  if (!priceJpy || !Number.isSafeInteger(priceJpy)) return null;
+  if (!priceJpy || !Number.isSafeInteger(priceJpy)) return incomplete();
 
   const year = parseAsnetYear(car.year);
-  if (year == null) return null;
+  if (year == null) return incomplete();
 
   const makerLines = (car.maker ?? "")
     .split("\n")
@@ -264,11 +344,11 @@ function asnetCarToListing(
     .filter(Boolean);
   const makeTxt = makerLines[0];
   const modelTxt = makerLines[1];
-  if (!makeTxt || !modelTxt) return null;
+  if (!makeTxt || !modelTxt || !verifiedLabel(search, makeTxt, modelTxt)) return incomplete();
 
   if (search.transmission) {
     const trans = (car.transmission ?? "").toLowerCase();
-    if (trans && transmission(trans) !== transmission(search.transmission)) {
+    if (trans && !matchesTransmission(search.transmission, trans)) {
       return null;
     }
   }
@@ -278,21 +358,23 @@ function asnetCarToListing(
     source: "asnet",
     ref,
     trim: makerLines[2],
+    engine: typeof car.engine === "string" ? car.engine : undefined,
+    drivetrain: typeof car.drivetrain === "string" ? car.drivetrain : undefined,
     chassis: typeof car.chassis === "string" ? car.chassis : undefined,
     year,
-    make: makeTxt,
-    model: modelTxt,
+    make: search.make,
+    model: search.model,
     transmission: car.transmission || undefined,
     colour: car.color || undefined,
     km: parseAsnetMileage(car.mileage) ?? undefined,
-    condition: parseAsnetGrade(car.rating),
+    condition: gradeToNumber(car.rating ?? null),
     available: true,
     eligible: checkEligible(year, dest),
     destination: search.destination,
     deliveredCad: computeDelivered(
       priceJpy,
       "full-duty",
-      modelTxt,
+      search.model,
       dest,
       exchangeRate,
     ),
@@ -308,12 +390,12 @@ async function fetchAsnetListings(
   dest: DestinationCity,
   exchangeRate: number,
   fxDate: string,
+  strict: boolean,
 ): Promise<Listing[]> {
   const baseUrl = (process.env.WEEKLY_ASNET_URL ?? "").trim();
   const apiKey = (process.env.WEEKLY_ASNET_KEY ?? "").trim();
 
-  // Fail closed: no credentials → no ASNET results, no error propagated.
-  if (!baseUrl || !apiKey) return [];
+  if (!baseUrl || !apiKey) throw new Error("Missing ASNET configuration");
 
   const payload: Record<string, unknown> = {
     make: search.make.toUpperCase(),
@@ -325,48 +407,37 @@ async function fetchAsnetListings(
     max_pages: recheck ? 2 : 1,
   };
 
-  let resp: Response;
-  try {
-    resp = await fetch(`${baseUrl.replace(/\/$/, "")}/search`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-API-Key": apiKey,
-      },
-      body: JSON.stringify(payload),
-      cache: "no-store",
-      redirect: "error",
-      signal: AbortSignal.timeout(45000),
-    });
-  } catch {
-    // Network outage: fail closed.
-    return [];
+  const resp = await fetch(`${baseUrl.replace(/\/$/, "")}/search`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-API-Key": apiKey },
+    body: JSON.stringify(payload),
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(45000),
+  });
+  if (!resp.ok || resp.status === 206) throw new Error("ASNET unavailable");
+
+  const body = await resp.json();
+  const raw: unknown = body?.results;
+  if (!Array.isArray(raw) || body.error || body.partial || body.skipped_filters?.length ||
+      (strict && (body.count !== raw.length || !Array.isArray(body.skipped_filters)))) {
+    throw new Error("Incomplete ASNET search");
   }
-
-  if (!resp.ok) return [];
-
-  let body: unknown;
-  try {
-    body = await resp.json();
-  } catch {
-    return [];
-  }
-
-  if (typeof body !== "object" || body === null) return [];
-  const skipped = (body as Record<string, unknown>).skipped_filters;
-  if (Array.isArray(skipped) && skipped.length) return [];
-  const raw = (body as Record<string, unknown>).results;
-  if (!Array.isArray(raw)) return [];
 
   const listings: Listing[] = [];
   for (const car of raw) {
-    if (typeof car !== "object" || car === null) continue;
+    if (typeof car !== "object" || !car || Array.isArray(car) ||
+        typeof car.maker !== "string" || !car.maker.trim() || car.exhibition_number == null) {
+      if (strict) throw new Error("Invalid ASNET response");
+      continue;
+    }
     const listing = asnetCarToListing(
       car as AsnetCar,
       dest,
       exchangeRate,
       fxDate,
       search,
+      strict,
     );
     if (listing) listings.push(listing);
   }
@@ -374,8 +445,21 @@ async function fetchAsnetListings(
 }
 
 // Respect the existing delivery calculator. Unsupported destinations need a human estimate.
-export async function inventory(search: Search, recheck = false): Promise<Listing[]> {
-  const dest = normalizeDestinationCity(search.destination);
+export function weeklyDestination(destination: string): DestinationCity | null {
+  const city = destination.normalize("NFD").replace(/\p{M}/gu, "");
+  const dest = normalizeDestinationCity(city);
+  // The calculator accepts a broad Halifax alias and strips mismatched province
+  // suffixes. Hold those addresses instead of promising a price to a different province.
+  const suffix = /(?:[ ,\-]+)(bc|british columbia|ab|alberta|sk|saskatchewan|mb|manitoba|on|ontario|qc|quebec|ns|nova scotia)$/i.exec(city.trim())?.[1].toLowerCase();
+  const provinces: Record<string,string> = { "british columbia":"bc", alberta:"ab", saskatchewan:"sk", manitoba:"mb", ontario:"on", quebec:"qc", "nova scotia":"ns" };
+  if (!dest || /^halifax\b/i.test(city.trim()) || (suffix && !dest.endsWith("-" + (provinces[suffix] ?? suffix)))) {
+    return null;
+  }
+  return dest;
+}
+
+export async function inventory(search: Search, recheck = false, strict = false): Promise<Listing[]> {
+  const dest = weeklyDestination(search.destination);
   if (!dest) {
     throw new Error(
       `weeklyInventory: unrecognized destination "${search.destination}"`,
@@ -384,11 +468,21 @@ export async function inventory(search: Search, recheck = false): Promise<Listin
 
   const { rate: exchangeRate, date: fxDate } = await fetchJPYtoCAD(true);
 
+  if (!Number.isFinite(exchangeRate) || exchangeRate <= 0 || !Number.isFinite(Date.parse(fxDate))) {
+    throw new Error("Invalid exchange rate");
+  }
+  // Daily Bank of Canada observations can lag over weekends and holidays.
+  const age = Date.now() - Date.parse(fxDate);
+  if (strict && (age < 0 || age > 7 * 86400000)) throw new Error("Stale exchange rate");
   const [jsResult, asnetResult] = await Promise.allSettled([
-    fetchJapanStockListings(search, dest, exchangeRate, fxDate),
-    fetchAsnetListings(search, recheck, dest, exchangeRate, fxDate),
+    fetchJapanStockListings(search, dest, exchangeRate, fxDate, strict),
+    fetchAsnetListings(search, recheck, dest, exchangeRate, fxDate, strict),
   ]);
 
+  // An outage cannot consume a free search. Reply lookups can still use one source.
+  if (strict && (jsResult.status === "rejected" || asnetResult.status === "rejected")) {
+    throw new Error("Weekly inventory incomplete");
+  }
   const jsListings =
     jsResult.status === "fulfilled" ? jsResult.value : [];
   const asnetListings =

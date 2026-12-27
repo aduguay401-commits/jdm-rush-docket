@@ -152,3 +152,40 @@ describe("renderJapanMatches", () => {
     expect(text).toContain("Adam & the JDM Rush Team");
   });
 });
+
+const readyUrl = "https://docket.jdmrushimports.ca/ready/opaque";
+const trial = {
+  edition: 1 as const, nextDate: "Friday, January 8", readyUrl,
+  search: { make: "Toyota", model: "Chaser", destination: "Winnipeg" },
+};
+
+it("shows the search, disclosures, next date and direct handover in both trial formats", () => {
+  const result = renderJapanMatches({
+    firstName: "Sam", unsubscribeUrl, trial, matches: [snapshot({deviations:["5,000 km above your preference"]})],
+  });
+  expect(result.subject).toBe("Your Japan matches · Toyota Chaser");
+  for (const version of [result.html, result.text]) {
+    for (const phrase of ["Free search 1 of 3", trial.nextDate, "Close match · 5,000 km above your preference",
+      "Enquire about this vehicle", "I’m ready to buy now", readyUrl, unsubscribeUrl]) expect(version).toContain(phrase);
+  }
+});
+
+it("closes a trial with no results without promising more searches or payment", () => {
+  const result = renderJapanMatches({
+    firstName: "Sam", unsubscribeUrl, trial: {...trial, edition:3, nextDate:null}, matches: [],
+  });
+  for (const version of [result.html, result.text]) {
+    expect(version).toContain("No new vehicles");
+    expect(version).toContain("Your free searches have ended");
+    expect(version).toContain(readyUrl);
+    expect(version).not.toMatch(/next search|premium|upgrade|7\.99|null|undefined|Enquire about/i);
+  }
+});
+
+it("escapes trial data and refuses unsafe handover links", () => {
+  const input = { firstName:"", unsubscribeUrl, matches:[], trial: {...trial, nextDate:"<script>", search:{...trial.search,model:"<script>"}} };
+  expect(renderJapanMatches(input).html).not.toContain("<script>");
+  for (const url of ["javascript:alert(1)", "https://evil.example"]) {
+    expect(() => renderJapanMatches({...input,trial:{...trial,readyUrl:url}})).toThrow("secure ready");
+  }
+});

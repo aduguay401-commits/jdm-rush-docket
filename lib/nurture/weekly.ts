@@ -6,97 +6,223 @@ import { mapRecord } from "@/lib/pipeline/mapping";
 import { load } from "@/lib/pipeline/store";
 import { createServerClient } from "@/lib/supabase/server";
 import { getNurtureUnsubscribeUrl } from "@/lib/urls";
-import { weeklyEnabled } from "./preferences";
+import { nextFriday, trialEnabled } from "./trial";
+import { trialAvailable } from "./activation";
+import { readyUrl } from "./ready";
 import { rank } from "./rank";
 import { inventory } from "./weeklyInventory";
 import type { Match, Search, Snapshot } from "./weeklyTypes";
 
 type DB = ReturnType<typeof createServerClient>;
-type Subscription = { id:string; docket_id:string; email:string; anchor_ref:string|null };
+type Subscription = {
+  search_id: string;
+  docket_id: string;
+  email: string;
+  delivered: number;
+  lead_saved_searches: { anchor_ref: string | null };
+};
 type Outcome = "sent" | "skipped" | "failed" | "unknown";
 
-export async function shortlist(search: Search, prior: Match[], anchorRef?: string | null): Promise<Snapshot[]> {
-  const initial = rank(search, await inventory(search), prior, anchorRef);
+export async function shortlist(
+  search: Search,
+  prior: Match[],
+  anchorRef?: string | null,
+): Promise<Snapshot[]> {
+  const initial = rank(
+    search,
+    await inventory(search, false, true),
+    prior,
+    anchorRef,
+    30,
+  );
   if (!initial.length) return [];
-  const fresh = rank(search, await inventory(search, true), prior, anchorRef);
-  return fresh.filter(m => initial.some(old => old.source === m.source && old.ref === m.ref &&
-    old.chassis === m.chassis && old.year === m.year)).map(m => ({
-      ...m, reference: "JRM-" + randomBytes(6).toString("hex").toUpperCase(),
+  const fresh = rank(
+    search,
+    await inventory(search, true, true),
+    prior,
+    anchorRef,
+    30,
+  );
+  return fresh
+    .filter((m) =>
+      initial.some(
+        (old) =>
+          old.source === m.source &&
+          old.ref === m.ref &&
+          old.chassis === m.chassis &&
+          old.year === m.year,
+      ),
+    )
+    .slice(0, 3)
+    .map((m) => ({
+      ...m,
+      reference: "JRM-" + randomBytes(6).toString("hex").toUpperCase(),
     }));
 }
 
 async function eligible(db: DB, sub: Subscription) {
-  const [item] = await load(db,sub.docket_id);
+  const [item] = await load(db, sub.docket_id);
   if (!item) return null;
-  const { order, revision } = mapRecord(item.row,item.signed,item.events);
+  const { order, revision } = mapRecord(item.row, item.signed, item.events);
   const email = sub.email.trim().toLowerCase();
-  if (!order.weekly?.subscribed || !order.weekly.search || (!order.rush && order.routing?.mode !== "live") || order.stage >= 3 ||
-      order.email.trim().toLowerCase() !== email || !/^[^\s@,;<>]+@[^\s@,;<>]+$/.test(email)) return null;
-  return { revision, search: order.weekly.search, email, firstName: item.row.customer_first_name || "there",
-    prior: (item.row.campaigns ?? []).flatMap(c => c.inventory_refs) };
+  if (
+    order.routing?.optedOut ||
+    !order.weekly?.subscribed ||
+    !order.weekly.search ||
+    (!order.rush && order.routing?.mode !== "live") ||
+    order.stage >= 3 ||
+    order.email.trim().toLowerCase() !== email ||
+    !/^[^\s@,;<>]+@[^\s@,;<>]+$/.test(email)
+  )
+    return null;
+  return {
+    revision,
+    search: order.weekly.search,
+    email,
+    firstName: item.row.customer_first_name || "there",
+    prior: (item.row.campaigns ?? []).flatMap((c) => c.inventory_refs),
+  };
 }
 
-export async function runSubscription(db: DB, sub: Subscription): Promise<Outcome> {
-  const before = await eligible(db,sub);
+export async function runSubscription(
+  db: DB,
+  sub: Subscription,
+): Promise<Outcome> {
+  if (
+    !trialEnabled() ||
+    !Number.isInteger(sub.delivered) ||
+    sub.delivered < 0 ||
+    sub.delivered >= 3
+  )
+    return "skipped";
+  const lease = await db.rpc("lease_free_trial", { p_search: sub.search_id });
+  if (lease.error) return "failed";
+  if (!lease.data) return "skipped";
+  const before = await eligible(db, sub);
   if (!before) return "skipped";
-  const matches = await shortlist(before.search,before.prior,sub.anchor_ref);
-  if (!matches.length) return "skipped";
-  const latest = await eligible(db,sub);
-  if (!latest || JSON.stringify(before) !== JSON.stringify(latest)) return "skipped";
-  const { data, error } = await db.from("dockets").select("marketing_unsubscribe_token")
-    .eq("id",sub.docket_id).eq("marketing_consent",true).is("marketing_unsubscribed_at",null).maybeSingle();
+  const ready = await readyUrl(sub.docket_id, before.email);
+  if (!ready) return "failed";
+  const matches = await shortlist(
+    before.search,
+    before.prior,
+    sub.lead_saved_searches.anchor_ref,
+  );
+  const latest = await eligible(db, sub);
+  if (!latest || JSON.stringify(before) !== JSON.stringify(latest))
+    return "skipped";
+  const { data, error } = await db
+    .from("dockets")
+    .select("marketing_unsubscribe_token")
+    .eq("id", sub.docket_id)
+    .eq("marketing_consent", true)
+    .is("marketing_unsubscribed_at", null)
+    .maybeSingle();
   if (error) return "failed";
   if (!data?.marketing_unsubscribe_token) return "skipped";
   const url = getNurtureUnsubscribeUrl(data.marketing_unsubscribe_token);
-  const mail = renderJapanMatches({firstName:latest.firstName,matches,unsubscribeUrl:url});
+  const edition = (sub.delivered + 1) as 1 | 2 | 3;
+  const nextDate =
+    edition === 3
+      ? null
+      : nextFriday(new Date()).toLocaleDateString("en-CA", {
+          timeZone: "America/Winnipeg",
+          weekday: "long",
+          month: "long",
+          day: "numeric",
+        });
+  const mail = renderJapanMatches({
+    firstName: latest.firstName,
+    matches,
+    unsubscribeUrl: url,
+    trial: { edition, nextDate, readyUrl: ready, search: latest.search },
+  });
   const messageId = "<weekly-" + randomUUID() + "@jdmrushimports.ca>";
-  const claim = await db.rpc("claim_outreach",{
-    p_docket:sub.docket_id,p_email:latest.email,p_kind:"weekly",p_search:sub.id,
-    p_revision:latest.revision,p_snapshots:matches,p_config:{search:latest.search},
-    p_subject:mail.subject,p_message:messageId,
+  const claim = await db.rpc("claim_free_trial", {
+    p_docket: sub.docket_id,
+    p_email: latest.email,
+    p_lease: lease.data,
+    p_search: sub.search_id,
+    p_revision: latest.revision,
+    p_snapshots: matches,
+    p_config: {
+      search: latest.search,
+      edition,
+      checkedAt: new Date().toISOString(),
+    },
+    p_subject: mail.subject,
+    p_message: messageId,
   });
   if (claim.error) return "failed";
   if (!claim.data) return "skipped";
   // Never release a claim after handing mail to SMTP. A timeout may mean delivery succeeded.
   let status: Outcome = "unknown";
   try {
-    const result = await sendEmail({ ...mail, from:"support@jdmrushimports.ca", to:latest.email,
-      headers:{"Message-ID":messageId},listUnsubscribe:{url:url.replace("/nurture/","/api/nurture/"),oneClick:true} });
+    const result = await sendEmail({
+      ...mail,
+      from: "support@jdmrushimports.ca",
+      to: latest.email,
+      headers: { "Message-ID": messageId },
+      listUnsubscribe: {
+        url: url.replace("/nurture/", "/api/nurture/"),
+        oneClick: true,
+      },
+    });
     if (!result.error && result.data?.accepted?.length) status = "sent";
-  } catch { /* An operator must reconcile uncertain delivery. */ }
-  const sent_at = status === "sent" ? new Date().toISOString() : null;
-  const saved = await db.from("nurture_email_sends").update({status,sent_at}).eq("id",claim.data)
-    .eq("status","reserved").select("id").single();
-  if (saved.error || !saved.data) return "unknown";
-  if (sent_at) {
-    await db.from("lead_saved_searches").update({last_sent_at:sent_at}).eq("id",sub.id);
-    await db.from("dockets").update({marketing_last_email_at:sent_at}).eq("id",sub.docket_id);
+  } catch {
+    /* An operator must reconcile uncertain delivery. */
   }
-  return status;
+  const saved = await db.rpc("finish_free_trial", {
+    p_id: claim.data,
+    p_sent: status === "sent",
+  });
+  return saved.error || saved.data !== true ? "unknown" : status;
 }
 
-export async function weeklyCron() {
-  if (!weeklyEnabled() || process.env.WEEKLY_DELIVERY_ENABLED !== "true" || process.env.DEV_MODE !== "false")
-    return Response.json({disabled:true});
-  if (!process.env.NEXT_PUBLIC_APP_URL?.startsWith("https://") || !process.env.SMTP_USER ||
-      !process.env.SMTP_PASS || !process.env.WEEKLY_ASNET_URL || !process.env.WEEKLY_ASNET_KEY)
-    return Response.json({error:"Weekly delivery configuration missing."},{status:503});
+export async function weeklyCron(docketId?: string) {
+  if (
+    !trialEnabled() ||
+    process.env.WEEKLY_DELIVERY_ENABLED !== "true" ||
+    process.env.DEV_MODE !== "false"
+  )
+    return Response.json({ disabled: true });
+  if (!trialAvailable())
+    return Response.json(
+      { error: "Weekly delivery configuration missing." },
+      { status: 503 },
+    );
   const db = createServerClient();
-  const counts = { sent:0, skipped:0, failed:0, unknown:0 };
-  const cutoff = new Date(Date.now()-167*3600000).toISOString();
-  let cursor = "";
-  for (;;) {
-    let query = db.from("lead_saved_searches").select("id,docket_id,email,anchor_ref,dockets!inner(id)")
-      .eq("active",true).eq("dockets.marketing_consent",true).is("dockets.marketing_unsubscribed_at",null)
-      .or("last_sent_at.is.null,last_sent_at.lt."+cutoff).order("id").limit(100);
-    if (cursor) query = query.gt("id",cursor);
-    const { data,error } = await query;
-    if (error) return Response.json({error:"Search queue unavailable."},{status:503});
-    if (!data?.length) break;
-    for (const sub of data) {
-      cursor = sub.id;
-      try { counts[await runSubscription(db,sub)]++; } catch { counts.failed++; }
+  const counts = { sent: 0, skipped: 0, failed: 0, unknown: 0 };
+  const now = new Date().toISOString();
+  let query = db
+    .from("weekly_trials")
+    .select(
+      "search_id,docket_id,email,delivered,lead_saved_searches!inner(anchor_ref)",
+    )
+    .eq("state", "active")
+    .eq("lead_saved_searches.active", true)
+    .lt("delivered", 3)
+    .lte("due_at", now)
+    .or("retry_at.is.null,retry_at.lte." + now)
+    .order("due_at")
+    .limit(12);
+  if (docketId) query = query.eq("docket_id", docketId);
+  const { data, error } = await query.returns<Subscription[]>();
+  if (error)
+    return Response.json(
+      { error: "Search queue unavailable." },
+      { status: 503 },
+    );
+  // Leave room for the final two supplier calls and SMTP before function timeout.
+  const deadline = Date.now()+145000;
+  for (const sub of data ?? []) {
+    if (Date.now() >= deadline) break;
+    try {
+      counts[await runSubscription(db, sub)]++;
+    } catch {
+      counts.failed++;
     }
   }
-  return Response.json(counts,{status: counts.unknown || counts.failed ? 503 : 200});
+  return Response.json(counts, {
+    status: counts.unknown || counts.failed ? 503 : 200,
+  });
 }

@@ -73,6 +73,16 @@ export function RushStatus({ order }: { order: Order }) {
   );
 }
 
+export function TrialTag({ order }: { order: Order }) {
+  const trial = order.weekly?.trial;
+  if (!trial) return null;
+  const progress = trial.state === "active" ? trial.delivered + "/3"
+    : trial.state === "complete" ? "complete" : trial.state === "review" ? "review" : "off";
+  return <span className={"tag " + (trial.state === "active" ? "trial" : trial.state === "review" ? "attn" : "mut")}>
+    Weekly {progress}
+  </span>;
+}
+
 /** Routing states that need a person, always with a text label. */
 export function RoutingTags({ order }: { order: Order }) {
   const { routing } = order;
@@ -87,6 +97,7 @@ export function RoutingTags({ order }: { order: Order }) {
   ].filter((label): label is string => Boolean(label));
   return (
     <>
+      <TrialTag order={order} />
       {signal === "ready" && !order.ready && (
         <span className="tag ready">
           <Icon name="check" />

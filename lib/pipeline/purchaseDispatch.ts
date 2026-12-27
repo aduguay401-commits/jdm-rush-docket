@@ -60,6 +60,17 @@ export async function deliveryText(id: string, order: Order, action: Dispatch) {
   const stale = () => new PipelineError("This request is no longer available.", 409);
   if (action.weekly) {
     if (!weeklyEnabled() || order.weekly?.subscribed) throw stale();
+    if (process.env.WEEKLY_TRIALS_ENABLED === "true") {
+      const {canInvite}=await import("../nurture/activation");
+      if (order.routing?.optedOut || !await canInvite(id,action.contact)) throw stale();
+      const {data,error} = await createServerClient().from("lead_saved_searches").select("offer_token")
+        .eq("docket_id",id).eq("offer_request",action.requestId).eq("email",action.contact)
+        .gt("offer_at",new Date(Date.now()-30*86400000).toISOString()).eq("offer_version","weekly-free-v1").eq("active",false)
+        .order("created_at",{ascending:false}).limit(1).maybeSingle();
+      if (error || !data?.offer_token) throw stale();
+      return text + "\n\nConfirm three free weekly searches. No card or renewal. Unsubscribe anytime.\n" +
+        getNurtureOptInUrl(data.offer_token) + "\n" + CASL_SENDER_IDENTITY + signOff;
+    }
     const { data,error } = await createServerClient().from("dockets").select("marketing_unsubscribe_token")
       .eq("id",id).eq("marketing_consent",false).maybeSingle();
     if (error || !data?.marketing_unsubscribe_token) throw stale();

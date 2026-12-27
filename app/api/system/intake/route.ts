@@ -1,3 +1,4 @@
+import { canInvite } from "@/lib/nurture/activation";
 // SQL migration note:
 // ALTER TABLE dockets ADD COLUMN IF NOT EXISTS vehicle_description TEXT;
 // SQL migration note:
@@ -33,8 +34,8 @@ import { savedLeadResponse } from '@/lib/intake/saved-lead-response';
 import { sendWhatsAppNotification } from '@/lib/whatsapp'
 import { postLeadToRush, rushWillEmail } from '@/lib/rushLead'
 import { normalizePhoneToE164 } from '@/lib/sms'
-import { getAppBaseUrl } from '@/lib/urls'
-import { enrollForWeeklyMatches, formConsent } from '@/lib/nurture/enroll'
+import { getAppBaseUrl, getNurtureOptInUrl } from '@/lib/urls'
+import { formChoice, receiptAction } from '@/lib/nurture/enroll'
 
 type IntakePayload = {
   customer_first_name?: string
@@ -332,6 +333,7 @@ export async function POST(request: Request) {
     const selectedPath = toOptionalString(payload.selected_path)
     const selectedPrivateDealerOption = toOptionalNumber(payload.selected_private_dealer_option)
 
+    const choice = qualification && !/^halifax\b/i.test(destinationCity?.trim() ?? "") ? formChoice(request,payload,isRushWhatsApp) : null
     const docketInsert = {
       status: 'new' as const,
       customer_first_name: customerFirstName,
@@ -355,6 +357,7 @@ export async function POST(request: Request) {
       lead_source_set_at: new Date().toISOString(),
       lead_source_detail: {
         route: '/api/system/intake',
+        ...(choice ? {weekly_choice:choice} : {}),
         ...(qualification ? { ...qualification, permission_at: new Date().toISOString() } : {}),
         ...(isRushWhatsApp ? { channel: 'whatsapp', agent: 'rush' } : {}),
       },
@@ -377,12 +380,6 @@ export async function POST(request: Request) {
         },
         { status: 500 }
       )
-    }
-
-    if (qualification && formConsent(request, payload.marketing_consent, isRushWhatsApp)) {
-      await enrollForWeeklyMatches(request, docket.id).catch(() => {
-        console.error('[Intake] Weekly enrollment failed', { docketId: docket.id })
-      })
     }
 
     const fromEmail = process.env.FROM_EMAIL
@@ -452,9 +449,24 @@ export async function POST(request: Request) {
 
     // ── Layer 4: welcome-email cap — skip the customer welcome (not the docket) beyond cap ──
     const underWelcomeCap = await isUnderWelcomeEmailCap(supabase, normalizedEmail)
+    let invited = false
     // Email 1: Customer Welcome
     if (underWelcomeCap) {
     try {
+      const ready = await receiptAction(docket.id, customerOriginalEmail)
+      let confirmUrl = ''
+      if (choice?.action === 'trial' && customerOriginalEmail && await canInvite(docket.id,customerOriginalEmail)) {
+        try {
+          const offer = randomUUID()
+          const {error} = await supabase.from('lead_saved_searches').insert({
+            docket_id:docket.id, email:customerOriginalEmail, anchor_make:vehicleMake,
+            anchor_model:vehicleModel || vehicleDescription, destination_city:destinationCity,
+            active:false, offer_version:choice.version, offer_token:offer, offer_at:new Date().toISOString(),
+          })
+          if (error) throw error
+          confirmUrl = getNurtureOptInUrl(offer)
+        } catch { console.error('[Intake] Weekly invitation unavailable', {docketId:docket.id}) }
+      }
       const subject = `I got your JDM request, ${customerFirstNameForEmail}`
       const devModeBannerHtml =
         devMode && customerOriginalEmail
@@ -506,6 +518,8 @@ export async function POST(request: Request) {
   </p>
   <p style='color: #cccccc; font-size: 15px; line-height: 1.7; margin: 0 0 16px 0;'>
     ${whatsAppLineHtml}
+    ${confirmUrl ? `<br><a style="display:inline-block;color:#F5683A;padding:14px 0;font-weight:bold" href="${escapeHtml(confirmUrl)}">Confirm my 3 free weekly searches</a><br>No card. No renewal. Unsubscribe anytime.` : ''}
+    ${ready.html}
   </p>
   <p style='color: #cccccc; font-size: 15px; line-height: 1.7; margin: 0 0 28px 0;'>
     — Adam
@@ -532,7 +546,8 @@ Try the Import Calculator: https://www.jdmrushimports.ca/import-calculator
 Questions or changes? Just reply to this email.
 
 ${whatsAppLineText}
-
+${confirmUrl ? `Confirm my 3 free weekly searches: ${confirmUrl}\nNo card. No renewal. Unsubscribe anytime.` : ''}
+${ready.text}
 — Adam
 
 support@jdmrushimports.ca`
@@ -544,6 +559,7 @@ support@jdmrushimports.ca`
         text: textBody,
       })
 
+      invited = Boolean(confirmUrl && !devMode && !sendResult.error && sendResult.data?.accepted?.length)
       if (sendResult.error) {
         console.error('[Email #1 Send Error]', {
           docketId: docket.id,
@@ -577,7 +593,7 @@ support@jdmrushimports.ca`
     }
 
     // Live staff routing replaces the legacy notifications, including Marcus WhatsApp.
-    if (routing.live && !routing.adminFallback) return savedLeadResponse(request, docket.id)
+    if (routing.live && !routing.adminFallback) return savedLeadResponse(request, docket.id, invited)
 
     // Email 2: Marcus Notification
     if (!routing.live) try {
@@ -693,7 +709,7 @@ ${qualification ? priorityLine + '\n' + nextAction : 'Please review and begin fo
       return Response.json({ success: false, error: 'Failed to send email' }, { status: 500 })
     }
 
-    return savedLeadResponse(request, docket.id)
+    return savedLeadResponse(request, docket.id, invited)
   } catch (error) {
     console.error('[Intake] Error:', error)
     return Response.json({ success: false, error: 'Internal server error' }, { status: 500 })

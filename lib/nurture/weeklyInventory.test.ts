@@ -4,9 +4,11 @@ vi.mock("server-only", () => ({}));
 
 // Fake exchange rate: stable across tests.
 vi.mock("@/lib/exchangeRate", () => ({
-  fetchJPYtoCAD: vi.fn().mockResolvedValue({ rate: 0.0092, date: "2026-01-01" }),
+  fetchJPYtoCAD: vi.fn().mockResolvedValue({ rate: 0.0092, date: new Date().toISOString().slice(0,10) }),
 }));
 
+import { fetchJPYtoCAD } from "@/lib/exchangeRate";
+import { rank } from "./rank";
 import { inventory } from "./weeklyInventory";
 import type { Search } from "./weeklyTypes";
 
@@ -480,6 +482,84 @@ describe("inventory()", () => {
 
     const results = await inventory(BASE_SEARCH);
     expect(results[0].basis).toContain("0.009200");
-    expect(results[0].basis).toContain("2026-01-01");
+    expect(results[0].basis).toContain(new Date().toISOString().slice(0,10));
+  });
+
+  it("accepts a complete empty search but fails the trial for either unavailable source", async () => {
+    vi.stubGlobal("fetch", buildFetchMock([], []));
+    expect(await inventory(BASE_SEARCH, true, true)).toEqual([]);
+    vi.stubGlobal("fetch", buildFetchMock([makeJapanStockRow()], [], {asnetStatus: 503}));
+    await expect(inventory(BASE_SEARCH, false, true)).rejects.toThrow("incomplete");
+    vi.stubGlobal("fetch", buildFetchMock([{}], [makeAsnetResult()]));
+    await expect(inventory(BASE_SEARCH, true, true)).rejects.toThrow("incomplete");
+    setEnv({ WEEKLY_ASNET_KEY: undefined });
+    vi.stubGlobal("fetch", buildFetchMock([makeJapanStockRow()], []));
+    await expect(inventory(BASE_SEARCH, true, true)).rejects.toThrow("incomplete");
+  });
+
+  it("rejects skipped filters, truncated and malformed ASNET responses", async () => {
+    for (const body of [
+      { ...asnetResponse([]), skipped_filters:["year"] },
+      { ...asnetResponse([]), count:1 },
+      { ...asnetResponse([]), partial:true },
+      asnetResponse([{}]), asnetResponse([null]), null,
+    ]) {
+      vi.stubGlobal("fetch", async (url:string) => ({
+        ok:true, json: async () => JS_INVENTORY_URL_PATTERN.test(url) ? [] : body,
+      }));
+      await expect(inventory(BASE_SEARCH, false, true)).rejects.toThrow("incomplete");
+    }
+  });
+
+  it("holds unsupported routes and uses the Quebec screen for Montréal", async () => {
+    vi.stubGlobal("fetch", buildFetchMock([makeJapanStockRow({ year: NON_QC_ELIGIBLE })], []));
+    for (const destination of ["Winnipeg, QC", "Montreal, Ontario", "Halifax"]) {
+      await expect(inventory({...BASE_SEARCH,destination}, true, true)).rejects.toThrow("destination");
+    }
+    const [car] = await inventory({...BASE_SEARCH,destination:"Montréal, Québec"}, true, true);
+    expect(car.eligible).toBe(false);
+  });
+
+  it("verifies a Japanese ASNET truck label and ranks MT5 for a manual search", async () => {
+    const query = { ...BASE_SEARCH, make: "Subaru", model: "Sambar Truck", transmission: "Manual" };
+    vi.stubGlobal("fetch", buildFetchMock([], [makeAsnetResult({
+      maker: "スバル\nサンバートラック\nTB", transmission: "MT5", mileage: "R8/01\n110千km",
+      auction_count: "0", deadline: "", model_code: "EBD-TT2",
+    })]));
+    const vehicles = await inventory(query, true, true);
+    expect(rank(query, vehicles, [])).toMatchObject([{
+      make: "Subaru", model: "Sambar Truck", transmission: "MT5", trim: "TB", km: 110000,
+    }]);
+    expect(rank({ ...query, transmission: "5MT" }, vehicles, [])).toHaveLength(1);
+    expect(rank({ ...query, transmission: "6MT" }, vehicles, [])).toHaveLength(0);
+    await expect(inventory({ ...query, model: "Sambar Dias" }, true, true)).rejects.toThrow("incomplete");
+  });
+
+  it("accepts exact Japanese aliases, without inferring missing trim, grade or mileage", async () => {
+    const query = { ...BASE_SEARCH, transmission: "automatic" };
+    vi.stubGlobal("fetch", buildFetchMock([], [makeAsnetResult({
+      maker: "トヨタ\nチェイサー", transmission: "AT4", rating: "4R", mileage: "100?km",
+    })]));
+    const vehicles = await inventory(query, true, true);
+    expect(rank(query, vehicles, [])).toHaveLength(1);
+    for (const extra of [{minGrade:3}, {maxKm:150000}, {trim:"Tourer V"}])
+      expect(rank({...query, ...extra},vehicles,[])).toHaveLength(0);
+  });
+
+  it("holds unverified labels and malformed required fields instead of charging a trial search", async () => {
+    for (const fields of [{ maker: "トヨタ\n未確認" }, { maker: "日産\nチェイサー" },
+      { start_price: "tbc" }, { start_price: "1,20" }, { deadline: "2099-02-30" },
+      { final_price: "unknown" }, { year: "2000?" }, { deadline: "soon" }, {corner_id: ""}]) {
+      vi.stubGlobal("fetch", buildFetchMock([], [makeAsnetResult(fields)]));
+      await expect(inventory(BASE_SEARCH, false, true)).rejects.toThrow("incomplete");
+    }
+  });
+
+  it("holds stale rates and excludes sold and expired units", async () => {
+    vi.stubGlobal("fetch", buildFetchMock([], [makeAsnetResult({final_price:"1,750"}),
+      makeAsnetResult({deadline:"2020/01/02 09:00"})]));
+    vi.mocked(fetchJPYtoCAD).mockResolvedValueOnce({ date:"2000-01-01", rate:0.009 });
+    await expect(inventory(BASE_SEARCH, false, true)).rejects.toThrow("Stale");
+    expect(await inventory(BASE_SEARCH, true, true)).toEqual([]);
   });
 });

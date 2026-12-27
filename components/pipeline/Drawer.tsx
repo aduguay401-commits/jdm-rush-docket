@@ -72,6 +72,7 @@ export interface StaffDrawer {
   error: string;
   conflicts: { label: string; saved: string; mine: string }[];
   onRetry: () => void;
+  onWeeklyCancelled: () => void;
   onKeepMine: () => void;
   onUseSaved: () => void;
 }
@@ -1299,7 +1300,9 @@ export default function Drawer({
                   memory={initialMemory}
                   side={
                     <span className="mut">
-                      {order.weekly.subscribed
+                      {order.weekly.trial
+                        ? `${order.weekly.trial.delivered}/3 · ${order.weekly.trial.state}`
+                        : order.weekly.subscribed
                         ? "Subscribed"
                         : "Not subscribed"}
                     </span>
@@ -1308,6 +1311,7 @@ export default function Drawer({
                   <WeeklyControls
                     order={order}
                     weekly={order.weekly}
+                    onCancelled={role === "Adam" ? staff.onWeeklyCancelled : undefined}
                     docketId={staff.docketId}
                     now={now}
                     busy={staff.busy}

@@ -1,5 +1,9 @@
 # Issues
 
+## 2026-12-26 · Trial release checks
+
+Weekly campaigns and check-ins remain off. Verify the sender postal address, deployment schedule and runtime support, current account/duplicate suppression records, complaint and bounce ingestion, provider health, supplier completeness, SMTP acceptance and reply discovery before customer release. Recheck Langflow on the trusted host. Live SSH verification was unavailable during local commissioning. No live recipient test has run. Keep Marcus handover emails disabled. Halifax needs manual pricing and has no automated trial action. Anonymous identity deduplication uses normalized email. Linking a customer account also limits repeat trials when the customer ID is already known. Reconcile prior aliases manually. Review retention of minimal eligibility and suppression records before erasure requests. Subscription payments and SMS remain future work.
+
 ## 2026-12-26 · Garage transition
 
 Local change ready for review. Deploy the Docket release after approval. No migration or customer outreach is required. Keep legacy question and report tokens valid. Existing open Garage message tabs must use email or WhatsApp for new replies. Existing active and completed totals retain the previous docket grouping, including archived records in the completed group.

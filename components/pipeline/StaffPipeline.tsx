@@ -947,6 +947,7 @@ export default function StaffPipeline({
           mine: show(active.drafts[key]),
         })),
         onRetry: () => session.retry(active.id),
+        onWeeklyCancelled: session.reload,
         onKeepMine: () => session.keepMine(active.id),
         onUseSaved: () => session.useSaved(active.id),
       }

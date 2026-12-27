@@ -4,6 +4,7 @@ import { routingMode, evaluate, previousQuestion } from "./leadRouting";
 import { permission } from "./checkins";
 import { returning } from "./returns";
 import { extractEvidence } from "./qualification";
+import { trialEnabled } from "../nurture/trial";
 import { weeklyEnabled, type Campaign } from "../nurture/preferences";
 import { createServerClient } from "@/lib/supabase/server";
 import { PipelineError, type PipelineEvent, type StaffRecord } from "./contract";
@@ -12,7 +13,7 @@ import { filesFor } from "./files";
 import { deliveryText, purchaseDispatch } from "./purchaseDispatch";
 import { applyAction } from "./logic";
 import { LEGACY_COLUMNS, mapRecord, type LegacyRow } from "./mapping";
-import type { Action, Role } from "./types";
+import type { Action, Role, WeeklyTrial } from "./types";
 
 type DB = ReturnType<typeof createServerClient>;
 type Row = LegacyRow;
@@ -58,7 +59,7 @@ export async function load(db: DB, id?: string) {
     + (weekly ? ",marketing_consent" : "")
     + (weekly || (routing === "live" && process.env.PIPELINE_CHECKINS_ENABLED === "true") ? ",marketing_unsubscribed_at" : "")
     + (routing || weekly ? ",lead_source_detail" : "");
-  const [rows, events, signatures, campaigns] = await Promise.all([
+  const [rows, events, signatures, campaigns, trials] = await Promise.all([
     all<Row>(db, "dockets", columns, ["id"], by("id")),
     all<StoredEvent>(db, "pipeline_events", EVENT_COLUMNS, ["docket_id", "revision"], by("docket_id")),
     all<Signature>(
@@ -70,7 +71,12 @@ export async function load(db: DB, id?: string) {
     ),
     weekly ? all<Campaign & {docket_id:string;status:string}>(db,"nurture_email_sends",
       "docket_id,status,sent_at,message_id,inventory_refs,match_config",["id"],by("docket_id")) : [],
+    trialEnabled()
+      ? all<WeeklyTrial & { docket_id: string }>(db, "weekly_trials",
+        "docket_id,state,delivered,due_at,retry_at", ["docket_id"], by("docket_id"))
+      : [],
   ]);
+  const byDocket = new Map(trials.map(({ docket_id, ...trial }) => [docket_id, trial]));
   const sent = new Map<string,Campaign[]>();
   for (const c of campaigns) {
     if (c.status !== "sent" || !c.message_id || !c.match_config.search) continue;
@@ -82,6 +88,7 @@ export async function load(db: DB, id?: string) {
     const transmission = row.lead_source_detail?.transmission;
     if (transmission && transmission !== "Either") row.weekly_transmission = transmission;
     row.weekly_mileage = row.lead_source_detail?.desired_mileage;
+    row.trial = byDocket.get(row.id) ?? null;
     row.campaigns = sent.get(row.id) ?? [];
   }
   const invitations = new Map(events.flatMap(e => e.action.type === "dispatch" && e.action.invitation
@@ -162,12 +169,14 @@ export async function writePipeline(
   let persisted: PipelineEvent["action"] = action;
   if (action.type === "lost" && !order.purchases) throw new PipelineError("Purchases unavailable.", 403);
   if (action.type === "weekly" && action.invite) {
+    if (trialEnabled() && (order.weekly?.trial || order.routing?.optedOut || row.marketing_unsubscribed_at))
+      throw new PipelineError("Weekly invitation unavailable for this contact.",409);
     const contact = checkDestination(order, "Email");
     if (row.customer_email && row.customer_email.trim().toLowerCase() !== contact)
       throw new PipelineError("Verify the email against the original lead first.", 400);
     persisted = { type: "dispatch", channel: "Email", contact, weekly: action.search,
       requestId: action.requestId, sender: sender(actor.role,"Email"), files: [],
-      text: "As requested, confirm Weekly Japan Matches to receive up to three vehicles by email each week. You can unsubscribe anytime." };
+      text: trialEnabled() ? "As requested, here is your Weekly Japan Matches invitation." : "As requested, confirm Weekly Japan Matches to receive up to three vehicles by email each week. You can unsubscribe anytime." };
   } else if (action.type === "invite" || action.type === "offer") {
     persisted = await purchaseDispatch(docketId, row.customer_email, order, action, actor.role);
   } else if (action.type === "send" && action.channel !== "Note") {

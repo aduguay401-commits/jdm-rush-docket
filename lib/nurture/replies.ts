@@ -35,17 +35,17 @@ export async function replyContext(history: Campaign[], enquiry: Enquiry, active
     try {
       const { inventory } = await import("./weeklyInventory");
       live = await Promise.race([
-        inventory(campaign.match_config.search),
+        inventory(campaign.match_config.search,true),
         new Promise<Listing[]>(resolve => { timer = setTimeout(() => resolve([]), 3500); }),
       ]);
     } catch { /* Keep the original selection, never imply it is still available. */ }
     finally { clearTimeout(timer); }
   }
   const lines = campaign.inventory_refs.map((m,i) => {
-    const available = live.some(item => item.available && item.eligible &&
+    const available = live.find(item => item.available && item.eligible &&
       item.year === m.year && item.make === m.make && item.model === m.model &&
       (!m.chassis || item.chassis === m.chassis) && item.source === m.source && item.ref === m.ref);
-    return (i+1) + ". " + describe(m) + (available ? " (listed now, reconfirm price)" : " (availability unconfirmed)");
+    return (i+1) + ". " + describe(m) + (available ? " (listed now, current estimate $" + available.deliveredCad.toLocaleString("en-CA") + " CAD delivered to " + available.destination + ", reconfirm before purchase)" : " (availability unconfirmed)");
   });
   return ["Weekly Japan Matches sent " + campaign.sent_at,
     selected ? "Customer asked about " + selected.reference : "Confirm the reference if unclear.",
