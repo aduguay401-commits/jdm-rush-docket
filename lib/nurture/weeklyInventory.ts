@@ -12,6 +12,7 @@ import {
   type DutyType,
 } from "@/lib/importCalculator";
 import { fetchJPYtoCAD } from "@/lib/exchangeRate";
+import { approvedPhoto, registerGalleryPhoto } from "./weeklyPhotos";
 import { matchesTransmission } from "./rank";
 import type { Listing, Search } from "@/lib/nurture/weeklyTypes";
 
@@ -28,16 +29,6 @@ function eligibilityCutoff(dest: DestinationCity): number {
 function checkEligible(year: number, dest: DestinationCity): boolean {
   // A model year alone cannot establish the month of manufacture.
   return Number.isInteger(year) && year >= 1900 && year < eligibilityCutoff(dest);
-}
-
-// Only customer-safe, explicitly approved CDN origins can appear in mail.
-function approvedPhoto(value?: string) {
-  if (!value || !URL.canParse(value)) return undefined;
-  const u = new URL(value);
-  return u.protocol === "https:" && !u.username && !u.password && !u.search &&
-    !/(^|\.)asnet2?\.com$/i.test(u.hostname) &&
-    process.env.WEEKLY_PHOTO_ORIGINS?.split(",").map(s=>s.trim()).includes(u.origin)
-    ? value : undefined;
 }
 
 // ── Shared estimate helper ────────────────────────────────────────────────────
@@ -441,7 +432,10 @@ async function fetchAsnetListings(
       search,
       strict,
     );
-    if (listing) listings.push(listing);
+    if (listing) {
+      registerGalleryPhoto(listing,(car as AsnetCar).thumb);
+      listings.push(listing);
+    }
   }
   return listings;
 }

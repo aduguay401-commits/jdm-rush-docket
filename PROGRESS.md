@@ -1,5 +1,15 @@
 # Progress
 
+## 2026-12-26 — Weekly Matches listing photos
+
+Completed locally on feature/free-weekly-matches. Each option now includes its own inline vehicle photo. No production deployment or campaign activation.
+
+- lib/nurture/weeklyPhotos.ts and weeklyInventory.ts select approved listing photos and validate image bytes with sharp, now a direct dependency in package.json and package-lock.json.
+- lib/nurture/weekly.ts, lib/emails/weeklyMatches.ts and lib/email.ts pair each card with an inline image and keep private gallery links out of mail.
+- lib/nurture/weekly.test.ts and weeklyPhotos.test.ts cover selection, backfill and delivery. PIPELINE.md documents configuration and fallback behaviour.
+
+All 573 tests passed. Lint passed with existing warnings. Type checking, isolated production build and free trial browser checks passed. Verified three Chaser photos at 390 and 1280 pixels. One revised preview with inactive actions reached Adam alone. Gmail confirmed three inline JPEG parts.
+
 ## 2026-12-26 — Weekly Matches live integration test
 
 Verified the production relay, the Rush Agent qualification instructions, Langflow health, and ASNET health from the relay host. A temporary loopback connection over verified SSH connected the local Docket inventory adapter to Tokyo. The initial Toyota Chaser query returned 50 rows. A two-page recheck took 54 seconds and repeated the same page. Ranking removed duplicates. Three estimates to Winnipeg matched the calculator at the December 24 Bank of Canada JPY rate. A single internal preview using those listings and disabled actions reached Adam's inbox from support. No trial, customer contact, Marcus mail, production configuration change or deployment.

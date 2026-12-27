@@ -13,6 +13,7 @@ const MAX_MATCHES = 3;
 export type RenderJapanMatchesInput = {
   firstName: string;
   matches: Snapshot[];
+  photoIds?: string[];
   unsubscribeUrl: string;
   trial?: {
     edition: 1 | 2 | 3;
@@ -127,6 +128,14 @@ export function renderJapanMatches(input: RenderJapanMatchesInput): JapanMatches
   if (!unsubscribeUrl) throw new Error("Japan matches email requires a valid unsubscribe URL");
 
   const cards = matches.map(toCard);
+  if (input.photoIds) {
+    if (input.photoIds.length !== cards.length || new Set(input.photoIds).size !== cards.length)
+      throw new Error("Each vehicle requires a separate photo");
+    input.photoIds.forEach((cid,index)=>{
+      if (!/^vehicle-[a-f0-9-]{36}@jdmrushimports\.ca$/.test(cid)) throw new Error("Invalid vehicle photo identifier");
+      cards[index].photoUrl="cid:"+cid;
+    });
+  }
   if (new Set(cards.map((card) => card.reference)).size !== cards.length) {
     throw new Error("Japan matches email requires a unique reference for every match");
   }

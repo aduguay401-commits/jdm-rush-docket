@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Campaign } from "./preferences";
 import type { Listing, Snapshot } from "./weeklyTypes";
@@ -30,7 +31,8 @@ const car: Listing = {
   eligible: true,
   deliveredCad: 22500,
   basis: "fixture",
-  photoAllowed: false,
+  photoAllowed: true,
+  photoUrl: "https://photos.example.test/car.jpg",
 };
 const sub = {
   search_id: "search",
@@ -66,6 +68,11 @@ const db = { from: () => query, rpc } as unknown as Parameters<
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.stubEnv("WEEKLY_PHOTO_ORIGINS", "https://photos.example.test");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(readFileSync("public/pipeline/logo.png"))),
+  );
   for (const key of [
     "WEEKLY_TRIALS_ENABLED",
     "DOCKET_PIPELINE_ENABLED",
@@ -81,7 +88,10 @@ beforeEach(() => {
   }));
   mock.send.mockResolvedValue({ data: { accepted: [sub.email] } });
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
 it("disables the scheduler without the delivery flag", async () => {
   vi.stubEnv("WEEKLY_DELIVERY_ENABLED", "false");
@@ -142,6 +152,11 @@ it("reserves a snapshot for an archived subscriber, binds message ID and suppres
   expect(sent.headers["Message-ID"]).toBe(claim.p_message);
   expect(sent.text).toContain(claim.p_snapshots[0].reference);
   expect(sent.html).not.toContain(car.ref);
+  expect(sent.attachments).toHaveLength(1);
+  expect(sent.html).toContain("cid:" + sent.attachments[0].cid);
+  expect(sent.html).not.toContain(car.photoUrl);
+  expect(sent.attachments[0].contentDisposition).toEqual("inline");
+  expect(JSON.stringify(claim.p_snapshots)).not.toContain("Buffer");
   expect(sent.listUnsubscribe.url).toBe(
     "https://example.test/api/nurture/unsubscribe/fixture",
   );
@@ -257,4 +272,14 @@ it("shows the final expiry and no paid CTA", async () => {
   expect(await runSubscription(db, { ...sub, delivered: 2 })).toBe("sent");
   expect(rpc.mock.calls[1][1].p_config.edition).toBe(3);
   expect(mock.send.mock.calls[0][0].text).not.toContain("7.99");
+});
+
+it("holds a search with no usable vehicle photos before claiming SMTP", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response("not an image")),
+  );
+  await expect(runSubscription(db, sub)).rejects.toThrow("photos unavailable");
+  expect(mock.send).not.toHaveBeenCalled();
+  expect(rpc).toHaveBeenCalledTimes(1);
 });

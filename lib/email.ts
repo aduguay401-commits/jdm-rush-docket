@@ -27,7 +27,7 @@ export async function sendEmail({
   subject: string;
   html?: string;
   text?: string;
-  attachments?: { filename: string; content: Buffer; contentType?: string }[];
+  attachments?: { filename: string; content: Buffer; contentType?: string; cid?: string; contentDisposition?: "inline" | "attachment" }[];
   headers?: Record<string, string>;
   listUnsubscribe?: {
     url: string;

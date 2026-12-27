@@ -105,6 +105,12 @@ Run `node scripts/staff-pipeline.mjs` from an isolated production build using lo
 
 The December 24 build spec calls this Phase 2. The trial replaces the older Monday campaign scheduler. The production flags stay off pending approval.
 
+### Listing photos
+
+Each emailed option requires one distinct inline JPEG or PNG. ASNET gallery URLs stay on the server. For Japan Stock, configure WEEKLY_PHOTO_ORIGINS with comma-separated approved HTTPS origins before enabling delivery. Verify the feed and its photo hosts together.
+
+The sender checks up to nine ranked candidates to fill three slots. Missing, invalid or duplicate images skip that option. If candidates exist but none have usable photos, hold the email without consuming a trial delivery.
+
 ### Verification
 
 Use a clean isolated copy with loopback Supabase fixtures as documented above. Run npm run lint, npm run type-check, npm test and npm run build. Run node scripts/staff-pipeline.mjs and node scripts/free-trial-browser.mjs sequentially. They use ports 3423–3425 and 59979. The trial harness uses OpenSSL and an ephemeral loopback certificate. To test the migration without database access install @electric-sql/pglite@0.6.4 in a temporary npm prefix, copy scripts/free-trial-sql.mjs beside that prefix's node_modules and run the copied module from the Docket root. It builds a disposable database and reapplies the migration.

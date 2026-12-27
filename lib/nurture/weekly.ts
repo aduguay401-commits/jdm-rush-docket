@@ -10,8 +10,9 @@ import { nextFriday, trialEnabled } from "./trial";
 import { trialAvailable } from "./activation";
 import { readyUrl } from "./ready";
 import { rank } from "./rank";
+import { illustratedMatches } from "./weeklyPhotos";
 import { inventory } from "./weeklyInventory";
-import type { Match, Search, Snapshot } from "./weeklyTypes";
+import type { Match, Search } from "./weeklyTypes";
 
 type DB = ReturnType<typeof createServerClient>;
 type Subscription = {
@@ -27,7 +28,7 @@ export async function shortlist(
   search: Search,
   prior: Match[],
   anchorRef?: string | null,
-): Promise<Snapshot[]> {
+) {
   const initial = rank(
     search,
     await inventory(search, false, true),
@@ -36,28 +37,27 @@ export async function shortlist(
     30,
   );
   if (!initial.length) return [];
-  const fresh = rank(
-    search,
-    await inventory(search, true, true),
-    prior,
-    anchorRef,
-    30,
+  const listings = await inventory(search, true, true);
+  const fresh = rank(search, listings, prior, anchorRef, 30);
+  const verified = fresh.filter((m) =>
+    initial.some(
+      (old) =>
+        old.source === m.source &&
+        old.ref === m.ref &&
+        old.chassis === m.chassis &&
+        old.year === m.year,
+    ),
   );
-  return fresh
-    .filter((m) =>
-      initial.some(
-        (old) =>
-          old.source === m.source &&
-          old.ref === m.ref &&
-          old.chassis === m.chassis &&
-          old.year === m.year,
-      ),
-    )
-    .slice(0, 3)
-    .map((m) => ({
-      ...m,
-      reference: "JRM-" + randomBytes(6).toString("hex").toUpperCase(),
-    }));
+
+  return (await illustratedMatches(verified, listings)).map(
+    ({ match, photo }) => ({
+      snapshot: {
+        ...match,
+        reference: "JRM-" + randomBytes(6).toString("hex").toUpperCase(),
+      },
+      photo,
+    }),
+  );
 }
 
 async function eligible(db: DB, sub: Subscription) {
@@ -102,11 +102,12 @@ export async function runSubscription(
   if (!before) return "skipped";
   const ready = await readyUrl(sub.docket_id, before.email);
   if (!ready) return "failed";
-  const matches = await shortlist(
+  const illustrated = await shortlist(
     before.search,
     before.prior,
     sub.lead_saved_searches.anchor_ref,
   );
+  const matches = illustrated.map((item) => item.snapshot);
   const latest = await eligible(db, sub);
   if (!latest || JSON.stringify(before) !== JSON.stringify(latest))
     return "skipped";
@@ -132,6 +133,7 @@ export async function runSubscription(
         });
   const mail = renderJapanMatches({
     firstName: latest.firstName,
+    photoIds: illustrated.map((item) => item.photo.cid),
     matches,
     unsubscribeUrl: url,
     trial: { edition, nextDate, readyUrl: ready, search: latest.search },
@@ -159,6 +161,7 @@ export async function runSubscription(
   try {
     const result = await sendEmail({
       ...mail,
+      attachments: illustrated.map((item) => item.photo),
       from: "support@jdmrushimports.ca",
       to: latest.email,
       headers: { "Message-ID": messageId },
@@ -213,7 +216,7 @@ export async function weeklyCron(docketId?: string) {
       { status: 503 },
     );
   // Leave room for the final two supplier calls and SMTP before function timeout.
-  const deadline = Date.now()+75000;
+  const deadline = Date.now() + 75000;
   for (const sub of data ?? []) {
     if (Date.now() >= deadline) break;
     try {
