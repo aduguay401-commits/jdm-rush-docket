@@ -1,7 +1,7 @@
 # Issues
 ## 2026-12-26 · Weekly Matches housekeeping
 
-Read-only scheduling, storage warnings and on-demand match history are implemented locally. The production baseline has zero records at the cutoff. The free trial migration is not installed in production. Pending work includes Gmail capacity access, exception notifications and missed-run monitoring, identifying safe log and temporary-file stores, and validating recovery and bounded archival and compaction before any automated mutation. No deletion or live scheduler activation.
+December 27 update. Cleanup, exception alerts and mailbox size checks are implemented on the feature branch. A read-only support mailbox scan measured about 31.4 MB. Shared Google quota is unavailable through this connection. Thresholds require actual account budgets. Before live activation, verify production backup restoration, deployed IMAP connectivity, the production report and the trial and housekeeping migrations. No live changes. The app stores no temporary Weekly Matches photos on disk. Only its new healthy housekeeping telemetry has an automated 30-day expiry.
 
 ## 2026-12-26 · Live Weekly Matches findings
 

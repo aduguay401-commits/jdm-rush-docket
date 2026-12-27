@@ -4,6 +4,10 @@ Build spec addendum · December 26, 2026 · Planned for launch
 
 Keep routine maintenance out of the sales dashboard. Run one scheduled nightly job. Adam receives an exception email only when intervention is needed. Do not contact customers or Marcus.
 
+## December 27 implementation
+
+The feature branch implements the conservative first release. It protects all dockets with recorded staff or customer activity and only processes untouched Exact Quotes. Archive and snapshot compaction happen together once the docket and all sent matches are at least 12 months old. Healthy run logs expire after 30 days. Photos exist in memory during sending. Gmail monitoring estimates message sizes with a separate warning threshold. See PIPELINE.md for activation, limits and recovery. Production remains unchanged.
+
 ## What to keep
 
 | Data | Default behaviour |

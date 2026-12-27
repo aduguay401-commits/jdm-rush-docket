@@ -27,6 +27,7 @@ export async function replyContext(history: Campaign[], enquiry: Enquiry, active
   const result = identify(history,enquiry);
   if (!result || typeof result === "string") return result;
   const { campaign, selected } = result;
+  if (campaign.match_config.expired) return "Weekly Japan Matches history expired. Ask the customer for the vehicle details and verify current availability and pricing before quoting.";
   let live: Listing[] = [];
   if (active) {
     // The relay has a ten-second request deadline. Preserve the enquiry

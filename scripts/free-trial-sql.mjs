@@ -160,6 +160,8 @@ console.log("Free trial SQL checks passed");
 // Exercise the nightly report only inside this disposable in-memory database.
 await db.exec(`reset role;
 create table storage.objects(metadata jsonb);
+alter table dockets add lost_reason text;
+${["docket_invoices","shipments","docket_work_log","docket_deal_totals","customer_questions","marcus_questions","auction_research","private_dealer_options","auction_estimate","follow_up_sequences"].map(t=>"create table "+t+"(docket_id uuid);").join("\n")}
 create table pipeline_history(docket_id uuid, direction text);
 create table agreement_signatures(docket_id uuid);
 grant usage on schema storage to service_role;
@@ -171,9 +173,14 @@ alter table dockets add created_at timestamptz default now(), add is_archived bo
 const housekeeping = readFileSync("supabase/migrations/20261226220000_housekeeping_report.sql","utf8");
 await db.exec(housekeeping);
 await db.exec(housekeeping);
+const cleanup = readFileSync("supabase/migrations/20261227010000_housekeeping.sql","utf8");
+await db.exec(cleanup);
+await db.exec(cleanup);
+const run = () => one("select housekeeping_cleanup('2000-01-01') as r");
 const report = async () => (await one("select weekly_housekeeping_report('2000-01-01') as r")).r;
 for (const role of ["anon","authenticated"]) {
   await db.exec("set role " + role);
+  await assert.rejects(run(),/permission denied/);
   await assert.rejects(report(), /permission denied/);
 }
 await db.exec(`reset role; begin;
@@ -182,8 +189,8 @@ select 'old'||n||'@example.test','exact_quote','new',now()-interval '12 months'+
 from generate_series(-1,1) n;
 insert into lead_saved_searches(docket_id,email)
 select id,customer_email from dockets where customer_email='old0@example.test';
-insert into nurture_email_sends(saved_search_id,docket_id,recipient_email,inventory_refs,status,sent_at)
-select id,docket_id,email,'[{"reference":"JRM-234"}]','sent',now()-interval '12 months'
+insert into nurture_email_sends(saved_search_id,docket_id,recipient_email,inventory_refs,status,sent_at,message_id,match_config)
+select id,docket_id,email,'[{"reference":"JRM-234","year":2001,"source":"asnet","ref":"test","make":"Toyota","model":"Chaser","deliveredCad":12500}]','sent',now()-interval '12 months','old-message','{"search":{}}'
 from lead_saved_searches where email='old0@example.test';
 set role service_role;`);
 const first = await report();
@@ -200,8 +207,14 @@ for (const change of [
   "update dockets set agreement_signed=true",
   "update dockets set is_archived=true",
   "update dockets set is_flagged=null",
+  "update nurture_email_sends set sent_at=now()",
+  "update nurture_email_sends set inventory_refs='[{}]'",
+  "update dockets set customer_phone='12045550100'",
+  "insert into pipeline_events(docket_id,revision,actor_role,action,baseline) select id,1,'Relay','{\"type\":\"inbound\",\"channel\":\"Email\",\"providerId\":\"recent-test\"}','{\"stage\":0}' from dockets where customer_email='old0@example.test'",
   "update dockets set lead_source='other'",
   "insert into pipeline_history select id,'in' from dockets",
+  "insert into docket_invoices select id from dockets",
+  "insert into follow_up_sequences select id from dockets",
   "insert into agreement_signatures select id from dockets",
   "update lead_saved_searches set active=true",
   "insert into weekly_trials(email,docket_id) select customer_email,id from dockets where customer_email='old0@example.test'",
@@ -212,6 +225,34 @@ for (const change of [
   assert.equal((await report()).snapshotReview,0,change);
   await db.exec("rollback to fixture");
 }
-await db.exec("rollback");
-console.log("Housekeeping report checks passed");
+await db.exec("insert into housekeeping_runs default values; savepoint before_cleanup");
+await db.exec("reset role; insert into pipeline_history select id,'in' from dockets where customer_email='old0@example.test'; set role service_role");
+assert.equal((await run()).r.compacted,0);
+await db.exec("rollback to before_cleanup");
+assert.deepEqual((await run()).r,{archived:2,compacted:1,paused:false});
+const compact = await one("select inventory_refs, match_config from nurture_email_sends where message_id='old-message'");
+assert.equal(compact.inventory_refs[0].reference,"JRM-234");
+assert.equal(compact.inventory_refs[0].deliveredCad,undefined);
+assert.equal(compact.match_config.expired,true);
+assert.equal((await report()).archiveReview,0);
+await db.exec("savepoint retry_cleanup");
+await assert.rejects(run(),/No active housekeeping run/);
+await db.exec("rollback to before_cleanup");
+assert.deepEqual({...await report(),databaseBytes:0},{...first,databaseBytes:0});
+await db.exec("insert into dockets(customer_email,lead_source,status,created_at) select 'more'||n||'@example.test','exact_quote','new',now()-interval '13 months' from generate_series(1,100) n");
+assert.equal((await run()).r.paused,true);
+await db.exec("rollback to before_cleanup; insert into dockets(customer_email,lead_source,status,created_at) select 'batch'||n||'@example.test','exact_quote','new',now()-interval '13 months' from generate_series(1,25) n");
+assert.equal((await run()).r.archived,20);
+assert.equal((await report()).archiveReview,7);
+await db.exec("rollback to before_cleanup; commit; reset role");
+const backup = await db.dumpDataDir();
+await db.exec("set role service_role");
+assert.equal((await run()).r.compacted,1);
 await db.close();
+const recovered = new PGlite({loadDataDir:backup});
+const restored = await recovered.query(`select s.inventory_refs,d.is_archived from nurture_email_sends s
+  join dockets d on d.id=s.docket_id where s.message_id='old-message'`);
+assert.equal(restored.rows[0].is_archived,false);
+assert.equal(restored.rows[0].inventory_refs[0].deliveredCad,12500);
+await recovered.close();
+console.log("Housekeeping report, cleanup and backup restore passed");

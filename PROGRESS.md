@@ -1,5 +1,16 @@
 # Progress
 
+## 2026-12-27 — Housekeeping controls, support mailbox monitoring and exceptions
+
+Implemented and tested on feature/free-weekly-matches. No live changes or notifications. The support account returned an unusable quota reading. The read-only size scan measured 31,389,451 bytes across All Mail, Trash and Spam. No message bodies were requested.
+
+- supabase/migrations/20261226220000_housekeeping_report.sql (still unapplied) shares candidate screening with 20261227010000_housekeeping.sql for locked, bounded archival and compaction. Any pipeline event protects a record. Daily telemetry and expiring healthy logs live separately from customer history.
+- lib/housekeeping.ts, lib/housekeepingMail.ts, app/api/cron/housekeeping/route.ts, watch/route.ts and vercel.json implement the gated run, independent schedule check, size thresholds and Adam-only notices. package.json and package-lock.json pin ImapFlow.
+- lib/nurture/preferences.ts, replies.ts and lib/pipeline/weeklyHistory.ts distinguish expired entries and retain late enquiry routing.
+- lib/housekeeping.test.ts, app/api/cron/housekeeping/route.test.ts, lib/nurture/weekly.test.ts and scripts/free-trial-sql.mjs verify delivery restrictions, failure suppression, cutoffs, holds, late replies, bounded execution, rollback and synthetic backup restore. PIPELINE.md, docs/weekly-housekeeping.md and ISSUES.md record deployment prerequisites and limitations.
+
+Fresh npm install from lock, 587 unit tests, type checking, production build, desktop/mobile staff and trial browser suites and PGlite checks passed. Lint reported 11 existing warnings. Production recovery, provider budgets and activation remain pending.
+
 ## 2026-12-26 — Read-only housekeeping and on-demand match history
 
 Completed locally on feature/free-weekly-matches. The live aggregate check found 192 dockets, none 12 months old, and no campaign ledger rows. No deployment, live mutation, migration or mail sent.

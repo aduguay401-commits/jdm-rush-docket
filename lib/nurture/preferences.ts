@@ -6,7 +6,7 @@ export interface Campaign {
   message_id: string;
   sent_at: string;
   inventory_refs: Snapshot[];
-  match_config: { search: Search };
+  match_config: { search: Search; expired?: boolean };
 }
 export function weeklyEnabled() {
   return process.env.WEEKLY_MATCHES_ENABLED === "true" && process.env.DOCKET_PIPELINE_ENABLED === "true"

@@ -283,3 +283,14 @@ it("holds a search with no usable vehicle photos before claiming SMTP", async ()
   expect(mock.send).not.toHaveBeenCalled();
   expect(rpc).toHaveBeenCalledTimes(1);
 });
+
+it("routes an expired reference without quoting or doing a fresh search", async () => {
+  const old = {...campaigns[0], match_config:{ search, expired:true }};
+  const enquiry = { text: "Is JRM-BOLD still available?" };
+  expect(identify([old],enquiry)).toMatchObject({selected:{reference:"JRM-BOLD"}});
+  expect(await replyContext([old],enquiry,true)).toContain("history expired");
+  expect(mock.inventory).not.toHaveBeenCalled();
+  const {weeklyMessage} = await import("../pipeline/weeklyHistory");
+  expect(weeklyMessage(old).text).toBe("Match details expired.");
+  expect(weeklyMessage(old).weeklyMatches).toBeUndefined();
+});
