@@ -1,4 +1,5 @@
-import { it, expect } from "vitest";
+import { it, expect, vi } from "vitest";
+vi.mock("server-only", () => ({}));
 import { paintLabel, transmissionLabel, trimLabel } from "./listingLabels";
 
 it("normalizes full-width and half-width listing text", () => {

@@ -203,3 +203,9 @@ it("escapes trial data and refuses unsafe handover links", () => {
     expect(() => renderJapanMatches({...input,trial:{...trial,readyUrl:url}})).toThrow("secure ready");
   }
 });
+
+it("holds the whole email if private details reach visible copy or photo links", () => {
+  for (const match of [snapshot({trim:"ASNET"}),snapshot({basis:"BE FORWARD"}),
+    snapshot({photoUrl:"https://image-cdn.beforward.jp/secret.jpg"})])
+    expect(() => render([match])).toThrow("Private content withheld");
+});

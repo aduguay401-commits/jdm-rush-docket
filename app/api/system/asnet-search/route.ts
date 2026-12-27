@@ -15,7 +15,7 @@ export async function POST(request: NextRequest) {
 
   if (!botUrl || !botKey) {
     return NextResponse.json(
-      { error: "ASNET bot not configured" },
+      { error: "Vehicle search unavailable" },
       { status: 503 }
     );
   }

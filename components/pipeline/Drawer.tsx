@@ -257,6 +257,34 @@ function MessageBody({ message }: { message: TimelineMessage }) {
   );
 }
 
+function FileAccess({ file }: { file: Attachment }) {
+  const [saving, setSaving] = useState(false);
+  const [visible, setVisible] = useState(file.agentVisible);
+  const [error, setError] = useState("");
+  async function change() {
+    if (!visible && !window.confirm("Have you checked this file for private details, watermarks and metadata? Marcus will be able to download it.")) return;
+    setSaving(true);
+    setError("");
+    try {
+      const res = await fetch(FILES_ENDPOINT, { method: "PATCH",
+        headers: { "Content-Type": "application/json", "X-Pipeline-Role": "Adam" },
+        body: JSON.stringify({ id: file.id, visible: !visible }) });
+      const result = await res.json();
+      if (res.ok && result.visible === !visible) setVisible(result.visible);
+      else setError(result.error || "Could not update access.");
+    } catch { setError("Check file access after refreshing."); }
+    finally { setSaving(false); }
+  }
+  return (
+    <div>
+      <button type="button" className="mut" disabled={saving} onClick={change}>
+        {visible ? "Hide from Marcus" : "Share with Marcus"}
+      </button>
+      {error && <small role="alert">{error}</small>}
+    </div>
+  );
+}
+
 interface LogEntryProps {
   message: TimelineMessage;
   role: Role;
@@ -310,9 +338,10 @@ function LogEntry({ message, role, busy, onRetry }: LogEntryProps) {
       {(message.text || message.subject || !message.files?.length) && (
         <MessageBody message={message} />
       )}
+      {message.filesHeld && <small>Attachment held for review</small>}
       {message.files?.map((file) => (
+        <Fragment key={file.id}>
         <a
-          key={file.id}
           className="file"
           href={fileUrl(file)}
           download={file.name}
@@ -325,6 +354,8 @@ function LogEntry({ message, role, busy, onRetry }: LogEntryProps) {
           <span>{file.name}</span>
           <span className="mut">{fileSize(file.size)}</span>
         </a>
+        {role === "Adam" && file.agentVisible !== undefined && <FileAccess file={file} />}
+        </Fragment>
       ))}
       {message.dir === "out" && deliveryStatus && (
         <div className={`delivery ${deliveryStatus}`}>

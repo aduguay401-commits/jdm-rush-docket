@@ -1,3 +1,4 @@
+import { containsPrivate } from "./pipeline/sourcePrivacy";
 import nodemailer from 'nodemailer';
 
 const transporter = nodemailer.createTransport({
@@ -49,6 +50,11 @@ export async function sendEmail({
     if (listUnsubscribe.oneClick) {
       messageHeaders['List-Unsubscribe-Post'] = 'List-Unsubscribe=One-Click';
     }
+  }
+
+  if (containsPrivate([formattedFrom, subject, html, text, messageHeaders,
+    attachments?.map(({ filename, cid }) => [filename, cid])])) {
+    throw new Error("Private content withheld");
   }
 
   const result = await transporter.sendMail({

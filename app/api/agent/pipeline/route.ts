@@ -1,3 +1,4 @@
+import { staffView } from "@/lib/pipeline/agentView";
 import { requireAdminOrAgent } from "@/lib/admin/auth";
 import { deny, fail } from "@/lib/dockets/workServer";
 import { pipelineActor } from "@/lib/pipeline/access";
@@ -13,7 +14,7 @@ export async function GET() {
   const actor = await pipelineActor();
   if (!actor) return deny();
   try {
-    return json({ role: actor.role, records: await readPipeline() });
+    return json({ role: actor.role, records: await staffView(actor.role, await readPipeline()) });
   } catch {
     return fail("Pipeline unavailable.", 503);
   }
@@ -34,7 +35,7 @@ export async function PATCH(request: Request) {
   if (actor.role !== "Adam" && (action.type === "deposit" ||
       (action.type === "move" && action.stage === 3))) return deny();
   try {
-    return json({ record: await writePipeline(docketId, revision, action, actor) });
+    return json({ record: await staffView(actor.role, await writePipeline(docketId, revision, action, actor)) });
   } catch (error) {
     if (error instanceof PipelineError && error.status >= 400 && error.status < 500)
       return fail(error.message, error.status);

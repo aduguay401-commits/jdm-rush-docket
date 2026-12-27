@@ -1,3 +1,4 @@
+import { staffView } from "@/lib/pipeline/agentView";
 import { requireAdminOrAgent } from "@/lib/admin/auth";
 import { deny, fail, uuid } from "@/lib/dockets/workServer";
 import { pipelineActor } from "@/lib/pipeline/access";
@@ -33,12 +34,13 @@ async function review(id?: string) {
 }
 
 export async function GET() {
-  if (!commsEnabled() || !(await pipelineActor())) return deny();
+  const actor = await pipelineActor();
+  if (!commsEnabled() || !actor) return deny();
   try {
     const { holds } = await review();
-    return Response.json({ holds: holds.map(({ id, payload, candidates }) => ({
+    return Response.json(await staffView(actor.role, { holds: holds.map(({ id, payload, candidates }) => ({
       id, channel: payload.channel, contact: payload.contact, at: payload.at, text: payload.text, candidates,
-    })) }, { headers: { "Cache-Control": "private, no-store" } });
+    })) }), { headers: { "Cache-Control": "private, no-store" } });
   } catch {
     return fail("Cannot load held messages.", 503);
   }

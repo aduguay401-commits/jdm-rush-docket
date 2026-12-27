@@ -1,3 +1,4 @@
+import { staffView } from "@/lib/pipeline/agentView";
 import { notFound } from "next/navigation";
 import StaffPipeline from "@/components/pipeline/StaffPipeline";
 import { pipelineActor } from "@/lib/pipeline/access";
@@ -12,7 +13,7 @@ export const metadata = {
 export default async function StaffPipelinePage() {
   const actor = await pipelineActor();
   if (!actor) notFound();
-  const records = await readPipeline();
+  const records = await staffView(actor.role, await readPipeline());
   const initial = {
     role: actor.role,
     emailBlocked: actor.role === "Adam" && process.env.PIPELINE_ADAM_EMAIL_DISABLED === "true",

@@ -10,6 +10,7 @@ export type Role = "Adam" | "Marcus";
 export type Channel = "Email" | "WhatsApp" | "Note";
 export type Filter = "all" | "ready" | "attn";
 export interface Attachment {
+  agentVisible?: boolean;
   id: string;
   name: string;
   size: number;
@@ -20,6 +21,7 @@ export interface Message {
   messageId?: string;
   deliveryStatus?: "queued" | "sending" | "sent" | "failed" | "unknown";
   files?: Attachment[];
+  filesHeld?: boolean;
   sender?: string;
   who: string;
   channel: Channel | null;

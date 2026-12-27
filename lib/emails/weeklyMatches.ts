@@ -1,3 +1,4 @@
+import { mentionsSource } from "../pipeline/sourcePrivacy";
 import "server-only";
 
 import { transmissionLabel } from "@/lib/nurture/listingLabels";
@@ -245,5 +246,6 @@ ${reason}
 ${CASL_SENDER_IDENTITY}
 Unsubscribe from weekly matches: ${unsubscribeUrl}`;
 
+  if ([subject, html, text].some(mentionsSource)) throw new Error("Private content withheld");
   return { subject, html, text };
 }

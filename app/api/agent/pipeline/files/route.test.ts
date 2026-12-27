@@ -92,7 +92,7 @@ describe("upload", () => {
     expect(file).toEqual({ id: file.id, name, size: content.length, mime: type });
     expect(mock.upload).toHaveBeenCalledWith(`${docketId}/${file.id}`, expect.any(Uint8Array),
       { contentType: type, upsert: false });
-    expect(mock.insert).toHaveBeenCalledWith({ ...file, docket_id: docketId });
+    expect(mock.insert).toHaveBeenCalledWith({ ...file, docket_id: docketId, agent_visible: true });
   });
   it.each([
     ["quote.pdf", "application/pdf", "<html>"],
@@ -132,7 +132,7 @@ describe("upload", () => {
 describe("download", () => {
   it("returns a private attachment", async () => {
     mock.single.mockResolvedValue({ error: null,
-      data: { id: ids[0], docket_id: docketId, name: "car (1).pdf", mime: "application/pdf" } });
+      data: { id: ids[0], docket_id: docketId, agent_visible: true, name: "car (1).pdf", mime: "application/pdf" } });
     mock.download.mockResolvedValue({ data: new Blob([PDF]), error: null });
     const response = await GET(download());
     expect(await response.text()).toBe(PDF);
@@ -170,4 +170,14 @@ describe("filesFor", () => {
     mock.list.mockResolvedValue({ data: null, error: new Error("down") });
     await expect(filesFor(docketId, [ids[0]])).rejects.toMatchObject({ status: 503 });
   });
+});
+
+it("denies unreviewed files even with a known ID while keeping admin access", async () => {
+  mock.single.mockResolvedValue({ data: { id: ids[0], docket_id: docketId,
+    name: "car.pdf", mime: "application/pdf", agent_visible: false } });
+  expect((await GET(download())).status).toBe(404);
+  expect(mock.download).not.toHaveBeenCalled();
+  login("a", "admin");
+  mock.download.mockResolvedValue({ data: new Blob([PDF]), error: null });
+  expect(await (await GET(download())).text()).toBe(PDF);
 });

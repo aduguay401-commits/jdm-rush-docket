@@ -1,3 +1,4 @@
+import { mentionsSource } from "../pipeline/sourcePrivacy";
 import "server-only";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
@@ -11,7 +12,7 @@ export function approvedPhoto(value?: string) {
     !u.username &&
     !u.password &&
     !u.search &&
-    !/(^|\.)asnet2?\.com$/i.test(u.hostname) &&
+    !mentionsSource(u.href) &&
     process.env.WEEKLY_PHOTO_ORIGINS?.split(",")
       .map((s) => s.trim())
       .includes(u.origin)

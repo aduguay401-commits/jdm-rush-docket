@@ -1,4 +1,10 @@
 # Issues
+
+## 2026-12-27 — Inventory privacy release checks
+
+Pending production authorization. Confirm the existing profiles, grants, storage policies and active database views before applying 20261227020000_agent_source_privacy.sql. Release the server and migration together with the pipeline enabled. Check both staff roles and customer access. Coordinate the website, crawler, relay and replacement of old public feed snapshots and caches. Restrict any old public objects separately.
+
+Files may contain information in pixels, document text or metadata. Adam must inspect before sharing. Revoking access prevents future downloads and cannot retrieve existing copies. Text filtering detects recognized references and cannot guarantee removal of indirect clues or arbitrary obfuscation.
 ## 2026-12-26 · Weekly Matches housekeeping
 
 December 27 update. Cleanup, exception alerts and mailbox size checks are implemented on the feature branch. A read-only support mailbox scan measured about 31.4 MB. Shared Google quota is unavailable through this connection. Thresholds require actual account budgets. Before live activation, verify production backup restoration, deployed IMAP connectivity, the production report and the trial and housekeeping migrations. No live changes. The app stores no temporary Weekly Matches photos on disk. Only its new healthy housekeeping telemetry has an automated 30-day expiry.

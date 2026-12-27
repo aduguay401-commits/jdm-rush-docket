@@ -1,5 +1,16 @@
 # Progress
 
+## 2026-12-27 — Agent inventory privacy
+
+Completed locally on feature/free-weekly-matches. No production deployment or data changes.
+
+- lib/pipeline/agentView.ts and sourcePrivacy.ts filter outbound board, history, outstanding messages and save responses on the server. app/agent/pipeline/page.tsx and app/api/agent/pipeline handlers use authenticated roles. Private fields remain stored and protected from agent edits in lib/pipeline/store.ts.
+- lib/pipeline/files.ts, types.ts, the files route and components/pipeline/Drawer.tsx support explicit admin review and revocation. Previous and inbound files default to hidden. Agent uploads remain visible to their uploader. middleware.ts restricts legacy access when the pipeline is enabled.
+- supabase/migrations/20261227020000_agent_source_privacy.sql adds file visibility, a column-specific service grant and restrictive database policies. Apply alongside the new app after reviewing the target database. Verify staff, customer and legacy access before enabling traffic.
+- lib/email.ts, lib/emails/weeklyMatches.ts, lib/nurture/listingLabels.ts, weeklyPhotos.ts and the system search configuration error protect outbound content. No client bundle matches for either private source name.
+- Unit coverage in API files, agentView, email, weeklyMatches and listingLabels suites. scripts/staff-pipeline.mjs tests raw HTML, API role separation, direct downloads and sharing. scripts/agent-privacy-sql.mjs uses disposable PGlite with migrations 021 and 022.
+- Verification passed with 599 tests, type-check, production build, lint (11 existing warnings), staff and free trial browser tests at mobile and desktop widths, and the isolated PostgreSQL policy test.
+
 ## 2026-12-27 — Weekly inventory reliability
 
 Local implementation and isolated validation complete. Full local feed run in progress. No public inventory changes, deployment, delivery or subscription changes.

@@ -30,7 +30,24 @@ export async function middleware(request: NextRequest) {
     }
   );
 
-  await supabase.auth.getUser();
+  const { data: { user } } = await supabase.auth.getUser();
+
+  // Retired service-role handlers can bypass database read policies.
+  const path = request.nextUrl.pathname;
+  const legacyApi = (path.startsWith("/api/agent/") &&
+    path !== "/api/agent/pipeline" && !path.startsWith("/api/agent/pipeline/")) ||
+    /^\/api\/admin\/(?:dockets|remind)\//.test(path);
+  const legacyPage = path.startsWith("/agent/docket/") || path.startsWith("/admin/dockets/");
+  if (user && process.env.DOCKET_PIPELINE_ENABLED === "true" && (legacyApi || legacyPage)) {
+    const { data } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
+    if (data?.role !== "admin") {
+      if (legacyPage && data?.role === "agent")
+        return NextResponse.redirect(new URL("/agent/pipeline", request.url));
+      return NextResponse.json({ error: "Unavailable" }, {
+        status: 403, headers: { "Cache-Control": "private, no-store" },
+      });
+    }
+  }
 
   return supabaseResponse;
 }

@@ -20,6 +20,7 @@ const events = [];
 const signatures = [];
 const campaigns = [];
 const storedFiles = [];
+let privateFixture = false;
 const photo = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
 const held = [];
 const wrongId = "640ee500-dfd2-458e-84f1-cb93fb892bbf";
@@ -74,6 +75,13 @@ const db = createServer(async (req, res) => {
   }
   if (pathname === "/rest/v1/pipeline_files" && req.method === "GET")
     return send(200,storedFiles.filter(f => searchParams.get("id")?.includes(f.id)));
+  if (pathname === "/rest/v1/pipeline_files" && req.method === "PATCH") {
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    const file = storedFiles.find(f => searchParams.get("id") === "eq." + f.id);
+    file.agent_visible = JSON.parse(raw).agent_visible;
+    return send(200, {id:file.id});
+  }
   if (pathname === "/rest/v1/pipeline_files" && req.method === "POST") {
     let raw = "";
     for await (const chunk of req) raw += chunk;
@@ -112,6 +120,8 @@ const db = createServer(async (req, res) => {
   const latest = events.findLast(e => ["dispatch","retry","delivery"].includes(e.action.type))?.action;
   const tables = {
     "/rest/v1/pipeline_history": [
+      ...(privateFixture ? [{provider_id:"mail-private",channel:"Email",direction:"in",author:"Customer",subject:"Be Forward",
+        body:"https://imgm.asnet2.com/secret",sent_at:"2026-01-04T00:00:00Z"}] : []),
       {provider_id:"wa-first",channel:"WhatsApp",direction:"in",author:"Customer",body:"What about delivery?",sent_at:"2026-01-01T16:00:00Z"},
       {provider_id:"mail-reply",channel:"Email",direction:"out",author:"Rush",subject:"Your delivered estimate",body:"The estimate includes shipping to Vancouver and transport to Winnipeg. I’ve included the full breakdown below.\n\nYou can also collect the vehicle at the port. If you prefer that option, I can update the estimate and remove the inland transport cost. Just let me know which works better.",sent_at:"2026-01-02T16:00:00Z"},
     ],
@@ -133,6 +143,7 @@ const db = createServer(async (req, res) => {
     "/rest/v1/customers": [],
     "/rest/v1/dockets": [{
       id, created_at: created, status: "new", lead_source: qualification === "off" ? "find_my_jdm" : "exact_quote",
+      ...(privateFixture ? {additional_notes:"ASNET internal"} : {}),
       customer_first_name: "Test", customer_last_name: "Buyer",
       destination_city:"Winnipeg",marketing_consent:trialsEnabled && trialState === "active",marketing_unsubscribe_token:wrongId,
       marketing_unsubscribed_at:trialState === "cancelled" ? created : null,
@@ -306,6 +317,19 @@ try {
   browser = await chromium.launch();
   const desktop = await visit("adam", 1280);
   const mobile = await visit("marcus", 390);
+  privateFixture = true;
+  for (const path of ["/agent/pipeline", "/api/agent/pipeline", "/api/agent/pipeline/history?id="+id]) {
+    const agent = await mobile.request.get(origin + path);
+    const admin = await desktop.request.get(origin + path);
+    assert.equal(agent.status(), 200);
+    assert.equal(admin.status(), 200);
+    const output = await agent.text();
+    assert.doesNotMatch(output, /asnet|be forward/i);
+    assert.match(output, /Private details withheld/);
+    assert.match(await admin.text(), path.includes("history") ? /Be Forward/ : /ASNET internal/);
+  }
+  assert.equal((await mobile.request.get(origin+"/api/agent/work?id="+id)).status(),403);
+  privateFixture = false;
   const openDesktop = desktop.waitForResponse(r => r.url() === endpoint && r.request().method() === "PATCH");
   await desktop.locator(".card").click();
   assert.equal((await openDesktop).status(), 200);
@@ -357,7 +381,19 @@ try {
   await mobile.locator(".card .count").waitFor();
   const mobileRead = mobile.waitForResponse(r => r.url() === endpoint && r.request().method() === "PATCH");
   await mobile.locator(".card").click();
-  assert.equal((await mobileRead).status(), 200);
+  const mobileResult = await mobileRead;
+  assert.equal(mobileResult.status(), 200);
+  assert.doesNotMatch(await mobileResult.text(), /fixture\.pdf/);
+  const fileUrl = origin + "/api/agent/pipeline/files?id=" + storedFiles[0].id;
+  assert.equal((await mobile.request.get(fileUrl)).status(), 404);
+  await mobile.getByText("Attachment held for review").waitFor();
+  assert.equal(await mobile.getByRole("button",{name:"Share with Marcus"}).count(),0);
+  desktop.once("dialog", dialog => dialog.accept());
+  const shareButton = desktop.getByRole("button",{name:"Share with Marcus"});
+  await shareButton.click();
+  await desktop.getByRole("button",{name:"Hide from Marcus"}).click();
+  await shareButton.waitFor();
+  assert.equal(storedFiles[0].agent_visible,false);
   // Marcus reading advances the shared revision. Adam must see that read before takeover.
   await desktop.evaluate(() => window.dispatchEvent(new Event("focus")));
   await desktop.getByText("Read for the team · opened by Marcus").waitFor();
@@ -556,7 +592,17 @@ try {
   const purchased = await save({type:"move",stage:4},200,mobile);
   assert.equal(purchased.record.order.approval.jpy,760000);
   assert.equal(purchased.record.order.approval.status,"authorized");
-  assert(purchased.record.order.msgs.some(m => m.files?.some(f => f.id === bid.dispatch.offer.photoId)));
+  assert(!JSON.stringify(purchased.record).includes(bid.dispatch.offer.photoId));
+  const share = (page,visible) => page.request.patch(endpoint + "/files",{
+    headers: {"X-Pipeline-Role":"Adam"},data:{id:bid.dispatch.offer.photoId,visible}});
+  assert.equal((await share(mobile,true)).status(),403);
+  assert.equal((await share(desktop,true)).status(),200);
+  const shared = await (await mobile.request.get(endpoint)).json();
+  assert(shared.records[0].order.msgs.some(m => m.files?.some(f => f.id === bid.dispatch.offer.photoId)));
+  const reviewed = endpoint + "/files?id=" + bid.dispatch.offer.photoId;
+  assert.equal((await mobile.request.get(reviewed)).status(),200);
+  assert.equal((await share(desktop,false)).status(),200);
+  assert.equal((await mobile.request.get(reviewed)).status(),404);
   await save({type:"edit",fields:{selected:"Different vehicle"}},400);
   const archived = await save({type:"archive",reason:"Complete"});
   assert.equal(archived.record.order.approval.status,"authorized");

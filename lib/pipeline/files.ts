@@ -51,7 +51,7 @@ export async function filesFor(docketId: string, ids: string[]): Promise<Attachm
 }
 
 
-export async function storeAttachment(docket: string, name: string, mime: string, bytes: Uint8Array) {
+export async function storeAttachment(docket: string, name: string, mime: string, bytes: Uint8Array, agentUpload = false) {
   if (!uuid.test(docket) || bytes.length > MAX_FILE_BYTES || !fileType(name, mime, bytes))
     throw new PipelineError("Invalid attachment.", 400);
   const db = createServerClient();
@@ -61,7 +61,7 @@ export async function storeAttachment(docket: string, name: string, mime: string
   const stored = await bucket.upload(key, bytes, { contentType: mime, upsert: false });
   if (stored.error) throw stored.error;
   const attachment = { id, name, size: bytes.length, mime };
-  const saved = await db.from(FILE_TABLE).insert({ ...attachment, docket_id: docket });
+  const saved = await db.from(FILE_TABLE).insert({ ...attachment, docket_id: docket, ...(agentUpload ? { agent_visible: true } : {}) });
   if (saved.error) {
     await bucket.remove([key]);
     throw saved.error;

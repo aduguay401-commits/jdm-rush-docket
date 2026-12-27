@@ -1,3 +1,4 @@
+import { mentionsSource } from "../pipeline/sourcePrivacy";
 // Translate structured fields only. Free-form seller text can contain claims
 // about condition or modifications that we cannot verify.
 const colours: Record<string, string> = {
@@ -24,7 +25,7 @@ const colours: Record<string, string> = {
 };
 
 function english(value: string) {
-  if (/asnet/i.test(value)) return undefined;
+  if (mentionsSource(value)) return undefined;
   return /^[a-z0-9][a-z0-9 .+/()-]{0,49}$/i.test(value) ? value : undefined;
 }
 

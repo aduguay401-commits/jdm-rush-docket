@@ -1,4 +1,6 @@
 import "server-only";
+import { visibleFiles } from "./agentView";
+import { containsPrivate, withheld } from "./sourcePrivacy";
 import { optOutScope } from "./optOut";
 import { routingMode, evaluate, previousQuestion } from "./leadRouting";
 import { permission } from "./checkins";
@@ -150,6 +152,12 @@ export async function writePipeline(
   if (revision !== latest) throw conflict();
 
   const { order } = mapRecord(row, signed, events);
+  if (actor.role !== "Adam" && action.type === "edit") {
+    for (const field of Object.keys(action.fields) as (keyof typeof action.fields)[]) {
+      if (containsPrivate(order[field]) || JSON.stringify(action.fields[field])?.includes(withheld))
+        throw new PipelineError("Ask Adam to update this private field.", 403);
+    }
+  }
   if (action.type === "move" && action.stage === 4 && !order.purchases)
     throw new PipelineError("Purchase approval is unavailable.", 403);
   if (action.type === "resume" && order.routing?.optedOut === true)
@@ -168,6 +176,7 @@ export async function writePipeline(
   }
 
   let persisted: PipelineEvent["action"] = action;
+  let retryDispatch: Extract<PipelineEvent["action"], { type: "dispatch" }> | undefined;
   if (action.type === "lost" && !order.purchases) throw new PipelineError("Purchases unavailable.", 403);
   if (action.type === "weekly" && action.invite) {
     if (trialEnabled() && (order.weekly?.trial || order.routing?.optedOut || row.marketing_unsubscribed_at))
@@ -192,8 +201,19 @@ export async function writePipeline(
     const original = events.find(e => e.action.type === "dispatch" && e.action.requestId === action.messageId);
     if (!original || original.action.type !== "dispatch") throw new PipelineError("Message missing.", 404);
     checkDestination(order, original.action.channel, original.action.contact);
-    await deliveryText(docketId, order, original.action);
+    retryDispatch = original.action;
   }
+  const outgoing = retryDispatch ?? persisted;
+  if (outgoing?.type === "dispatch") {
+    if (containsPrivate(outgoing) || JSON.stringify(outgoing).includes(withheld))
+      throw new PipelineError("Remove private listing details before sending.", 400);
+    if (actor.role !== "Adam" && outgoing.files.length) {
+      const ids = outgoing.files.map(file => file.id);
+      const allowed = await visibleFiles(ids);
+      if (ids.some(id => !allowed.has(id))) throw new PipelineError("Attachment unavailable.", 403);
+    }
+  }
+  if (retryDispatch) await deliveryText(docketId, order, retryDispatch);
   if (persisted.type === "dispatch" && persisted.channel === "Email" &&
       actor.role === "Adam" && process.env.PIPELINE_ADAM_EMAIL_DISABLED === "true")
     throw new PipelineError("Connect Adam’s Gmail before sending email.", 403);
