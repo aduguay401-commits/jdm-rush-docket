@@ -1,5 +1,14 @@
 # Progress
 
+## 2026-12-27 — Weekly Matches hosted photo recovery
+
+Local implementation. The inventory refresh remains paused at Adam’s request. No live inventory, mail, user, deployment or schedule changes.
+
+- lib/nurture/weeklyPhotos.ts allows a hosted cover image only through the private download path when its configured HTTPS origin and vehicle reference match. The public URL filter still rejects stock paths. Image decoding and re-encoding removes embedded metadata before attaching an inline image. Text visible in pixels still requires review.
+- lib/nurture/weeklyInventory.test.ts reproduces the missing vehicle with synthetic results from both sources and checks the shortlist, delivered prices, neutral embedded images, metadata removal and subsequent repeat suppression. lib/nurture/weeklyPhotos.test.ts checks mismatched references, hosts, query strings and fragments.
+- All 1,474 stored cover paths reached a mocked private downloader without exposing those URLs as public photo links. The offline check did not retrieve live photos or change the age of old records.
+- Validation passed with 601 Docket tests, lint (11 existing warnings), type checking, an isolated production build, staff and trial browser tests, eight offline inventory tests and the offline relay adapter test.
+
 ## 2026-12-27 — Agent inventory privacy
 
 Completed locally on feature/free-weekly-matches. No production deployment or data changes.

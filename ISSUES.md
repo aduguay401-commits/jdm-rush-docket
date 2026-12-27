@@ -1,5 +1,9 @@
 # Issues
 
+## 2026-12-27 — Weekly photo path collision
+
+Resolved locally. The same reference check that kept private identifiers out of emails also blocked hosted inventory photos needed to construct those emails. The verified downloader now handles those paths privately. Full crawl and fresh live supply checks are deferred until the build is finished at Adam’s request. Do not treat the saved catalog as fresh.
+
 ## 2026-12-27 — Inventory privacy release checks
 
 Pending production authorization. Confirm the existing profiles, grants, storage policies and active database views before applying 20261227020000_agent_source_privacy.sql. Release the server and migration together with the pipeline enabled. Check both staff roles and customer access. Coordinate the website, crawler, relay and replacement of old public feed snapshots and caches. Restrict any old public objects separately.

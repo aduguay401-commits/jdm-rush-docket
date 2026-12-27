@@ -4,20 +4,21 @@ import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 import type { Listing, Match } from "./weeklyTypes";
 
-// Only customer-safe, explicitly approved CDN origins can appear in mail.
-export function approvedPhoto(value?: string) {
+function configuredPhoto(value?: string) {
   if (!value || !URL.canParse(value)) return undefined;
   const u = new URL(value);
-  return u.protocol === "https:" &&
-    !u.username &&
-    !u.password &&
-    !u.search &&
-    !mentionsSource(u.href) &&
-    process.env.WEEKLY_PHOTO_ORIGINS?.split(",")
-      .map((s) => s.trim())
-      .includes(u.origin)
-    ? value
-    : undefined;
+  if (u.protocol !== "https:" || u.username || u.password || u.search || u.hash)
+    return undefined;
+  return process.env.WEEKLY_PHOTO_ORIGINS?.split(",")
+    .some(origin => origin.trim() === u.origin) ? u : undefined;
+}
+
+// A hosted stock image can be fetched privately even when its URL may not be shared.
+export function approvedPhoto(value?: string) {
+  const url = configuredPhoto(value);
+  if (!url || mentionsSource(url.href) || url.pathname.startsWith("/inventory/"))
+    return undefined;
+  return value;
 }
 
 // Keep provider URLs out of snapshots, API responses and email markup.
@@ -27,6 +28,12 @@ const gallery = "https://imgl.asnet2.com";
 
 export function registerGalleryPhoto(listing: Listing, thumb?: string) {
   if (listing.source === "japan_stock" && thumb) {
+    const hosted = configuredPhoto(thumb);
+    const stock = hosted?.pathname.match(/^\/inventory\/([a-zA-Z0-9_-]+)\/\d+\.(?:jpeg|jpg|png)$/i);
+    if (stock && stock[1] === listing.ref && hosted && !mentionsSource(hosted.origin)) {
+      privatePhotos.set(listing, hosted.href);
+      return;
+    }
     const match = thumb.match(/^https:\/\/image-cdn\.beforward\.jp\/large\/\d+\/\d+\/([a-z0-9]+)_[a-z0-9]+\.jpe?g$/i);
     if (match && match[1].toUpperCase() === listing.ref.toUpperCase())
       privatePhotos.set(listing,thumb);
@@ -88,10 +95,13 @@ async function download(listing: Listing) {
   const { format, width, height } = await image.metadata();
   if ((format !== "jpeg" && format !== "png") || width < 300 || height < 160)
     return null;
-  await image.stats(); // Decode fully, catching partial downloads before SMTP.
+  // Re-encode with orientation applied. Sharp drops embedded EXIF, XMP and
+  // comment fields, which can identify a supplier even with a neutral filename.
+  const clean = await image.rotate().toBuffer();
+  if (clean.length > maxBytes) return null;
   const cid = "vehicle-" + randomUUID() + "@jdmrushimports.ca";
   return {
-    content,
+    content: clean,
     cid,
     contentType: "image/" + format,
     filename: cid.split("@")[0] + (format === "jpeg" ? ".jpg" : ".png"),

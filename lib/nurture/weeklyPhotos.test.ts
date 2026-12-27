@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { readFileSync } from "node:fs";
 import { afterEach, expect, it, vi } from "vitest";
 import { illustratedMatches, registerGalleryPhoto } from "./weeklyPhotos";
@@ -37,7 +38,8 @@ it("keeps private links out of snapshots, skips a broken image and backfills in 
     "https://imgl.asnet2.com/ASDATA/F6/L/detail/2.jpg",
   );
   expect(JSON.stringify(list)).not.toContain("asnet2.com");
-  expect(results[0].photo.content.equals(fixture)).toBe(true);
+  const decoded = await sharp(results[0].photo.content).raw().toBuffer();
+  expect(decoded.equals(await sharp(fixture).raw().toBuffer())).toBe(true);
 });
 it("refuses an untrusted URL and never substitutes another car's image", async () => {
   const fetch = vi.fn();
@@ -65,4 +67,25 @@ it("only embeds Japan Stock originals with a matching stock reference",async()=>
   registerGalleryPhoto(row,"https://image-cdn.beforward.jp/large/202612/123/CD123_ab.jpg");
   expect(await illustratedMatches([row],[row])).toHaveLength(1);
   expect(JSON.stringify(row)).not.toContain("beforward");
+});
+
+it("keeps hosted inventory paths private and checks the exact vehicle and origin", async () => {
+  const get = vi.fn();
+  vi.stubGlobal("fetch", get);
+  vi.stubEnv("WEEKLY_PHOTO_ORIGINS", "https://stock.example.test");
+  try {
+    for (const url of [
+      "https://stock.example.test/inventory/CE574017/0.jpg",
+      "https://other.example.test/inventory/CE574016/0.jpg",
+      "https://stock.example.test/inventory/CE574016/0.jpg?token=secret",
+      "https://stock.example.test/inventory/CE574016/0.jpg#private",
+    ]) {
+      const row = {...car("CE574016"),source:"japan_stock" as const};
+      registerGalleryPhoto(row,url);
+      await expect(illustratedMatches([row],[row])).rejects.toThrow("photos unavailable");
+    }
+    expect(get).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

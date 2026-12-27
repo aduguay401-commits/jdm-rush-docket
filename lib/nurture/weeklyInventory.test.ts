@@ -9,6 +9,9 @@ vi.mock("@/lib/exchangeRate", () => ({
 
 import { fetchJPYtoCAD } from "@/lib/exchangeRate";
 import { rank } from "./rank";
+import sharp from "sharp";
+import { shortlist } from "./weekly";
+import { renderJapanMatches } from "../emails/weeklyMatches";
 import { inventory } from "./weeklyInventory";
 import type { Search } from "./weeklyTypes";
 
@@ -477,6 +480,35 @@ describe("inventory()", () => {
   });
 
   // ── Basis ─────────────────────────────────────────────────────────────────────
+
+  it("embeds verified stock and Japan photos without publishing either source", async () => {
+    const origin = "https://stock.example.test";
+    const local = origin + "/inventory/CE574016/0.jpg";
+    const gallery = "https://imgl.asnet2.com/ASDATA/F6/L/detail/123.jpg";
+    const getInventory = buildFetchMock(
+      [makeJapanStockRow({ref:"CE574016", mileage_km:42000, images:[{src:local}]})],
+      [makeAsnetResult({thumb:gallery.replace("imgl.", "imgm.").replace("/L/", "/M/")})],
+    );
+    setEnv({WEEKLY_PHOTO_ORIGINS:origin});
+    const get = vi.fn(async (url: string) => {
+      if (url !== local && url !== gallery) return getInventory(url);
+      const content = await sharp({create:{width:480,height:320,channels:3,
+        background:url === local ? "blue" : "red"}}).withExif({IFD0:{Artist:"Private source"}}).jpeg().toBuffer();
+      return new Response(new Uint8Array(content));
+    });
+    vi.stubGlobal("fetch", get);
+    const results = await shortlist(BASE_SEARCH, []);
+    expect(results.map(x => x.snapshot.source).sort()).toEqual(["asnet","japan_stock"]);
+    expect(results.every(x => x.snapshot.deliveredCad > 0)).toBe(true);
+    const mail = renderJapanMatches({firstName:"Sam", matches:results.map(x => x.snapshot),
+      photoIds:results.map(x => x.photo.cid), unsubscribeUrl:"https://example.test/unsubscribe"});
+    for (const {photo} of results) {
+      expect(mail.html).toContain("cid:" + photo.cid);
+      expect((await sharp(photo.content).metadata()).exif).toBeUndefined();
+    }
+    expect(JSON.stringify(mail)).not.toMatch(/stock\.example|CE574016|asnet|EX-999|beforward/i);
+    expect(await shortlist(BASE_SEARCH,results.map(x => x.snapshot))).toEqual([]);
+  });
 
   it("sets basis with exchange rate and date", async () => {
     const fetchMock = buildFetchMock([makeJapanStockRow()], []);
