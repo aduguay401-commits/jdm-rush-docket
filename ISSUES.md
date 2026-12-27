@@ -1,5 +1,9 @@
 # Issues
 
+## 2026-12-27 — Production preparation follow-up
+
+The earlier missing configuration list is superseded by docs/weekly-release.md. Private Vercel settings cannot be read back with the local CLI. Confirm behavior after the authorized deployment. The shared gateway credential is intentionally not staged until relay host identity is verified. The live schema still needs the six documented changes. Preserve the existing active search and verify bounce and complaint ingestion separately. No deployment or activation in this step.
+
 ## 2026-12-27 — Free trial activation remains off
 
 Missing settings and partial responses are now handled locally. The production environment name inventory lacks weekly configuration on both applications. Verified provider event ingestion, protected delivery infrastructure, a fresh catalog after the scraper hold, and controlled inbox confirmation remain open. See docs/weekly-release.md. A successful database suppression test only proves behavior after a verified event has been recorded.

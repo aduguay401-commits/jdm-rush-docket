@@ -4,7 +4,20 @@
 
 The application and integration checks ran locally with simulated customers, email transport and inventory. The live campaign is off. Leave the scraper idle until the build is finished and Adam is ready for fresh inventory verification. Previous catalog data can exercise parsing but cannot prove availability.
 
-A read-only list of production setting names showed existing mail, scheduler and pipeline credentials. Docket did not list NEXT_PUBLIC_APP_URL, HANDOVER_EMAIL_ENABLED or any WEEKLY_ variables. The website did not list NEXT_PUBLIC_WEEKLY_MATCHES_ENABLED. This inventory of names does not establish that existing credentials work. Never print or paste secret values into logs.
+The production settings for the next deployment were staged on December 27. Vercel accepted 13 Docket settings and one website setting. The website offer and the Docket switches for trials, weekly matching and delivery, handover email (including Marcus), check-ins and automatic housekeeping were submitted as false. The website flag and Docket public origin were read back. Most Docket settings were stored as write-only secrets and cannot be verified by a local environment pull. Verify effective behavior on deployment before enabling any traffic. The signing secret was generated directly for Vercel. The separate shared relay credential is pending independent host identity verification.
+
+## Database upgrade order
+
+A read-only production check found the staff pipeline, alert and history tables, existing consent and search tables, and a private staff file bucket. One existing search was active. No customer contact details were fetched. The six changes below are absent, including two prerequisites already in the main branch. Migration history alone is incomplete. Compare actual schema again before release and apply only after backup and approval.
+
+1. `20261223193911_weekly_campaigns.sql` adds message IDs, outreach slots and permission handling.
+2. `20261223194310_weekly_consent.sql` adds the intake consent function.
+3. `20261226190000_free_trials.sql` adds opt-in offers, trial reservations and suppression.
+4. `20261226220000_housekeeping_report.sql` adds reporting functions.
+5. `20261227010000_housekeeping.sql` adds the guarded cleanup function and run history. Leave scheduling disabled.
+6. `20261227020000_agent_source_privacy.sql` restricts raw agent reads and adds file review. Coordinate this step with the Docket server change to avoid interrupting agent access.
+
+The isolated scripts/free-trial-sql.mjs rehearsal installs the six changes twice, preserves a synthetic existing active search without a new invitation, trial or message, then verifies cleanup and recovery. Run scripts/agent-privacy-sql.mjs for independent role tests. Review the real legacy search separately before activation. Do not enable the independent purchase workflow as part of this rollout.
 
 ## Before activation
 

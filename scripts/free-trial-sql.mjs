@@ -19,6 +19,23 @@ grant update on dockets to service_role;`);
 for (const file of [
   "011_nurture_phase2_consent",
   "012_nurture_phase3_matching",
+])
+  await db.exec(readFileSync("supabase/migrations/" + file + ".sql", "utf8"));
+
+// Rehearse the existing catalog state before any of the weekly migrations.
+// Only synthetic data belongs in this disposable database.
+await db.exec(`
+  create schema auth;
+  create function auth.uid() returns uuid language sql as $$select null::uuid$$;
+  create table profiles(id uuid primary key, role text);
+  with legacy as (
+    insert into dockets(customer_email,lead_source,marketing_consent,marketing_consent_source,marketing_consent_granted_at)
+    values ('legacy@example.test','exact_quote',true,'fixture',now()) returning id,customer_email
+  )
+  insert into lead_saved_searches(docket_id,email,active,anchor_model)
+  select id,customer_email,true,'Legacy search' from legacy;
+`);
+for (const file of [
   "20261223193911_weekly_campaigns",
   "20261223193911_weekly_campaigns",
   "20261223194310_weekly_consent",
@@ -190,6 +207,22 @@ await db.exec(housekeeping);
 const cleanup = readFileSync("supabase/migrations/20261227010000_housekeeping.sql","utf8");
 await db.exec(cleanup);
 await db.exec(cleanup);
+const privacy = readFileSync("supabase/migrations/20261227020000_agent_source_privacy.sql", "utf8");
+await db.exec(privacy);
+await db.exec(privacy);
+await db.exec("set role service_role");
+const legacy = await one(`
+  select s.active, s.anchor_model, d.marketing_consent,
+    s.offer_token is null as no_offer,
+    not exists(select 1 from weekly_trials t where t.email=s.email) as no_trial,
+    not exists(select 1 from nurture_email_sends m where m.saved_search_id=s.id) as no_mail
+  from lead_saved_searches s join dockets d on d.id=s.docket_id
+  where s.email='legacy@example.test'
+`);
+assert.deepEqual(legacy, {active:true,anchor_model:"Legacy search",marketing_consent:true,
+  no_offer:true,no_trial:true,no_mail:true});
+await db.exec("reset role");
+console.log("Six-migration upgrade retained the existing search without a trial or message");
 const run = () => one("select housekeeping_cleanup('2000-01-01') as r");
 const report = async () => (await one("select weekly_housekeeping_report('2000-01-01') as r")).r;
 for (const role of ["anon","authenticated"]) {

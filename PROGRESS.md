@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-27 — Production configuration and deployment preparation
+
+Vercel accepted 13 new Docket settings and one website setting for future deployments. The offer, automated delivery, handover email, check-ins and cleanup switches were submitted off. Existing variables were preserved. No deployment, live SQL changes, inventory refresh or messaging. Both existing deployment targets reported READY.
+
+- docs/weekly-release.md records observed database prerequisites, upgrade order and verification limits. No secret values included.
+- scripts/free-trial-sql.mjs now seeds a synthetic legacy subscription before the weekly migrations and exercises agent privacy with the combined schema. Passed in disposable PostgreSQL, including reapplication, retention, trial behavior, housekeeping and backup recovery. ESLint passed on the changed script.
+
 ## 2026-12-27 — Free trial release readiness
 
 Completed locally. No deployment, crawl, production data changes, customer messages or activation.
