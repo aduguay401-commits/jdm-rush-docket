@@ -102,6 +102,7 @@ With the staff and communications flags enabled, set `PIPELINE_PURCHASES_ENABLED
 Run `node scripts/staff-pipeline.mjs` from an isolated production build using loopback fixtures as described above. It simulates signature evidence. Signing tests separately verify identity checks and PDF generation. For rollback, stop new sends, reconcile pending jobs and outstanding links, and disable purchases. Retain the event history and migration. Disabling purchases also disables public links and returns the board to earlier stage rules for orders without offers. Pause staff writes during rollback.
 
 ## Free Weekly Matches
+See the [automatic housekeeping build spec](docs/weekly-housekeeping.md) for retention, drawer history and monitoring requirements before launch.
 
 The December 24 build spec calls this Phase 2. The trial replaces the older Monday campaign scheduler. The production flags stay off pending approval.
 

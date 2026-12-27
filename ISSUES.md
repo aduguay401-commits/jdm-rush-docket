@@ -1,4 +1,7 @@
 # Issues
+## 2026-12-26 · Weekly Matches housekeeping
+
+Planned in docs/weekly-housekeeping.md. Implement and validate the read-only report, protection checks, on-demand history and storage monitoring before enabling cleanup. No automatic deletion is active.
 
 ## 2026-12-26 · Live Weekly Matches findings
 
