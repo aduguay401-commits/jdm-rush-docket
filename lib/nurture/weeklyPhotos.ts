@@ -112,15 +112,17 @@ async function download(listing: Listing) {
 export async function illustratedMatches(
   matches: Match[],
   listings: Listing[],
+  limit: 3 | 5 = 3,
 ) {
   const selected: {
+    gallery?: string;
     match: Match;
     photo: NonNullable<Awaited<ReturnType<typeof download>>>;
   }[] = [];
   // Bound work on slow feeds while allowing backfill in the original rank order.
   for (
     let start = 0;
-    start < Math.min(matches.length, 9) && selected.length < 3;
+    start < Math.min(matches.length, limit * 3) && selected.length < limit;
     start += 3
   ) {
     const batch = await Promise.all(
@@ -134,7 +136,8 @@ export async function illustratedMatches(
         );
         if (!listing) return null;
         const photo = await download(listing).catch(() => null);
-        return photo ? { match, photo } : null;
+        const gallery=privatePhotos.get(listing)
+        return photo ? { match, photo, gallery: gallery?.replace("https://imgl.asnet2.com/","https://imgm.asnet2.com/").replace("/L/","/M/") } : null;
       }),
     );
     for (const result of batch) {
@@ -143,10 +146,11 @@ export async function illustratedMatches(
         !selected.some((x) => x.photo.content.equals(result.photo.content))
       )
         selected.push(result);
-      if (selected.length === 3) break;
+      if (selected.length === limit) break;
     }
   }
   if (matches.length && !selected.length)
     throw new Error("Weekly photos unavailable");
   return selected;
 }
+export { download as downloadWeeklyPhoto };

@@ -3,6 +3,7 @@ import { createServerClient } from "@/lib/supabase/server";
 import { clean, legacyHistory } from "./legacyHistory";
 import type { TimelineMessage } from "./timeline";
 import { weeklyEnabled, type Campaign } from "../nurture/preferences";
+import { loadPremiumHistory } from "./weeklyHistoryServer";
 import { weeklyMessage } from "./weeklyHistory";
 
 async function weeklyHistory(db: DB, id: string) {
@@ -97,10 +98,11 @@ export async function readHistory(id: string) {
   if (error) throw new Error("Unavailable record");
   if (!row) return null;
   const name = row.customer_first_name?.trim() || "Customer";
-  const [legacy, archive, weekly] = await Promise.allSettled([
+  const [legacy, archive, weekly, premium] = await Promise.allSettled([
     legacyHistory(db, id, row.customer_email?.trim() ?? "", name),
     Promise.all([imported(db, id, name), providerIds(db, id)]),
     weeklyHistory(db, id),
+    loadPremiumHistory(db, [id]),
   ]);
   const messages: TimelineMessage[] = [];
   const intake =
@@ -118,6 +120,7 @@ export async function readHistory(id: string) {
       text: intake,
       at: Date.parse(row.created_at),
     });
+  if (premium.status === "fulfilled") messages.push(...(premium.value.get(id) ?? []).map(weeklyMessage));
   if (weekly.status === "fulfilled") messages.push(...weekly.value);
   if (legacy.status === "fulfilled") messages.push(...legacy.value);
   if (archive.status === "fulfilled") {
@@ -129,6 +132,6 @@ export async function readHistory(id: string) {
   }
   return {
     messages,
-    partial: weekly.status === "rejected" || legacy.status === "rejected" || archive.status === "rejected",
+    partial: premium.status === "rejected" || weekly.status === "rejected" || legacy.status === "rejected" || archive.status === "rejected",
   };
 }

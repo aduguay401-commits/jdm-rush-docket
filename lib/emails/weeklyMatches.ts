@@ -6,9 +6,9 @@ import { escapeHtml } from "@/lib/html";
 import { CASL_SENDER_IDENTITY } from "@/lib/nurture/consent";
 import type { Search, Snapshot } from "@/lib/nurture/weeklyTypes";
 
-const LOGO_URL =
+export const LOGO_URL =
   "https://scfezjqjbzqbtfsveedl.supabase.co/storage/v1/object/public/docket-files/Assets/JDMRUSH_Imports_RGB_Colour-white_png.png";
-const SUPPORT_EMAIL = "support@jdmrushimports.ca";
+export const SUPPORT_EMAIL = "support@jdmrushimports.ca";
 const FONT = "font-family:Manrope,Arial,Helvetica,sans-serif;";
 const MAX_MATCHES = 3;
 
@@ -57,7 +57,7 @@ function parseUrl(value: string | undefined, protocols: string[]): string | null
   }
 }
 
-function toCard(match: Snapshot, index: number): Card {
+export function toCard(match: Snapshot, index: number): Card {
   const reference = clean(match.reference);
   if (!reference) throw new Error("Japan matches email requires a reference for every match");
   if (!Number.isFinite(match.deliveredCad) || match.deliveredCad <= 0) {
@@ -85,7 +85,7 @@ function toCard(match: Snapshot, index: number): Card {
   };
 }
 
-function renderCardHtml(card: Card): string {
+export function renderCardHtml(card: Card): string {
   const label = escapeHtml(card.label);
   const photo = card.photoUrl
     ? `<tr><td style="padding:0;"><img src="${escapeHtml(card.photoUrl)}" width="536" alt="${label}" style="display:block;width:100%;max-width:536px;height:auto;border:0;" /></td></tr>`
@@ -163,6 +163,9 @@ export function renderJapanMatches(input: RenderJapanMatchesInput): JapanMatches
     : "Want to change what we look for? Reply to this email and tell us.";
   const reason = "You're receiving this because you asked for weekly Japan matches from JDM Rush Imports.";
   const subject = trial ? heading : `${heading}: ${cards[0].label}${single ? "" : " and more"}`;
+  const premiumUrl = trial && ready && trial.edition>1 && process.env.PREMIUM_ENABLED==="true" && process.env.PREMIUM_OFFER_ENABLED==="true"
+    ? new URL("/account/weekly-matches", ready).href : null;
+  const upgrade = trial?.edition===3 ? "Continue my search — $7.99 CAD/month per search" : "Premium offers up to five matches each week for $7.99 CAD per search each month.";
   const readyLabel = "I’m ready to buy now";
 
   const html = `<!doctype html>
@@ -198,6 +201,7 @@ export function renderJapanMatches(input: RenderJapanMatchesInput): JapanMatches
                 <p style="${FONT}font-size:15px;line-height:1.7;color:#cccccc;margin:0 0 28px 0;">${escapeHtml(intro)}</p>
                 ${cards.map(renderCardHtml).join("\n")}
                 <p style="${FONT}font-size:15px;line-height:1.7;color:#cccccc;margin:4px 0 20px 0;">${escapeHtml(help)}</p>
+                ${premiumUrl ? `<p><a style="color:#ff946a" href="${escapeHtml(premiumUrl)}">${escapeHtml(upgrade)}</a></p>` : ""}
                 ${ready ? `<a href="${escapeHtml(ready)}" style="${FONT}display:block;line-height:44px;text-align:center;font-size:15px;font-weight:700;text-decoration:none;color:#FF794D;border:2px solid #E55125;margin-bottom:20px;">${readyLabel}</a>` : ""}
                 <p style="${FONT}font-size:15px;line-height:1.7;color:#ffffff;margin:0;">Adam &amp; the JDM Rush Team<br /><a href="mailto:${SUPPORT_EMAIL}" style="display:inline-block;line-height:44px;color:#F5683A;text-decoration:none;">${SUPPORT_EMAIL}</a></p>
                 <hr style="border:0;border-top:1px solid #2a2a2a;margin:30px 0 20px 0;" />
@@ -236,6 +240,7 @@ ${greeting}
 ${intro}
 
 ${textCards}
+${premiumUrl ? upgrade+" "+premiumUrl : ""}
 
 ${help}
 ${ready ? `\n${readyLabel}: ${ready}\n` : ""}

@@ -1,0 +1,91 @@
+import { spawnSync } from "node:child_process";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { weeklyCron } from "./weekly";
+
+const mock = vi.hoisted(() => ({ db: vi.fn(), digest: vi.fn() }));
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/supabase/server", () => ({ createServerClient: mock.db }));
+vi.mock("./trial", () => ({ trialEnabled: () => true }));
+vi.mock("./activation", () => ({ trialAvailable: () => true }));
+vi.mock("@/lib/premium/dispatch", () => ({
+  premiumDelivery: () => true,
+  readyGroups: async function* () {
+    yield ["first"];
+    yield ["second"];
+    yield ["next pass"];
+  },
+  runDigest: mock.digest,
+}));
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubEnv("WEEKLY_WORKER_MODE", "external");
+  vi.stubEnv("WEEKLY_WORKER_RUN_ENABLED", "true");
+  vi.stubEnv("PREMIUM_ENABLED", "true");
+  vi.stubEnv("WEEKLY_DELIVERY_ENABLED", "true");
+  vi.stubEnv("DEV_MODE", "false");
+  vi.stubEnv("VERCEL", undefined);
+  vi.stubGlobal("fetch", () => {
+    throw Error("Network forbidden");
+  });
+  const chain = {
+    from: () => chain,
+    select: () => chain,
+    eq: () => chain,
+    lt: () => chain,
+    lte: () => chain,
+    or: () => chain,
+    order: () => chain,
+    limit: () => chain,
+    returns: async () => ({ data: [] }),
+  };
+  mock.db.mockReturnValue(chain);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.resetAllMocks();
+});
+
+it("defers scheduled and opt-in wake-ups to the same external worker", async () => {
+  for (const id of [undefined, "order"])
+    expect(await (await weeklyCron(id)).json()).toEqual({ disabled: true });
+  expect(mock.db).not.toHaveBeenCalled();
+});
+it.each([
+  ["WEEKLY_WORKER_RUN_ENABLED", "false"],
+  ["WEEKLY_WORKER_MODE", "vercel"],
+  ["WEEKLY_WORKER_MODE", "typo"],
+  ["VERCEL", "1"],
+  ["WEEKLY_DELIVERY_ENABLED", "false"],
+])("refuses external work with %s=%s", async (key, value) => {
+  vi.stubEnv(key, value);
+  expect(await (await weeklyCron(undefined, "external")).json()).toEqual({
+    disabled: true,
+  });
+  expect(mock.db).not.toHaveBeenCalled();
+});
+it("allows slow accounts to finish past 300s and defers the next account after the start window", async () => {
+  mock.digest.mockImplementation(async () => {
+    vi.advanceTimersByTime(510000);
+    return "sent";
+  });
+  expect(await (await weeklyCron(undefined, "external")).json()).toMatchObject({
+    sent: 2,
+  });
+  expect(mock.digest).toHaveBeenCalledTimes(2);
+});
+it("loads the private server runtime offline and rejects accidental execution", () => {
+  const cli = (args: string[]) =>
+    spawnSync(process.execPath, ["scripts/weekly-worker.mjs", ...args], {
+      env: { NODE_ENV: "test" },
+      encoding: "utf8",
+      timeout: 5000,
+    });
+  const check = cli([]);
+  expect(check.status, check.stderr).toBe(0);
+  expect(check.stdout).toContain("No database connection");
+  expect(cli(["--run"]).status).toBe(1);
+  expect(cli(["--status", "--run"]).status).toBe(1);
+});

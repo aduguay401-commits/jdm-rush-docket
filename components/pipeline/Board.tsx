@@ -99,7 +99,7 @@ function Card({
               {last.channel === "WhatsApp" ? (
                 <Icon name="wa" className="wa" />
               ) : (
-                <Icon name="mail" />
+                <Icon name={last.channel === "SMS" ? "sms" : "mail"} />
               )}
               <span className="vh">{last.channel}</span>
               <span>{ago(last.at, now)}</span>

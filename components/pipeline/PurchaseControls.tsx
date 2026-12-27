@@ -14,7 +14,8 @@ import type {
 } from "@/lib/pipeline/types";
 import { Icon } from "./Icons";
 
-export type CustomerChannel = Exclude<Channel, "Note">;
+/** Channels that carry attachments, offers and agreements. SMS is text only. */
+export type CustomerChannel = Exclude<Channel, "Note" | "SMS">;
 
 /** An approval request being written. Values stay as typed until it is sent. */
 export interface OfferDraft {

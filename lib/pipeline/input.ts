@@ -51,8 +51,10 @@ function allowed(action: unknown, comms: boolean): action is Action {
     case "send":
       if (action.channel === "Note") return keys("channel", "text") && text(action.text, 8000);
       return comms && keys("channel", "text", "requestId", "fileIds") &&
-        (action.channel === "Email" || action.channel === "WhatsApp") &&
-        text(action.text, action.channel === "WhatsApp" ? 4000 : 8000) &&
+        (action.channel === "Email" || action.channel === "WhatsApp" ||
+          (action.channel === "SMS" && process.env.PIPELINE_SMS_ENABLED === "true" &&
+            (!action.fileIds || (Array.isArray(action.fileIds) && !action.fileIds.length)))) &&
+        text(action.text, action.channel === "SMS" ? 1200 : action.channel === "WhatsApp" ? 4000 : 8000) &&
         typeof action.requestId === "string" && uuid.test(action.requestId) &&
         (action.fileIds === undefined || (Array.isArray(action.fileIds) && action.fileIds.length <= 3 &&
           action.fileIds.every(id => typeof id === "string" && uuid.test(id))));

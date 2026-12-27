@@ -4,6 +4,8 @@ import { PipelineError } from "@/lib/pipeline/contract";
 import { commsEnabled } from "@/lib/pipeline/history";
 import { handleRelay } from "@/lib/pipeline/relay";
 
+export const maxDuration = 120;
+
 export async function POST(request: Request) {
   const secret = process.env.DOCKET_BRIDGE_TOKEN;
   if (!commsEnabled() || process.env.DOCKET_PIPELINE_ENABLED !== "true" ||

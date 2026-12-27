@@ -10,12 +10,14 @@ const TIMEOUT = 20_000;
 
 interface Hold {
   id: string;
-  channel: "Email" | "WhatsApp";
+  channel: "Email" | "WhatsApp" | "SMS";
   contact: string;
   text: string;
   at: number;
   candidates: { docketId: string; name: string; vehicle: string }[];
 }
+
+const ICONS = { Email: "mail", WhatsApp: "wa", SMS: "sms" } as const;
 
 const CSS = `
 .pipeline .held{flex:none;border-top:0;border-bottom:1px solid var(--line)}
@@ -173,7 +175,7 @@ export default function HeldMessages({
                 <li key={hold.id} className="flag">
                   <div>
                     <p className="meta">
-                      <Icon name={hold.channel === "Email" ? "mail" : "wa"} />
+                      <Icon name={ICONS[hold.channel]} />
                       <strong>{hold.contact}</strong>
                       <span className="mut">
                         {hold.channel},{" "}

@@ -86,6 +86,9 @@ export default async function MyGarageHome() {
           </section>
 
           <section className="grid gap-3">
+            {process.env.PREMIUM_ENABLED === "true" && (
+              <SpokeRow href="/account/weekly-matches" icon="search" title="Weekly Matches" sub="Vehicle searches, favourites and purchase credit." />
+            )}
             <SpokeRow
               href="/account/find"
               icon="search"

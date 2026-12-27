@@ -1,5 +1,9 @@
 # Issues
 
+## 2026-12-27 — Release gates
+
+The earlier six-migration and host verification blockers are resolved. See docs/weekly-completion.md for the nine pending migrations and staged verification. Await fresh combined inventory, verified email delivery and complaint callbacks, controlled SMS routing, live merchant confirmation, final terms, outreach scope, photo permission and production approval. Existing number has a callback. Preserve it until the routing decision. Keep notifications to Marcus disabled.
+
 ## 2026-12-27 — Production preparation follow-up
 
 The earlier missing configuration list is superseded by docs/weekly-release.md. Private Vercel settings cannot be read back with the local CLI. Confirm behavior after the authorized deployment. The shared gateway credential is intentionally not staged until relay host identity is verified. The live schema still needs the six documented changes. Preserve the existing active search and verify bounce and complaint ingestion separately. No deployment or activation in this step.

@@ -1,5 +1,6 @@
 import "server-only";
 import { weeklyEnabled } from "../nurture/preferences";
+import { loadPremiumHistory } from "./weeklyHistoryServer";
 import { identify, replyContext } from "../nurture/replies";
 import { permission, offer, safeLead, checkinDays } from "./checkins";
 import { evaluate } from "./leadRouting";
@@ -124,7 +125,7 @@ async function qualify(db: DB, body: Body) {
 
 async function traffic(db: DB, body: Body) {
   const { op, channel } = body;
-  if ((channel !== "Email" && channel !== "WhatsApp") ||
+  if ((channel !== "Email" && channel !== "WhatsApp" && !(channel === "SMS" && process.env.PIPELINE_SMS_ENABLED === "true")) ||
       (op !== "gate" && op !== "inbound" && op !== "rush")) throw invalid();
   const raw = field(body.contact);
   const contact = normalizeContact(channel, raw);
@@ -143,12 +144,27 @@ async function traffic(db: DB, body: Body) {
     return { docketId: d.row.id, email: order.email, phone: order.phone };
   });
   const known = all.flatMap(threads);
-  const enquiry = action?.type === "inbound" && weeklyEnabled() ? {
+  const enquiry = action?.type === "inbound" && (weeklyEnabled() || process.env.PREMIUM_ENABLED === "true") ? {
     text: action.text, subject: typeof body.subject === "string" ? body.subject.slice(0,512) : undefined,
     replyTo: typeof body.replyTo === "string" ? body.replyTo.slice(0,512) : undefined,
   } : null;
+  if (enquiry?.replyTo && contact && channel === "Email" && process.env.WEEKLY_MAIL_PROVIDER === "resend") {
+    const wire=await db.from("weekly_provider_messages").select("message_id").eq("recipient_email",contact)
+      .eq("wire_message_id",enquiry.replyTo).maybeSingle();
+    if(wire.error)throw new PipelineError("Reply history unavailable.",503);
+    if(wire.data)enquiry.replyTo=wire.data.message_id;
+  }
+  if (enquiry && contact && process.env.PREMIUM_ENABLED === "true") {
+    const ids = contacts.filter(c => normalizeContact(channel, channel === "Email" ? c.email : c.phone) === contact)
+      .map(c => c.docketId);
+    const history = await loadPremiumHistory(db, ids, channel === "Email" ? contact : undefined);
+    for (const {row} of all) {
+      const sections = history.get(row.id);
+      if (sections) row.campaigns = [...(row.campaigns ?? []), ...sections];
+    }
+  }
   // References may disambiguate two searches only after contact and thread validation.
-  const related = enquiry && (enquiry.replyTo?.startsWith("<weekly-") ||
+  const related = enquiry && (/^<(weekly|premium)-/.test(enquiry.replyTo ?? "") ||
       /JRM-/i.test(enquiry.subject + " " + enquiry.text)) ? all.filter(d => {
     const candidate = identify(d.row.campaigns ?? [],enquiry);
     return candidate !== null && typeof candidate === "object";
@@ -160,10 +176,10 @@ async function traffic(db: DB, body: Body) {
   if (action && all.some(d => d.events.some(({ action: a }) =>
     (a.type === "inbound" || a.type === "rush") && a.channel === channel && a.providerId === action.providerId)))
     return held; // Already recorded. Never initiate a second automated reply.
-  if (!docket && action?.type === "inbound" && !docketId && channel === "WhatsApp" && contact &&
+  if (!docket && action?.type === "inbound" && !docketId && (channel === "WhatsApp" || (channel === "SMS" && !body.control)) && contact &&
       !contacts.some(c => normalizeContact(channel, c.phone) === contact) &&
       !known.some(t => t.channel === channel && (t.threadId === threadId || t.contact === contact))) {
-    const { data, error } = await db.rpc("pipeline_whatsapp_lead", { phone_digits: contact });
+    const { data, error } = await db.rpc(channel === "SMS" ? "pipeline_sms_lead" : "pipeline_whatsapp_lead", { phone_digits: contact });
     if (error) throw error;
     if (data) [docket] = await load(db, id(data));
   }
@@ -176,10 +192,18 @@ async function traffic(db: DB, body: Body) {
     }
     return held;
   }
-  if (!action) return gate(docket,body.channel);
+  if (!action) {
+    const current = gate(docket,body.channel);
+    if (channel === "SMS" && body.providerId) {
+      const latest = docket.events.findLast(e => e.action.type === "inbound")?.action;
+      if (latest?.type !== "inbound" || latest.channel !== channel || latest.providerId !== body.providerId) return held;
+    }
+    return current;
+  }
   const before = gate(docket,body.channel);
   if (enquiry) {
-    const context = await replyContext(docket.row.campaigns ?? [], enquiry, before.active);
+    const context = await replyContext(docket.row.campaigns ?? [], enquiry, before.active,
+      channel !== "SMS" && op === "inbound" && body.allowStockWait === true);
     if (context) action.matchContext = context;
   }
   if (action.type === "rush" && !before.active) {
@@ -222,7 +246,7 @@ async function claim(db: DB) {
   if (message?.deliveryStatus !== "queued") return { job: null };
   try {
     checkDestination(order, channel, contact);
-    if (order.archived !== null) throw invalid();
+    if (order.archived !== null || (channel === "SMS" && order.routing?.optedOut === true)) throw invalid();
     text = await deliveryText(docket.row.id, order, original.action);
   } catch (e) {
     if (!(e instanceof PipelineError)) throw e;
@@ -234,6 +258,16 @@ async function claim(db: DB) {
   // while the timeline keeps the same message and the provider callback stays idempotent.
   const attemptId = randomUUID();
   await appendEvent(db, docket, { type: "delivery", messageId, attemptId, status: "sending" }, relay);
+  if (channel === "SMS") {
+    // Never expose an SMS job to the email/WhatsApp worker. A signed callback
+    // settles this claimed attempt, even if Twilio outlives the worker request.
+    const { submitSms } = await import("./sms");
+    const status = await submitSms(db, {
+      docketId: docket.row.id, attemptId, contact, text, who: original.actor_role,
+    });
+    if (status) await delivery(db, { op: "receipt", docketId: docket.row.id, messageId: attemptId, status });
+    return { job: null };
+  }
   const thread = threads(docket).findLast(t => t.channel === channel && t.contact === contact &&
     (t.sender === sender || (!t.sender && original.actor_role === "Marcus")));
   return { job: { docketId: docket.row.id, messageId: attemptId, channel, contact, sender, who: original.actor_role,
@@ -249,6 +283,10 @@ async function delivery(db: DB, body: Body) {
     e.action.type === "delivery" && e.action.attemptId === attemptId && e.action.status === "sending")?.action;
   if (attempt?.type !== "delivery") throw missing();
   const messageId = attempt.messageId;
+  if (body.channel === "SMS") {
+    const outgoing = docket.events.find(e => e.action.type === "dispatch" && e.action.requestId === messageId)?.action;
+    if (outgoing?.type !== "dispatch" || outgoing.channel !== "SMS" || outgoing.contact !== body.contact) throw missing();
+  }
   const latest = docket.events.findLast(e =>
     e.action.type === "delivery" && e.action.messageId === messageId)?.action;
   if (latest?.type !== "delivery" || latest.attemptId !== attemptId) {
@@ -272,7 +310,9 @@ async function delivery(db: DB, body: Body) {
   const status = body.status;
   if (status !== "sent" && status !== "failed" && status !== "unknown") throw invalid();
   if (message.deliveryStatus === status) return { ok: true };
-  if (message.deliveryStatus !== "sending") throw new PipelineError("Unexpected receipt.", 409);
+  if (body.channel === "SMS" && ["sent","failed"].includes(message.deliveryStatus ?? "")) return { ok:true };
+  if (message.deliveryStatus !== "sending" && !(body.channel === "SMS" && message.deliveryStatus === "unknown" && body.providerId))
+    throw new PipelineError("Unexpected receipt.", 409);
   const receipt: Receipt = { type: "delivery", messageId, attemptId, status };
   if (body.providerId) receipt.providerId = field(body.providerId);
   if (body.threadId) receipt.threadId = field(body.threadId);

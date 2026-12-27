@@ -1,5 +1,6 @@
 {
   "crons": [
+    { "path": "/api/premium/billing/close", "schedule": "7 * * * *" },
     { "path": "/api/cron/housekeeping", "schedule": "30 8 * * *" },
     { "path": "/api/cron/housekeeping/watch", "schedule": "30 14 * * *" },
     { "path": "/api/cron/search-checkins", "schedule": "30 16 * * *" },

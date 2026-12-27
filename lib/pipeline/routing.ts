@@ -8,13 +8,13 @@ export interface Contact {
 
 export interface Thread {
   docketId: string;
-  channel: "Email" | "WhatsApp";
+  channel: "Email" | "WhatsApp" | "SMS";
   threadId: string;
   contact: string;
 }
 
 export function normalizeContact(
-  channel: "Email" | "WhatsApp",
+  channel: "Email" | "WhatsApp" | "SMS",
   value: string,
 ): string | null {
   const trimmed = value.trim();
@@ -29,6 +29,11 @@ export function normalizeContact(
 
   if (!/^\+?[\d ().-]+$/.test(trimmed)) return null;
   const digits = trimmed.replace(/\D/g, "");
+  // SMS thread keys are canonical E.164 digits without the leading plus.
+  // Do not reinterpret a signed international sender as a local number.
+  if (channel === "SMS" && /^\d+$/.test(trimmed)) {
+    return /^(?:1\d{10}|[2-9]\d{6,14})$/.test(trimmed) ? trimmed : null;
+  }
   if (!trimmed.startsWith("+") && digits.length === 10) {
     return `1${digits}`;
   }
@@ -41,7 +46,7 @@ export function routeInbound(
   contacts: Contact[],
   threads: Thread[],
   input: {
-    channel: "Email" | "WhatsApp";
+    channel: "Email" | "WhatsApp" | "SMS";
     contact: string;
     threadId: string;
     docketId?: string;

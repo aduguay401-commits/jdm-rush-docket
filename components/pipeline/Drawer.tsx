@@ -37,10 +37,18 @@ import type {
   OfferChange,
   OfferDraft,
 } from "./PurchaseControls";
+import PurchaseCredit from "./PurchaseCredit";
 import WeeklyControls from "./WeeklyControls";
 
 export const FILES_ENDPOINT = "/api/agent/pipeline/files";
 export const MAX_ATTACHED = 3;
+export const SMS_MAX = 1200;
+const SMS_ENABLED = process.env.NEXT_PUBLIC_PIPELINE_SMS_ENABLED === "true";
+const PREMIUM_ENABLED = process.env.NEXT_PUBLIC_PREMIUM_ENABLED === "true";
+
+/** Whether staff can text this customer. Past SMS stays visible either way. */
+export const canText = (order: Order) =>
+  SMS_ENABLED && Boolean(order.comms) && Boolean(order.phone.trim());
 
 /** An unsent message for one channel. */
 export interface StaffDraft {
@@ -326,6 +334,7 @@ function LogEntry({ message, role, busy, onRetry }: LogEntryProps) {
             {message.channel === "WhatsApp" && (
               <Icon name="wa" className="wa" />
             )}
+            {message.channel === "SMS" && <Icon name="sms" />}
             {message.channel === "Email" && <Icon name="mail" />}
             <span>{message.channel ?? message.source}</span>
             {message.source === "Recovered excerpt" && <span>· Excerpt</span>}
@@ -651,8 +660,16 @@ export default function Drawer({
   const history = useTimeline(staff?.docketId, order.msgs);
   const incoming = history.messages.findLast(
     (m) =>
+      m.dir === "in" &&
+      (m.channel === "Email" || m.channel === "WhatsApp" || m.channel === "SMS"),
+  );
+  // Offers, agreements and replies without SMS use the last other channel.
+  const lastOther = history.messages.findLast(
+    (m) =>
       m.dir === "in" && (m.channel === "Email" || m.channel === "WhatsApp"),
   );
+  const otherChannel: CustomerChannel =
+    lastOther?.channel === "Email" ? "Email" : "WhatsApp";
   const hasConversation = history.messages.some(
     (m) => m.dir === "in" || m.dir === "out",
   );
@@ -667,21 +684,23 @@ export default function Drawer({
   const comms = !staff || Boolean(order.comms);
   const purchases = Boolean(staff && order.comms && order.purchases);
   const offer = purchases && staff?.offer?.open ? staff.offer : null;
+  const smsReady = Boolean(staff) && canText(order);
   const channel: Channel = !comms
     ? "Note"
-    : picked && (picked.after === lastInAt || writing || offer)
+    : picked &&
+        (picked.after === lastInAt || writing || offer) &&
+        // An SMS already being written stays visible if the phone is removed.
+        (picked.channel !== "SMS" || smsReady || writing)
       ? picked.channel
-      : incoming?.channel === "Email"
-        ? "Email"
-        : "WhatsApp";
+      : incoming?.channel === "SMS" && smsReady
+        ? "SMS"
+        : otherChannel;
   const note = channel === "Note";
+  const sms = channel === "SMS";
   const blockedEmail = channel === "Email" && staff?.emailBlocked;
+  const blockedSms = sms && !smsReady;
   const customerChannel: CustomerChannel =
-    channel !== "Note"
-      ? channel
-      : incoming?.channel === "Email"
-        ? "Email"
-        : "WhatsApp";
+    channel === "Email" || channel === "WhatsApp" ? channel : otherChannel;
   const draftKey = `${order.id}:${role}:${channel}`;
   const staffDraft = staff?.drafts[channel];
   const text = staffDraft ? staffDraft.text : (drafts.get(draftKey) ?? "");
@@ -753,7 +772,7 @@ export default function Drawer({
 
   function send(event: FormEvent) {
     event.preventDefault();
-    if (blockedEmail) return;
+    if (blockedEmail || blockedSms) return;
     const trimmed = text.trim();
     if (!trimmed && !staffDraft?.files.length)
       return setNotice("Write a message first.");
@@ -770,7 +789,8 @@ export default function Drawer({
   function attach(input: HTMLInputElement) {
     const files = [...(input.files ?? [])];
     input.value = "";
-    if (!staff || channel === "Note" || !files.length) return;
+    if (!staff || channel === "Note" || channel === "SMS" || !files.length)
+      return;
     setNotice("");
     pickChannel(channel);
     staff.onAttach(channel, files);
@@ -964,7 +984,7 @@ export default function Drawer({
                     role={role}
                     busy={staff?.busy}
                     onRetry={
-                      staff && comms
+                      staff && comms && (message.channel !== "SMS" || smsReady)
                         ? (messageId) => act({ type: "retry", messageId })
                         : undefined
                     }
@@ -1010,6 +1030,7 @@ export default function Drawer({
                     >
                       <option>WhatsApp</option>
                       <option>Email</option>
+                      {(smsReady || sms) && <option>SMS</option>}
                       <option value="Note">Internal note</option>
                     </select>
                   )}
@@ -1018,14 +1039,22 @@ export default function Drawer({
                       ? "Staff only"
                       : channel === "Email"
                         ? `From ${role === "Adam" ? "adam" : "support"}@jdmrushimports.ca · signed ${role}`
-                        : `Shared business number · signed ${role}`}
+                        : sms
+                          ? `Text only · ${text.length}/${SMS_MAX}`
+                          : `Shared business number · signed ${role}`}
                   </span>
                 </div>
                 <textarea
                   id="text"
                   rows={3}
                   required={!staffDraft?.files.length}
-                  maxLength={staff && channel === "WhatsApp" ? 4000 : 8000}
+                  maxLength={
+                    sms
+                      ? SMS_MAX
+                      : staff && channel === "WhatsApp"
+                        ? 4000
+                        : 8000
+                  }
                   aria-label={comms ? "Message" : "Internal note"}
                   placeholder={
                     note
@@ -1066,6 +1095,8 @@ export default function Drawer({
                   <span className="mut" id="hint">
                     {blockedEmail
                       ? "Connect Adam’s Gmail to send email."
+                      : blockedSms
+                        ? "Add a phone number to send SMS."
                       : !comms
                         ? "Never reaches the customer."
                         : note
@@ -1074,7 +1105,7 @@ export default function Drawer({
                             ? "Sending pauses Rush."
                             : "Rush is paused."}
                   </span>
-                  {staff && !note && (
+                  {staff && !note && !sms && (
                     <>
                       {purchases &&
                         order.archived === null &&
@@ -1112,7 +1143,11 @@ export default function Drawer({
                   <button
                     className="primary"
                     id="send"
-                    disabled={blockedEmail || Boolean(staffDraft?.uploading)}
+                    disabled={
+                      blockedEmail ||
+                      blockedSms ||
+                      Boolean(staffDraft?.uploading)
+                    }
                   >
                     <Icon name={note ? "lock" : "send"} />
                     {note
@@ -1411,6 +1446,14 @@ export default function Drawer({
                   onAction={act}
                 />
                 <DepositStep order={order} role={role} onAction={act} />
+                {PREMIUM_ENABLED && staff && !staff.review && (
+                  <PurchaseCredit
+                    docketId={staff.docketId}
+                    order={order}
+                    role={role}
+                    busy={staff.busy || staff.stale}
+                  />
+                )}
                 {order.stage < 3 && (
                   <>
                     <button

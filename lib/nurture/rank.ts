@@ -4,7 +4,7 @@ function key(value?: string): string {
   return value?.normalize("NFKC").toLowerCase().replace(/[\s_-]+/g, "") ?? "";
 }
 
-function chassisId(value?: string): string | undefined {
+export function chassisId(value?: string): string | undefined {
   const id = value?.normalize("NFKC").toUpperCase().replace(/[\s-]/g, "");
   // A model/frame code alone (e.g. JZX100) is not an individual vehicle ID.
   if (id && /[A-Z]/.test(id) && /\d/.test(id)
@@ -58,7 +58,7 @@ function sameReference(left: Listing | Match, right: Listing | Match): boolean {
 
 type Identity = "same" | "different" | "uncertain";
 
-function identity(left: Listing | Match, right: Listing | Match): Identity {
+export function identity(left: Listing | Match, right: Listing | Match): Identity {
   const leftId = chassisId(left.chassis);
   const rightId = chassisId(right.chassis);
   const bothIdentified = !!leftId && !!rightId;

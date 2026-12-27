@@ -233,7 +233,7 @@ export function applyAction(
           status: "Private note saved.",
         };
       }
-      if (action.channel !== "Email" && action.channel !== "WhatsApp")
+      if (action.channel !== "Email" && action.channel !== "WhatsApp" && action.channel !== "SMS")
         return { order, status: "Invalid channel." };
       return {
         order: append(pause(order, role, now), {

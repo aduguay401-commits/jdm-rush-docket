@@ -1,3 +1,4 @@
+import { smsChoice } from "@/lib/pipeline/smsConsent"
 import { canInvite } from "@/lib/nurture/activation";
 // ── Loop 2.1-i: POST /api/system/quote ──────────────────────────────────
 //
@@ -53,6 +54,9 @@ function isNurtureOptInEnabled(): boolean {
 
 interface QuotePayload {
   marketing_consent?: boolean;
+  customer_phone?: string;
+  sms_opt_in?: boolean;
+  sms_version?: string;
   weekly_matches_action?: string;
   weekly_matches_version?: string;
   ref?: string;
@@ -261,6 +265,7 @@ export async function POST(request: Request) {
 
     // ── 7. Dedupe: check for existing docket (idempotent retries) ──
 
+    const sms = smsChoice(request, body);
     const choice = /^halifax\b/i.test(rawDestination.trim()) ? null : formChoice(request,body);
     if (ref && email) {
       // Reuse a docket created in the last 10 minutes for same email+ref
@@ -275,7 +280,7 @@ export async function POST(request: Request) {
         .limit(1)
         .maybeSingle();
 
-      if (existing?.questions_url_token && (choice?.action !== "trial" || existing.lead_source_detail?.weekly_choice?.action === "trial")) {
+      if (existing?.questions_url_token && (!sms || existing.lead_source_detail?.sms_consent?.phone === sms.phone) && (choice?.action !== "trial" || existing.lead_source_detail?.weekly_choice?.action === "trial")) {
         return NextResponse.json({
           ok: true,
           totalDeliveredCAD: breakdown.totalDeliveredCAD,
@@ -390,6 +395,7 @@ export async function POST(request: Request) {
     const docketInsert = {
       status: "new" as const,
       customer_email: customerOriginalEmail,
+      ...(sms ? {customer_phone:sms.phone} : {}),
       customer_first_name: crmFirstName,
       customer_last_name: crmLastName,
       vehicle_year: body.year != null ? String(body.year) : null,
@@ -410,6 +416,7 @@ export async function POST(request: Request) {
         route: "/api/system/quote",
         inventory_ref: ref,
         ...(choice ? {weekly_choice:choice} : {}),
+        ...(sms ? {sms_consent:sms} : {}),
       },
       additional_notes: `Exact quote computed: $${cadFormattedForInsert} CAD landed to ${breakdown.destinationLabel}`,
     };

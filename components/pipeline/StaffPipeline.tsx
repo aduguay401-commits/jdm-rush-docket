@@ -22,7 +22,12 @@ import type {
 import HeldMessages from "./HeldMessages";
 import Board from "./Board";
 import type { StaffMark } from "./Board";
-import Drawer, { FILES_ENDPOINT, MAX_ATTACHED } from "./Drawer";
+import Drawer, {
+  FILES_ENDPOINT,
+  MAX_ATTACHED,
+  SMS_MAX,
+  canText,
+} from "./Drawer";
 import type { StaffDraft, StaffDrawer } from "./Drawer";
 import { IconSprite } from "./Icons";
 import { readOffer, startOffer } from "./PurchaseControls";
@@ -177,7 +182,7 @@ function sentFrom(draft: Draft, text: string, fileIds: string[]): Draft {
 /** Clears a message or approval draft whose send was stored although its response was lost. */
 function settle(entry: Entry): Entry {
   const compose = { ...entry.compose };
-  for (const channel of ["Email", "WhatsApp"] as const) {
+  for (const channel of ["Email", "WhatsApp", "SMS"] as const) {
     const { request: tried } = compose[channel];
     if (
       tried &&
@@ -347,7 +352,7 @@ class Session {
       stale: false,
       conflicts: [],
       error: "",
-      compose: { Email: EMPTY, WhatsApp: EMPTY, Note: EMPTY },
+      compose: { Email: EMPTY, WhatsApp: EMPTY, SMS: EMPTY, Note: EMPTY },
       offer: null,
       invite: null,
     };
@@ -503,6 +508,15 @@ class Session {
     const draft = entry.compose[channel];
     const text = draft.text.trim();
     if (channel === "Note") return this.act(id, { type: "send", channel, text });
+    if (channel === "SMS" && (!canText(view(entry)) || text.length > SMS_MAX)) {
+      this.say(
+        text.length > SMS_MAX
+          ? `Keep SMS messages to ${SMS_MAX} characters.`
+          : "SMS is not available for this order.",
+        true,
+      );
+      return Promise.resolve(false);
+    }
     if (draft.uploading) {
       this.say("Wait for the upload to finish.", true);
       return Promise.resolve(false);

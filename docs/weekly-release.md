@@ -1,5 +1,7 @@
 # Free Weekly Matches release
 
+See [the current release handoff](weekly-completion.md) for completed deployment steps and remaining controls. The following is the original pre-deployment checklist. Do not reapply completed migrations.
+
 ## Status on December 27, 2026
 
 The application and integration checks ran locally with simulated customers, email transport and inventory. The live campaign is off. Leave the scraper idle until the build is finished and Adam is ready for fresh inventory verification. Previous catalog data can exercise parsing but cannot prove availability.

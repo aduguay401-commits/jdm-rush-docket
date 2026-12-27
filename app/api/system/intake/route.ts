@@ -1,3 +1,4 @@
+import { smsChoice } from "@/lib/pipeline/smsConsent"
 import { canInvite } from "@/lib/nurture/activation";
 // SQL migration note:
 // ALTER TABLE dockets ADD COLUMN IF NOT EXISTS vehicle_description TEXT;
@@ -42,6 +43,8 @@ type IntakePayload = {
   customer_first_name?: string
   customer_last_name?: string
   customer_email?: string
+  sms_opt_in?: boolean
+  sms_version?: string
   customer_phone?: string
   vehicle_year?: string
   vehicle_make?: string
@@ -334,6 +337,7 @@ export async function POST(request: Request) {
     const selectedPath = toOptionalString(payload.selected_path)
     const selectedPrivateDealerOption = toOptionalNumber(payload.selected_private_dealer_option)
 
+    const sms = isRushWhatsApp ? null : smsChoice(request,payload)
     const choice = qualification && !/^halifax\b/i.test(destinationCity?.trim() ?? "") ? formChoice(request,payload,isRushWhatsApp) : null
     const docketInsert = {
       status: 'new' as const,
@@ -359,6 +363,7 @@ export async function POST(request: Request) {
       lead_source_detail: {
         route: '/api/system/intake',
         ...(choice ? {weekly_choice:choice} : {}),
+        ...(sms ? {sms_consent:sms} : {}),
         ...(qualification ? { ...qualification, permission_at: new Date().toISOString() } : {}),
         ...(isRushWhatsApp ? { channel: 'whatsapp', agent: 'rush' } : {}),
       },

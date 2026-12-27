@@ -7,7 +7,7 @@ export const STAGES = [
 ] as const;
 export type Stage = 0 | 1 | 2 | 3 | 4;
 export type Role = "Adam" | "Marcus";
-export type Channel = "Email" | "WhatsApp" | "Note";
+export type Channel = "Email" | "WhatsApp" | "SMS" | "Note";
 export type Filter = "all" | "ready" | "attn";
 export interface Attachment {
   agentVisible?: boolean;

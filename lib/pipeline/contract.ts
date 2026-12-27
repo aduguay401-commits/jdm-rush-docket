@@ -14,7 +14,7 @@ export interface StaffSnapshot {
   records: StaffRecord[];
 }
 
-export type Medium = "Email" | "WhatsApp";
+export type Medium = "Email" | "WhatsApp" | "SMS";
 export type Traffic = {
   type: "inbound" | "rush";
   assignedBy?: string;

@@ -1,6 +1,6 @@
 import "server-only";
 import { randomBytes, randomUUID } from "node:crypto";
-import { sendEmail } from "@/lib/email";
+import { sendWeeklyEmail as sendEmail } from "@/lib/nurture/provider";
 import { renderJapanMatches } from "@/lib/emails/weeklyMatches";
 import { mapRecord } from "@/lib/pipeline/mapping";
 import { load } from "@/lib/pipeline/store";
@@ -15,7 +15,8 @@ import { inventory } from "./weeklyInventory";
 import type { Match, Search } from "./weeklyTypes";
 
 type DB = ReturnType<typeof createServerClient>;
-type Subscription = {
+export type Subscription = {
+  customer_id?: string | null;
   search_id: string;
   docket_id: string;
   email: string;
@@ -60,7 +61,7 @@ export async function shortlist(
   );
 }
 
-async function eligible(db: DB, sub: Subscription) {
+export async function eligible(db: DB, sub: Subscription) {
   const [item] = await load(db, sub.docket_id);
   if (!item) return null;
   const { order, revision } = mapRecord(item.row, item.signed, item.events);
@@ -181,7 +182,19 @@ export async function runSubscription(
   return saved.error || saved.data !== true ? "unknown" : status;
 }
 
-export async function weeklyCron(docketId?: string) {
+// Both Vercel entry points (cron and post-confirmation) use the default.
+export async function weeklyCron(
+  docketId?: string,
+  runner: "vercel" | "external" = "vercel",
+) {
+  const mode = process.env.WEEKLY_WORKER_MODE || "vercel";
+  if (
+    mode !== runner ||
+    (runner === "external" &&
+      (process.env.VERCEL || process.env.WEEKLY_WORKER_RUN_ENABLED !== "true"))
+  )
+    return Response.json({ disabled: true });
+
   if (
     !trialEnabled() ||
     process.env.WEEKLY_DELIVERY_ENABLED !== "true" ||
@@ -196,10 +209,15 @@ export async function weeklyCron(docketId?: string) {
   const db = createServerClient();
   const counts = { sent: 0, skipped: 0, failed: 0, unknown: 0 };
   const now = new Date().toISOString();
+  const premium =
+    process.env.PREMIUM_ENABLED === "true"
+      ? await import("@/lib/premium/dispatch")
+      : null;
+  const combined = premium?.premiumDelivery();
   let query = db
     .from("weekly_trials")
     .select(
-      "search_id,docket_id,email,delivered,lead_saved_searches!inner(anchor_ref)",
+      "customer_id,search_id,docket_id,email,delivered,lead_saved_searches!inner(anchor_ref)",
     )
     .eq("state", "active")
     .eq("lead_saved_searches.active", true)
@@ -215,12 +233,33 @@ export async function weeklyCron(docketId?: string) {
       { error: "Search queue unavailable." },
       { status: 503 },
     );
-  // Leave room for the final two supplier calls and SMTP before function timeout.
-  const deadline = Date.now() + 75000;
+  // The deadline controls starting another account. Always let a claimed digest
+  // finish both serial inventory passes, even when they take more than 300 s.
+  const deadline = Date.now() + (runner === "external" ? 15 * 60_000 : 75_000);
   for (const sub of data ?? []) {
     if (Date.now() >= deadline) break;
     try {
+      if (premium && combined && sub.customer_id) {
+        const rows = await premium.due(db, now, sub.email);
+        if (
+          rows.length &&
+          rows.every((s) => s.customer_id === sub.customer_id)
+        ) {
+          counts[await premium.runDigest(db, rows, sub)]++;
+          continue;
+        }
+      }
       counts[await runSubscription(db, sub)]++;
+    } catch {
+      counts.failed++;
+    }
+  }
+  if (!docketId && premium && combined && Date.now() < deadline) {
+    try {
+      for await (const group of premium.readyGroups(db, now, deadline)) {
+        if (Date.now() >= deadline) break;
+        counts[await premium.runDigest(db, group)]++;
+      }
     } catch {
       counts.failed++;
     }

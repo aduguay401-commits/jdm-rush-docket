@@ -1,5 +1,15 @@
 # Progress
 
+## 2026-12-27 — Weekly Matches, Garage and communication release candidate
+
+Ready for review. Production activation remains off.
+
+- app/account, app/api/premium and app/weekly add verified Garage access, search controls, original match history, protected photos, payment setup, cancellation and unsubscribe.
+- lib/premium and the nine supabase/migrations/20261228 scripts implement matching, mixed digests, one snapshot per car, receipts, payment and credit controls, trial links, SMS and invitations.
+- lib/nurture, lib/emails, lib/pipeline, lib/sms.ts, components/pipeline and app/api add consent, channel controls, role-safe drawer history, delivery evidence and per-search actions. vercel.json schedules the guarded close route.
+- scripts adds SQL and browser fixtures plus the optional worker. .env.example and docs/weekly-completion.md describe release settings and the operator procedures in docs.
+- Isolated build, type checks, unit, browser and SQL checks recorded in the handoff. No live customer release. See ISSUES.md for activation dependencies.
+
 ## 2026-12-27 — Production configuration and deployment preparation
 
 Vercel accepted 13 new Docket settings and one website setting for future deployments. The offer, automated delivery, handover email, check-ins and cleanup switches were submitted off. Existing variables were preserved. No deployment, live SQL changes, inventory refresh or messaging. Both existing deployment targets reported READY.

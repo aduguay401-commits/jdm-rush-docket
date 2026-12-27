@@ -19,14 +19,18 @@ export function checkDestination(order: Order, channel: Medium, original?: strin
 }
 
 export function sender(role: Role, channel: Medium) {
-  if (channel === "WhatsApp") return "WhatsApp";
+  if (channel !== "Email") return channel;
   return role === "Adam" ? "adam@jdmrushimports.ca" : "support@jdmrushimports.ca";
 }
 
 export function recordDelivery(order: Order, receipt: Receipt): Order {
   const message = order.msgs.find(m => m.messageId === receipt.messageId && m.dir === "out");
-  if (!message || (receipt.status === "sending" ? message.deliveryStatus !== "queued" :
-    message.deliveryStatus !== "sending" && !(message.deliveryStatus === "queued" && receipt.status === "failed")))
+  // Only an authenticated provider callback can reconcile an uncertain
+  // SMS handoff. The relay checks that this is still the same attempt.
+  const reconciled = message?.channel === "SMS" && message.deliveryStatus === "unknown" &&
+    !!receipt.providerId && (receipt.status === "sent" || receipt.status === "failed");
+  if (!message || (!reconciled && (receipt.status === "sending" ? message.deliveryStatus !== "queued" :
+    message.deliveryStatus !== "sending" && !(message.deliveryStatus === "queued" && receipt.status === "failed"))))
     throw new PipelineError("Delivery already handled.", 409);
   return { ...order, msgs: order.msgs.map(m => m === message ? { ...m, deliveryStatus: receipt.status } : m) };
 }

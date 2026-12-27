@@ -205,6 +205,12 @@ export async function writePipeline(
   }
   const outgoing = retryDispatch ?? persisted;
   if (outgoing?.type === "dispatch") {
+    if (outgoing.channel === "SMS") {
+      const { allowSmsReply } = await import("./sms");
+      if (outgoing.files.length || order.routing?.optedOut === true ||
+          !await allowSmsReply(db, docketId, outgoing.contact))
+        throw new PipelineError("Text replies require an active customer SMS conversation.", 403);
+    }
     if (containsPrivate(outgoing) || JSON.stringify(outgoing).includes(withheld))
       throw new PipelineError("Remove private listing details before sending.", 400);
     if (actor.role !== "Adam" && outgoing.files.length) {
