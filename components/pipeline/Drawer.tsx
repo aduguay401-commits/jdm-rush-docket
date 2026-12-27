@@ -229,7 +229,21 @@ function MessageBody({ message }: { message: TimelineMessage }) {
         <strong className="subject">{message.subject}</strong>
       )}
       <div>{open ? message.text : preview}</div>
-      {preview !== message.text && (
+      {message.weeklyMatches?.length ? (
+        <>
+          <button
+            className="expand-mail"
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen((value) => !value)}
+          >
+            {open ? "Hide Matches" : "View Matches"}
+          </button>
+          {open && message.weeklyMatches.map((match, index) => (
+            <p key={index}>{index + 1}. {match}</p>
+          ))}
+        </>
+      ) : preview !== message.text && (
         <button
           className="expand-mail"
           type="button"

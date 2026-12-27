@@ -1,7 +1,7 @@
 # Issues
 ## 2026-12-26 · Weekly Matches housekeeping
 
-Planned in docs/weekly-housekeeping.md. Implement and validate the read-only report, protection checks, on-demand history and storage monitoring before enabling cleanup. No automatic deletion is active.
+Read-only scheduling, storage warnings and on-demand match history are implemented locally. The production baseline has zero records at the cutoff. The free trial migration is not installed in production. Pending work includes Gmail capacity access, exception notifications and missed-run monitoring, identifying safe log and temporary-file stores, and validating recovery and bounded archival and compaction before any automated mutation. No deletion or live scheduler activation.
 
 ## 2026-12-26 · Live Weekly Matches findings
 

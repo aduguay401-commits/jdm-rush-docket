@@ -1,5 +1,6 @@
 {
   "crons": [
+    { "path": "/api/cron/housekeeping", "schedule": "30 8 * * *" },
     { "path": "/api/cron/search-checkins", "schedule": "30 16 * * *" },
     {
       "path": "/api/cron/handover-alerts",

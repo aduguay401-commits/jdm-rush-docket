@@ -16,6 +16,7 @@ export interface Attachment {
   mime: string;
 }
 export interface Message {
+  weeklyMatches?: string[];
   messageId?: string;
   deliveryStatus?: "queued" | "sending" | "sent" | "failed" | "unknown";
   files?: Attachment[];

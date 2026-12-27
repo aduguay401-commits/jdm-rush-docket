@@ -156,4 +156,62 @@ await db.exec(`insert into pipeline_events(docket_id,revision,actor_role,action,
  '{"stage":0,"rush":true,"reviewed":false,"archived":null}' from weekly_trials where email='stop@example.test'`);
 assert.equal(await stop.lease(), null);
 console.log("Free trial SQL checks passed");
+
+// Exercise the nightly report only inside this disposable in-memory database.
+await db.exec(`reset role;
+create table storage.objects(metadata jsonb);
+create table pipeline_history(docket_id uuid, direction text);
+create table agreement_signatures(docket_id uuid);
+grant usage on schema storage to service_role;
+grant select on storage.objects, pipeline_history, agreement_signatures to service_role;
+alter table dockets add created_at timestamptz default now(), add is_archived boolean default false,
+  add is_paused boolean default false, add is_flagged boolean default false,
+  add deposit_paid boolean default false, add agreement_sent_at timestamptz,
+  add agreement_signed boolean default false;`);
+const housekeeping = readFileSync("supabase/migrations/20261226220000_housekeeping_report.sql","utf8");
+await db.exec(housekeeping);
+await db.exec(housekeeping);
+const report = async () => (await one("select weekly_housekeeping_report('2000-01-01') as r")).r;
+for (const role of ["anon","authenticated"]) {
+  await db.exec("set role " + role);
+  await assert.rejects(report(), /permission denied/);
+}
+await db.exec(`reset role; begin;
+insert into dockets(customer_email,lead_source,status,created_at)
+select 'old'||n||'@example.test','exact_quote','new',now()-interval '12 months'+n*interval '1 second'
+from generate_series(-1,1) n;
+insert into lead_saved_searches(docket_id,email)
+select id,customer_email from dockets where customer_email='old0@example.test';
+insert into nurture_email_sends(saved_search_id,docket_id,recipient_email,inventory_refs,status,sent_at)
+select id,docket_id,email,'[{"reference":"JRM-234"}]','sent',now()-interval '12 months'
+from lead_saved_searches where email='old0@example.test';
+set role service_role;`);
+const first = await report();
+assert.equal(first.agedDockets,2);
+assert.equal(first.archiveReview,2);
+assert.equal(first.snapshotReview,1);
+assert(first.snapshotBytesUpperBound>0);
+assert(!JSON.stringify(first).includes("example.test"));
+assert.equal((await one("select weekly_housekeeping_report(null) as r")).r.archiveReview,0);
+assert.equal((await report()).archiveReview,2);
+for (const change of [
+  "update dockets set deposit_paid=true",
+  "update dockets set status='purchased'",
+  "update dockets set agreement_signed=true",
+  "update dockets set is_archived=true",
+  "update dockets set is_flagged=null",
+  "update dockets set lead_source='other'",
+  "insert into pipeline_history select id,'in' from dockets",
+  "insert into agreement_signatures select id from dockets",
+  "update lead_saved_searches set active=true",
+  "insert into weekly_trials(email,docket_id) select customer_email,id from dockets where customer_email='old0@example.test'",
+  "insert into dockets(customer_email) values('OLD0@example.test')",
+  "update nurture_email_sends set status='unknown'",
+]) {
+  await db.exec("savepoint fixture; reset role; "+change+"; set role service_role");
+  assert.equal((await report()).snapshotReview,0,change);
+  await db.exec("rollback to fixture");
+}
+await db.exec("rollback");
+console.log("Housekeeping report checks passed");
 await db.close();

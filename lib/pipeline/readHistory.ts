@@ -2,6 +2,26 @@ import "server-only";
 import { createServerClient } from "@/lib/supabase/server";
 import { clean, legacyHistory } from "./legacyHistory";
 import type { TimelineMessage } from "./timeline";
+import { weeklyEnabled, type Campaign } from "../nurture/preferences";
+import { weeklyMessage } from "./weeklyHistory";
+
+async function weeklyHistory(db: DB, id: string) {
+  if (!weeklyEnabled()) return [];
+  const result: TimelineMessage[] = [];
+  for (let start = 0; ; ) {
+    const { data, error, count } = await db.from("nurture_email_sends")
+      .select("sent_at,message_id,inventory_refs,match_config", { count: "exact" })
+      .eq("docket_id", id).eq("status", "sent")
+      .order("sent_at").order("id").range(start, start + 49);
+    if (error || !data) throw new Error("Weekly history unavailable");
+    for (const campaign of data as Campaign[]) {
+      if (campaign.message_id && campaign.match_config?.search)
+        result.push(weeklyMessage(campaign));
+    }
+    start += data.length;
+    if (!data.length || start >= (count ?? Infinity)) return result;
+  }
+}
 
 interface Archived {
   provider_id: string;
@@ -77,9 +97,10 @@ export async function readHistory(id: string) {
   if (error) throw new Error("Unavailable record");
   if (!row) return null;
   const name = row.customer_first_name?.trim() || "Customer";
-  const [legacy, archive] = await Promise.allSettled([
+  const [legacy, archive, weekly] = await Promise.allSettled([
     legacyHistory(db, id, row.customer_email?.trim() ?? "", name),
     Promise.all([imported(db, id, name), providerIds(db, id)]),
+    weeklyHistory(db, id),
   ]);
   const messages: TimelineMessage[] = [];
   const intake =
@@ -97,6 +118,7 @@ export async function readHistory(id: string) {
       text: intake,
       at: Date.parse(row.created_at),
     });
+  if (weekly.status === "fulfilled") messages.push(...weekly.value);
   if (legacy.status === "fulfilled") messages.push(...legacy.value);
   if (archive.status === "fulfilled") {
     const [history, seen] = archive.value;
@@ -107,6 +129,6 @@ export async function readHistory(id: string) {
   }
   return {
     messages,
-    partial: legacy.status === "rejected" || archive.status === "rejected",
+    partial: weekly.status === "rejected" || legacy.status === "rejected" || archive.status === "rejected",
   };
 }

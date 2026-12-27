@@ -96,6 +96,20 @@ const status = async (promise: Promise<unknown>) => {
 };
 
 describe("readPipeline", () => {
+  it("opens the board without fetching the Weekly Matches ledger", async () => {
+    try {
+      for (const flag of ["DOCKET_PIPELINE_ENABLED","WEEKLY_MATCHES_ENABLED","PIPELINE_COMMS_ENABLED"])
+        vi.stubEnv(flag, "true");
+      vi.stubEnv("WEEKLY_TRIALS_ENABLED","false");
+      vi.stubEnv("PIPELINE_QUALIFICATION_MODE","off");
+      state.tables.dockets = [{id:"a"}];
+      // A query against the omitted ledger table would throw in the fixture.
+      expect((await readPipeline()).map(r => r.docketId)).toEqual(["a"]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("reads every page", async () => {
     state.pageSize = 2;
     state.tables.dockets = ["a", "b", "c", "d", "e"].map((id) => ({ id }));

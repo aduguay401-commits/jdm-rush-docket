@@ -106,6 +106,14 @@ See the [automatic housekeeping build spec](docs/weekly-housekeeping.md) for ret
 
 The December 24 build spec calls this Phase 2. The trial replaces the older Monday campaign scheduler. The production flags stay off pending approval.
 
+### Housekeeping report and match history
+
+Run scripts/housekeeping-baseline.sql for aggregate sizes and age counts before installing trials. The read-only scheduled report requires the trial and history tables and migration 20261226220000_housekeeping_report.sql. Test in isolation using scripts/free-trial-sql.mjs with PGlite. Confirm service role access to storage metadata, agreement signatures and history before activation.
+
+After deployment, HOUSEKEEPING_REPORT_ENABLED=true enables the existing CRON_SECRET bearer check and aggregate report at /api/cron/housekeeping at 08:30 UTC daily. Without the switch an authenticated request returns 204. Optional positive integer HOUSEKEEPING_DB_WARN_BYTES and HOUSEKEEPING_FILES_WARN_BYTES thresholds emit server log warnings. A query or configuration failure returns 503. No Gmail access, notification send or data mutation occurs. Local fixtures exercise the permissions and report. Live settings remain unchanged.
+
+Only untouched exact quotes after the live routing cutoff enter review. Older inbound activity, any non-read event, shared identity, missing flags, active searches, pending deliveries, signatures or an open trial exclude a record. Review totals never authorize deletion. Snapshot bytes are an upper bound on stored inventory data, not a disk recovery guarantee. Docket history reads sent campaigns for one record in batches of 50. View Matches expands original prices and details without downloading supplier photos. The relay still uses the campaign ledger to associate replies.
+
 ### Listing photos
 
 Each emailed option requires one distinct inline JPEG or PNG. ASNET gallery URLs stay on the server. For Japan Stock, configure WEEKLY_PHOTO_ORIGINS with comma-separated approved HTTPS origins before enabling delivery. Verify the feed and its photo hosts together.

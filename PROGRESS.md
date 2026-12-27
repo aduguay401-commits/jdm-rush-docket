@@ -1,4 +1,14 @@
 # Progress
+
+## 2026-12-26 — Read-only housekeeping and on-demand match history
+
+Completed locally on feature/free-weekly-matches. The live aggregate check found 192 dockets, none 12 months old, and no campaign ledger rows. No deployment, live mutation, migration or mail sent.
+
+- scripts/housekeeping-baseline.sql reads aggregate sizes. supabase/migrations/20261226220000_housekeeping_report.sql defines a service-only, stable report. app/api/cron/housekeeping/route.ts and vercel.json schedule a disabled-by-default report with optional capacity warnings.
+- lib/pipeline/store.ts skips campaign reads on board refresh. lib/pipeline/readHistory.ts fetches the selected docket's sent campaigns. lib/pipeline/weeklyHistory.ts, mapping.ts and types.ts share the presentation and message identity. components/pipeline/Drawer.tsx expands original listing details.
+- app/api/cron/housekeeping/route.test.ts, lib/pipeline/store.test.ts, scripts/free-trial-sql.mjs and scripts/staff-pipeline.mjs cover permissions, thresholds, time boundaries, protected records, board reads and both staff views. PIPELINE.md and ISSUES.md document rollout and outstanding work.
+
+579 tests passed. Type check and isolated build passed. Lint reported 11 existing warnings. In-memory SQL, staff browser and free trial browser suites passed using the isolated fixture build on port 59979.
 ## 2026-12-26 — Weekly Matches housekeeping spec
 
 Documentation complete. docs/weekly-housekeeping.md defines retention defaults, protected records, nightly operation and release tests. PIPELINE.md links the addendum and ISSUES.md tracks implementation. Archive inactive leads first because deleting a docket can remove its event history. No runtime or data changes.

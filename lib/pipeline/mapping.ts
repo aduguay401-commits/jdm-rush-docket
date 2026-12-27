@@ -1,9 +1,10 @@
+import { weeklyMessage } from "./weeklyHistory";
 import { replayCheckin } from "./checkins";
 import { initialRouting, routingMode, routeEvent, prospective } from "./leadRouting";
 import { PipelineError, type PipelineEvent, type StaffRecord } from "./contract";
 import { commsEnabled, replayCommunication } from "./history";
 import { trialEnabled } from "../nurture/trial";
-import { currentSearch, intakeLimits, inferCriteria, weeklyEnabled, describe, type Campaign, type Criteria } from "../nurture/preferences";
+import { currentSearch, intakeLimits, inferCriteria, weeklyEnabled, type Campaign, type Criteria } from "../nurture/preferences";
 import { purchasesEnabled } from "./purchaseFlags";
 import { parseChange } from "./input";
 import { applyAction } from "./logic";
@@ -223,10 +224,7 @@ export function mapRecord(row: LegacyRow, signed: boolean, events: PipelineEvent
     const search = criteria ? currentSearch(order, criteria, row.budget_bracket) : null;
     order.weekly = { subscribed, search: intakeLimits(search, row.vehicle_year, row.weekly_mileage) };
     if (trialEnabled()) order.weekly.trial = row.trial ?? null;
-    for (const c of row.campaigns ?? []) order.msgs.push({
-      who: "Weekly Japan Matches", dir: "out", channel: "Email", at: Date.parse(c.sent_at),
-      text: c.inventory_refs.map((m,i) => (i+1) + ". " + describe(m)).join("\n") || "No new vehicles met the search criteria this time.",
-    });
+    for (const c of row.campaigns ?? []) order.msgs.push(weeklyMessage(c));
     if (row.campaigns?.length) order.msgs.sort((a,b) => a.at - b.at);
   } else delete order.weekly;
   // Recover a saved form whose follow-on event could not be persisted. Never restart

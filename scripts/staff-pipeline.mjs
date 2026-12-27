@@ -715,6 +715,8 @@ try {
     trialsEnabled = true;
     campaigns.push({docket_id:id,status:"sent",sent_at:created,message_id:"<empty-week>",
       match_config:{search:{make:"Honda",model:"Fit",destination:"Winnipeg"}},inventory_refs:[]});
+    campaigns.push({...campaigns[0], message_id:"<illustrated-week>",inventory_refs:[
+      {reference:"JRM-789",year:2004,make:"Honda",model:"Fit",deliveredCad:10400,destination:"Winnipeg",basis:"fixture"}]});
     server = startServer(true);
     await Promise.race([once(server,"exit").then(() => {throw Error("Trial server exited");}),delay(1200)]);
     browser = await chromium.launch();
@@ -727,6 +729,9 @@ try {
       await capture(page,"weekly-" + width);
       await page.locator("button.nrow").click();
       await page.getByText(/No new vehicles met the search criteria/).waitFor();
+      await page.getByRole("button",{name:"View Matches"}).click();
+      await page.getByText(/JRM-789.*10,400/).waitFor();
+      await page.getByRole("button",{name:"Hide Matches"}).click();
       if (width === 390) await page.locator('[data-tab="order"][role=tab]').click();
       const controls = page.locator('details[data-s="weekly"]');
       await controls.locator("summary").click();

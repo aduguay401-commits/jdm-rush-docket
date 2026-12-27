@@ -51,7 +51,7 @@ const unique = <T>(items: T[], key: (item: T) => string) => [
   ...new Map(items.map((item) => [key(item), item])).values(),
 ];
 
-export async function load(db: DB, id?: string) {
+export async function load(db: DB, id?: string, includeCampaigns = true) {
   const by = (column: string): [string, string] | undefined => (id ? [column, id] : undefined);
   const weekly = weeklyEnabled();
   const routing = routingMode();
@@ -69,7 +69,7 @@ export async function load(db: DB, id?: string) {
       ["docket_id", "signed_at"],
       by("docket_id"),
     ),
-    weekly ? all<Campaign & {docket_id:string;status:string}>(db,"nurture_email_sends",
+    weekly && includeCampaigns ? all<Campaign & {docket_id:string;status:string}>(db,"nurture_email_sends",
       "docket_id,status,sent_at,message_id,inventory_refs,match_config",["id"],by("docket_id")) : [],
     trialEnabled()
       ? all<WeeklyTrial & { docket_id: string }>(db, "weekly_trials",
@@ -116,7 +116,8 @@ export async function load(db: DB, id?: string) {
 }
 
 export async function readPipeline(): Promise<StaffRecord[]> {
-  const dockets = await load(createServerClient());
+  // Campaigns are display-only here. Relay matching still needs the full ledger.
+  const dockets = await load(createServerClient(), undefined, false);
   if (!routingMode()) return dockets.map(({ row, signed, events }) => mapRecord(row, signed, events));
   const db = createServerClient();
   const [logs, alerts] = await Promise.all([
