@@ -69,7 +69,8 @@ begin
  if tg_op='INSERT' and tg_table_name='lead_consent_events' then
   insert into weekly_suppressions(email,reason) values(lower(trim(new.email)),'admin_suppress') on conflict do nothing;
  else
-  update premium_searches set next_run_at=null,cancel_at_end=true where recipient_email=lower(trim(new.email))
+  -- Delivery suppression alone is never a voluntary forfeiture.
+  update premium_searches set next_run_at=null where recipient_email=lower(trim(new.email))
    and status in ('active','attention');
  end if;
  return new;
@@ -170,13 +171,17 @@ begin
  return true;
 end $$;
 create function public.premium_unsubscribe(p_token uuid) returns boolean language plpgsql set search_path=public,pg_temp as $$
-declare addr text;
+declare addr text; sub record;
 begin
  select recipient_email into addr from premium_searches where unsubscribe_token=p_token;
  if not found then return false; end if;
  insert into weekly_suppressions(email,reason) values(addr,'withdrawn') on conflict do nothing;
  update weekly_trials set state='cancelled',due_at=null where email=addr and state='active';
- update premium_searches set cancel_at_end=true,next_run_at=null where recipient_email=addr and status in ('active','attention');
+ -- Only the explicit unsubscribe action opts out of renewal.
+ for sub in select customer_id,id from premium_searches where recipient_email=addr
+     and status in ('active','attention') order by customer_id,id loop
+   perform premium_cancel(sub.customer_id,sub.id,addr);
+ end loop;
  return true;
 end $$;
 revoke all on function public.premium_unsubscribe(uuid),public.premium_version() from public,anon,authenticated;

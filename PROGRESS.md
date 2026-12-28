@@ -1,5 +1,14 @@
 # Progress
 
+## 2026-12-27 — Release rehearsal and billing corrections
+
+Validated locally. Production Docket unchanged. A fresh public schema backup restored in isolated PostgreSQL and all nine pending migrations applied with 194 dockets and one active saved search preserved. No customer messages or payments.
+
+- supabase/migrations/20261228100000_premium.sql separates delivery suppression from voluntary cancellation. 20261228120000_premium_billing.sql holds disputed delivery evidence, checks for other qualifying vehicles and preserves balances during review. 20261228131000_premium_orders.sql ends cancellations already under attention.
+- scripts/premium-billing-sql.mjs and scripts/premium-digest-sql.mjs exercise late provider failures, cancellation timing, alternate evidence and suppression. Seven SQL suites and ten preflight checks passed.
+- app/api/premium/billing/close/route.ts acknowledges disabled authenticated schedules. lib/premium/closeRoute.test.ts verifies the disabled path cannot process payments. All 714 tests, type checking, isolated build and staff, Garage and trial browser checks passed. Lint reported eleven warnings and zero errors.
+- docs/weekly-completion.md and ISSUES.md record outstanding live checks and the replacement crawl.
+
 ## 2026-12-27 — Weekly Matches, Garage and communication release candidate
 
 Ready for review. Production activation remains off.

@@ -210,7 +210,7 @@ await q(
 assert.equal(await q("select state from weekly_trials"), "cancelled");
 assert.equal(
   await q(
-    "select count(*)::int from premium_searches where next_run_at is null and cancel_at_end",
+    "select count(*)::int from premium_searches where next_run_at is null and not cancel_at_end",
   ),
   2,
 );

@@ -22,12 +22,13 @@ begin
  select * into s from premium_searches where id=p_search and customer_id=p_customer
    and recipient_email=p_email and status<>'ended' for update;
  if not found then return false; end if;
- if s.status='active' or (s.status='attention' and s.period_end>now()) then
+ -- Attention searches are already stopped and never visited by the close worker.
+ if s.status='active' then
    update premium_searches set cancel_at_end=true where id=s.id;
    return true;
  end if;
  update premium_searches set status='ended',next_run_at=null,cancel_at_end=true where id=s.id;
- if s.status<>'pending' and not exists(select 1 from premium_searches where customer_id=p_customer and status in ('active','paused','attention')) then
+ if not a.review and s.status<>'pending' and not exists(select 1 from premium_searches where customer_id=p_customer and status in ('active','paused','attention')) then
   insert into premium_credits(source,customer_id,kind,cents) values('cancel:'||s.id,p_customer,'forfeit',-a.balance);
   update premium_billing_accounts set balance=0,generation=generation+1 where customer_id=p_customer;
  end if;

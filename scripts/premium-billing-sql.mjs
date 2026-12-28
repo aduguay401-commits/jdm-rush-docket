@@ -18,6 +18,8 @@ grant usage on schema auth to service_role;
 create table dockets(id uuid primary key default gen_random_uuid(),customer_id uuid,customer_email text,status text,vehicle_make text,vehicle_model text,destination_city text,lead_source_detail jsonb,agreement_signed boolean,deposit_paid boolean,marketing_unsubscribed_at timestamptz);
 create table nurture_email_sends(message_id text,recipient_email text,status text,created_at timestamptz);
 create table weekly_suppressions(email text primary key,reason text);
+create table weekly_trials(email text, state text, due_at timestamptz);
+grant all on weekly_trials to service_role;
 grant all on customers,dockets,nurture_email_sends,weekly_suppressions to service_role;`);
 await db.exec(
   readFileSync("supabase/migrations/021_pipeline_events.sql", "utf8"),
@@ -70,9 +72,8 @@ const advance = (s) =>
 const status = (s) =>
   query("select status from premium_searches where id=$1", s);
 const balance = () => query("select balance from premium_billing_accounts");
-const present = async (s, n, proof = true) => {
+const deliver = async (s, n, proof = true) => {
   const msg = "<premium-" + n + ">";
-  await advance(s);
   await query(
     "insert into premium_dispatches(customer_id,message_id,recipient_email,status,sections) values($1,$2,'buyer@example.test','accepted','[]')",
     id,
@@ -91,6 +92,10 @@ const present = async (s, n, proof = true) => {
       ),
       "recorded",
     );
+};
+const present = async (s, n, proof = true) => {
+  await advance(s);
+  await deliver(s, n, proof);
   return close(s);
 };
 const pay = (bill, n, ok = true) =>
@@ -213,6 +218,92 @@ assert.equal(
   true,
 );
 assert.equal(await balance(), 0);
+const negative = (n, kind = "failed") =>
+  query(
+    "select record_weekly_receipt($1,$2,'buyer@example.test',$3,now())",
+    "late-" + n,
+    "<premium-" + n + ">",
+    kind,
+  );
+for (const paid of [false, true]) {
+  await db.exec("begin");
+  const search = await add();
+  const bill = await present(search, 20);
+  if (paid) await pay(bill, 20);
+  assert.equal(await negative(20), "recorded");
+  assert.equal(await negative(20), "duplicate");
+  assert.equal(
+    await query("select review from premium_billing_accounts"),
+    true,
+  );
+  assert.equal(
+    await query("select status from premium_settlements where id=$1", bill.id),
+    "review",
+  );
+  assert.equal(await status(search), "attention");
+  if (!paid) await pay(bill, 20);
+  assert.equal(await balance(), paid ? 799 : 0);
+  assert.equal(
+    await query(
+      "select premium_cancel($1,$2,'buyer@example.test')",
+      id,
+      search,
+    ),
+    true,
+  );
+  assert.equal(await status(search), "ended");
+  await db.exec("rollback");
+}
+// A scheduled cancellation must not remain in attention forever after a late
+// failure. Keep the balance frozen until the account is reconciled.
+await db.exec("begin");
+const ending = await add();
+await pay(await present(ending, 24), 24);
+await query("select premium_cancel($1,$2,'buyer@example.test')", id, ending);
+await negative(24);
+assert.equal(await status(ending), "ended");
+assert.equal(await balance(), 799);
+assert.equal(await query("select review from premium_billing_accounts"), true);
+await db.exec("rollback");
+// A separate eligible vehicle in the same period still earns one fee.
+await db.exec("begin");
+const covered = await add();
+await advance(covered);
+await deliver(covered, 21);
+await deliver(covered, 23);
+const coveredBill = await close(covered);
+await negative(21);
+assert.equal(await query("select review from premium_billing_accounts"), false);
+await pay(coveredBill, 21);
+assert.equal(await balance(), 799);
+await db.exec("rollback");
+// Suppression, unlike an explicit cancellation, cannot erase earned credit.
+for (const voluntary of [true, false]) {
+  await db.exec("begin");
+  const active = await add();
+  await pay(await present(active, 22), 22);
+  if (voluntary) {
+    assert.equal(
+      await query(
+        "select premium_unsubscribe(unsubscribe_token) from premium_searches where id=$1",
+        active,
+      ),
+      true,
+    );
+  } else {
+    await query(
+      "insert into weekly_suppressions values('buyer@example.test','permanent_bounce')",
+    );
+  }
+  await query(
+    "update premium_searches set period_end=now() where id=$1",
+    active,
+  );
+  await close(active);
+  assert.equal(await status(active), voluntary ? "ended" : "paused");
+  assert.equal(await balance(), voluntary ? 0 : 799);
+  await db.exec("rollback");
+}
 const fail = await add();
 await pay(await present(fail, 15), 15, false);
 assert.equal(await status(fail), "attention");

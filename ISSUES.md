@@ -1,5 +1,11 @@
 # Issues
 
+## 2026-12-27 — Delivery and inventory follow-up
+
+Resolved in the release candidate. Late loss of the last qualifying receipt now puts the account under review. A scheduled cancellation ends when its payment goes under review. Keep held credit frozen for reconciliation. A blocked address no longer implies voluntary forfeiture.
+
+Open. The first crawl missed page 155. The replacement validates pagination before accepting the export. Require the fresh feed and combined shortlist check before release.
+
 ## 2026-12-27 — Release gates
 
 The earlier six-migration and host verification blockers are resolved. See docs/weekly-completion.md for the nine pending migrations and staged verification. Await fresh combined inventory, verified email delivery and complaint callbacks, controlled SMS routing, live merchant confirmation, final terms, outreach scope, photo permission and production approval. Existing number has a callback. Preserve it until the routing decision. Keep notifications to Marcus disabled.

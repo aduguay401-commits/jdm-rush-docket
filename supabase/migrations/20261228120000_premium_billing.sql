@@ -68,6 +68,46 @@ begin
  and customer_id=s.customer_id and status='pending';
 end $$;
 
+-- Lock the same account as close, settlement and credit application before
+-- checking the period. A second proven delivery can still support the fee.
+-- Never unwind a settled payment or secured order automatically.
+create or replace function public.premium_receipt_review() returns trigger
+language plpgsql security definer set search_path='' as $$
+declare cust uuid; bill public.premium_settlements;
+begin
+ select a.customer_id into cust from public.premium_billing_accounts a
+ join public.premium_dispatches d on d.customer_id=a.customer_id
+ where d.message_id=new.message_id and d.recipient_email=new.recipient_email
+ for update of a;
+ if not found then return new; end if;
+ for bill in
+   select b.* from public.premium_settlements b
+   where b.customer_id=cust and b.status in ('pending','paid')
+     and exists(select from public.premium_presentations p
+       where p.search_id=b.search_id and p.message_id=new.message_id
+       and p.occurred_at>=b.period_start and p.occurred_at<b.period_end)
+     and not exists(select from public.premium_presentations p
+       join public.premium_dispatches d on d.message_id=p.message_id and d.customer_id=cust
+       where p.search_id=b.search_id and p.accepted and p.qualified and p.vehicle_id<>''
+       and p.recipient_email=new.recipient_email
+       and p.occurred_at>=b.period_start and p.occurred_at<b.period_end
+       and public.weekly_delivery_proven(p.message_id,p.recipient_email))
+   for update
+ loop
+   update public.premium_settlements set status='review' where id=bill.id;
+   update public.premium_billing_accounts set review=true where customer_id=cust;
+   insert into public.premium_credits(source,customer_id,kind,cents)
+     values('delivery-review:'||bill.id,cust,'review',0);
+   update public.premium_searches set status=case when cancel_at_end then 'ended' else 'attention' end,
+     next_run_at=null where id=bill.search_id and status='active';
+ end loop;
+ return new;
+end $$;
+revoke all on function public.premium_receipt_review() from public,anon,authenticated,service_role;
+create or replace trigger premium_receipt_review after insert on public.weekly_receipts
+ for each row when (new.kind<>'delivered' and new.message_id like '<premium-%')
+ execute function public.premium_receipt_review();
+
 -- A worker receives charge permission only on the initial successful insert.
 -- A timeout never releases a second charge, even beyond Stripe key retention.
 create or replace function public.premium_close_period(p_search uuid)
@@ -94,13 +134,14 @@ begin
  on conflict do nothing returning * into bill;
  if not found then return null; end if;
  streak:=case when proof then 0 when state='empty' then s.zero_months+1 else s.zero_months end;
- stop:=s.cancel_at_end or streak>=2 or state in ('review','pending');
+ stop:=s.cancel_at_end or streak>=2 or state in ('review','pending')
+    or exists(select from weekly_suppressions where email=s.recipient_email);
  update premium_searches set status=case when s.cancel_at_end then 'ended' when streak>=2 then 'paused'
-   when state in ('review','pending') then 'attention' else 'active' end,
+   when state in ('review','pending') then 'attention' when stop then 'paused' else 'active' end,
    zero_months=streak, period_start=case when stop then period_start else period_end end,
    period_end=case when stop then period_end else premium_next_period(period_end,original_day) end
  where id=s.id;
- if s.cancel_at_end and not exists(select 1 from premium_searches where customer_id=s.customer_id
+ if s.cancel_at_end and not a.review and state<>'review' and not exists(select 1 from premium_searches where customer_id=s.customer_id
     and status in ('active','attention','paused')) then
    insert into premium_credits(source,customer_id,kind,cents) values('expire:'||bill.id,a.customer_id,'forfeit',-a.balance);
    update premium_billing_accounts set balance=0,generation=generation+1 where customer_id=a.customer_id;
@@ -121,12 +162,14 @@ begin
    update premium_settlements set status='review',payment=coalesce(payment,p_payment) where id=b.id;
    update premium_billing_accounts set review=true where customer_id=a.customer_id;
    insert into premium_credits(source,customer_id,kind,cents) values('review:'||p_event,a.customer_id,'review',0);
-   update premium_searches set status='attention' where id=b.search_id and status='active';
+   update premium_searches set status=case when cancel_at_end then 'ended' else 'attention' end, next_run_at=null where id=b.search_id and status='active';
    return;
  end if;
  if b.status<>'pending' then return; end if;
  update premium_settlements set status='paid',payment=p_payment where id=b.id;
- update premium_searches set status='active', period_start=period_end, period_end=premium_next_period(period_end,original_day)
+ update premium_searches set
+ status=case when exists(select from weekly_suppressions where email=recipient_email) then 'paused' else 'active' end,
+ period_start=period_end, period_end=premium_next_period(period_end,original_day)
  where id=b.search_id and status='attention' and period_start=b.period_start;
  if a.generation<>b.generation then return; end if;
  earned:=least(b.amount,10000-a.balance);

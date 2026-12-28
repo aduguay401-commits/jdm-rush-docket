@@ -2,7 +2,7 @@
 
 ## Current position
 
-The free trial foundation and private inventory connection were deployed with campaign controls off. The previous six migrations and host verification are complete. A fresh stock collection is running. The user service jdm-weekly-validation waits for completion, then tests combined results without emailing anyone. Check its result before enabling delivery. Partial stock, unknown results or a stale export cannot establish a successful match.
+The free trial foundation and private inventory connection were deployed with campaign controls off. The previous six migrations and host verification are complete. A replacement stock collection is running after the original job missed page 155. The replacement retries missing pages and checks pagination against the reported total. The user service jdm-weekly-validation waits for completion, then tests combined results without emailing anyone. Check its result before enabling delivery. Partial stock, unknown results or a stale export cannot establish a successful match.
 
 This change set is pre-release. No new production migration, campaign, charge, staff notification or SMS switch was applied. No customer list or credentials travel with the code.
 
@@ -19,7 +19,7 @@ This change set is pre-release. No new production migration, campaign, charge, s
 
 ## Verification and limits
 
-The isolated database rehearsal restored the earlier backup, applied the six foundation migrations and nine new migrations, and exercised a synthetic account. Seven isolated SQL suites cover consent, receipts, invitations, SMS, mixed digests, privacy and billing. The digest test compares reconstructed history with the original ordered sections while keeping private gallery handles separate. Sandbox requests exercised two separate monthly payments and an idempotent replay. They do not verify the live merchant. Browser fixtures exercise the staff drawer, Garage and trial at 390 and 1280 pixels. These checks do not prove live provider routing.
+A follow-up rehearsal on a fresh backup applied the nine pending migrations in isolation, preserved all 194 dockets and one active saved search, and exercised a synthetic account. All 714 Docket tests passed. A late failed receipt with no remaining evidence places the relevant payment under review. Check the provider before resolving the account or releasing credit. An involuntary suppression holds delivery and preserves accrued credit. Seven isolated SQL suites cover consent, receipts, invitations, SMS, mixed digests, privacy and billing. The digest test compares reconstructed history with the original ordered sections while keeping private gallery handles separate. Sandbox requests exercised two separate monthly payments and an idempotent replay. They do not verify the live merchant. Browser fixtures exercise the staff drawer, Garage and trial at 390 and 1280 pixels. These checks do not prove live provider routing.
 
 Retain payment, consent, favourite, purchase and uncertain-delivery evidence. Existing housekeeping controls remain separate. Paid dispatches store the vehicle snapshot once. No blanket deletion of historical paid records was added.
 
