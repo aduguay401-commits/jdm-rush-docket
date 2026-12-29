@@ -1,7 +1,8 @@
+import { pilotAddress } from "./pilot";
 import { weeklyEnabled } from "./preferences";
 
 export function trialEnabled() {
-  return weeklyEnabled() && process.env.WEEKLY_TRIALS_ENABLED === "true";
+  return !!pilotAddress() || (weeklyEnabled() && process.env.WEEKLY_TRIALS_ENABLED === "true");
 }
 
 // Match finish_free_trial's 09:00 Winnipeg wall time across DST changes.

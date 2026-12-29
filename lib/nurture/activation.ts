@@ -1,3 +1,4 @@
+import { isPilot, pilotAddress } from "./pilot";
 import "server-only";
 import { mapRecord } from "@/lib/pipeline/mapping";
 import { load } from "@/lib/pipeline/store";
@@ -12,7 +13,7 @@ export function trialAvailable() {
   return (
     trialEnabled() &&
     routingMode() === "live" &&
-    process.env.WEEKLY_DELIVERY_ENABLED === "true" &&
+    (!!pilotAddress() || process.env.WEEKLY_DELIVERY_ENABLED === "true") &&
     deliveryIssues(process.env).length === 0
   );
 }
@@ -28,13 +29,14 @@ export async function readOffer(token: string) {
     .eq("offer_version", "weekly-free-v1")
     .gt("offer_at", new Date(Date.now() - 30 * 86400000).toISOString())
     .maybeSingle();
-  if (error || !data) return null;
+  if (error || !data || (pilotAddress() && !isPilot(data.email))) return null;
   const [record] = await load(db, data.docket_id);
   if (!record) return null;
   const { order } = mapRecord(record.row, record.signed, record.events);
   const search = order.weekly?.search;
   if (
-    !search ||
+    !search || !order.rush || order.ready || order.archived ||
+    order.routing?.workspace !== "nurturing" ||
     !weeklyDestination(search.destination) ||
     order.email.trim().toLowerCase() !== data.email.trim().toLowerCase() ||
     order.routing?.optedOut ||
@@ -53,7 +55,7 @@ export async function readOffer(token: string) {
 }
 
 export async function canInvite(docketId: string, email: string) {
-  if (!trialAvailable()) return false;
+  if (!trialAvailable() || (pilotAddress() && !isPilot(email))) return false;
   try {
     const { data, error } = await createServerClient().rpc(
       "can_offer_free_trial",

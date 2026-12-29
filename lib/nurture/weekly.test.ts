@@ -45,6 +45,8 @@ const sub = {
 const row = {
   id: sub.docket_id,
   status: "new",
+  created_at: "2026-12-01T00:00:00Z",
+  lead_source: "exact_quote",
   customer_email: sub.email,
   vehicle_make: search.make,
   vehicle_model: search.model,
@@ -69,6 +71,8 @@ const db = { from: () => query, rpc } as unknown as Parameters<
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.stubEnv("PIPELINE_QUALIFICATION_MODE", "live");
+  vi.stubEnv("PIPELINE_QUALIFICATION_FROM", "2026-06-01T00:00:00Z");
   vi.stubEnv("WEEKLY_PHOTO_ORIGINS", "https://photos.example.test");
   vi.stubGlobal(
     "fetch",
@@ -85,7 +89,7 @@ beforeEach(() => {
   mock.load.mockResolvedValue([item]);
   mock.inventory.mockResolvedValue([car]);
   rpc.mockImplementation(async (name) => ({
-    data: name === "finish_free_trial" ? true : "claim",
+    data: ["finish_free_trial","check_trial_dispatch"].includes(name) ? true : "claim",
   }));
   mock.send.mockResolvedValue({ data: { accepted: [sub.email] } });
 });
@@ -132,21 +136,44 @@ it("preserves manual takeover even on an archived subscription", async () => {
   expect(await runSubscription(db, sub)).toBe("skipped");
   expect(mock.inventory).not.toHaveBeenCalled();
 });
-it("reserves a snapshot for an archived subscriber, binds message ID and suppresses retries", async () => {
-  mock.load.mockResolvedValue([
-    {
-      ...item,
-      events: [
-        {
-          actor_role: "Adam",
-          created_at: new Date().toISOString(),
-          revision: 1,
-          baseline: { stage: 0, archived: null, reviewed: true, rush: true },
-          action: { type: "archive", reason: "later" },
-        },
-      ],
-    },
-  ]);
+it.each([
+  { type: "archive", reason: "later" },
+  { type: "take" },
+  { type: "route", workspace: "sales" },
+  { type: "readiness", ready: true },
+])("stops before inventory on $type", async (action) => {
+  mock.load.mockResolvedValue([{ ...item, events: [{
+    actor_role: "Adam",
+    created_at: new Date().toISOString(),
+    revision: 1,
+    baseline: { stage: 0, archived: null, reviewed: true, rush: true },
+    action,
+  }] }]);
+  expect(await runSubscription(db, sub)).toBe("skipped");
+  expect(mock.inventory).not.toHaveBeenCalled();
+  expect(mock.send).not.toHaveBeenCalled();
+});
+it("drops a search in progress when the recipient confirms ready", async () => {
+  mock.load.mockResolvedValueOnce([item]).mockResolvedValue([{ ...item, events: [{
+    actor_role: "Relay",
+    created_at: new Date().toISOString(),
+    revision: 1,
+    baseline: { stage: 0, archived: null, reviewed: true, rush: true },
+    action: { type: "qualification", live: true, origin: "confirmation",
+      signal: "ready", promote: true, fromNurturing: true, facts: {}, reason: "Ready" },
+  }] }]);
+  expect(await runSubscription(db, sub)).toBe("skipped");
+  expect(mock.inventory).toHaveBeenCalled();
+  expect(mock.send).not.toHaveBeenCalled();
+});
+it("checks for handover after reservation before SMTP", async () => {
+  rpc.mockResolvedValueOnce({data:"lease"}).mockResolvedValueOnce({data:"slot"})
+    .mockResolvedValueOnce({data:false});
+  expect(await runSubscription(db, sub)).toBe("skipped");
+  expect(rpc).toHaveBeenLastCalledWith("check_trial_dispatch",{p_id:"slot",p_lease:"lease"});
+  expect(mock.send).not.toHaveBeenCalled();
+});
+it("reserves a snapshot for a nurturing subscriber, binds message ID and suppresses retries", async () => {
   expect(await runSubscription(db, sub)).toBe("sent");
   const claim = rpc.mock.calls[1][1];
   const sent = mock.send.mock.calls[0][0];

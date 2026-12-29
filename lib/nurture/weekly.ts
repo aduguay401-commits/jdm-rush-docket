@@ -1,3 +1,4 @@
+import { isPilot, pilotAddress } from "./pilot";
 import "server-only";
 import { randomBytes, randomUUID } from "node:crypto";
 import { sendWeeklyEmail as sendEmail } from "@/lib/nurture/provider";
@@ -71,7 +72,11 @@ export async function eligible(db: DB, sub: Subscription) {
     order.routing?.optedOut ||
     !order.weekly?.subscribed ||
     !order.weekly.search ||
-    (!order.rush && order.routing?.mode !== "live") ||
+    order.routing?.mode !== "live" ||
+    order.routing.workspace !== "nurturing" ||
+    order.archived !== null ||
+    order.ready ||
+    !order.rush ||
     order.stage >= 3 ||
     order.email.trim().toLowerCase() !== email ||
     !/^[^\s@,;<>]+@[^\s@,;<>]+$/.test(email)
@@ -91,7 +96,7 @@ export async function runSubscription(
   sub: Subscription,
 ): Promise<Outcome> {
   if (
-    !trialEnabled() ||
+    !trialEnabled() || (pilotAddress() && !isPilot(sub.email)) ||
     !Number.isInteger(sub.delivered) ||
     sub.delivered < 0 ||
     sub.delivered >= 3
@@ -158,6 +163,12 @@ export async function runSubscription(
   });
   if (claim.error) return "failed";
   if (!claim.data) return "skipped";
+  const dispatch = await db.rpc("check_trial_dispatch", {
+    p_id: claim.data,
+    p_lease: lease.data,
+  });
+  if (dispatch.error) return "failed";
+  if (dispatch.data !== true) return "skipped";
   // Never release a claim after handing mail to SMTP. A timeout may mean delivery succeeded.
   let status: Outcome = "unknown";
   try {
@@ -188,6 +199,8 @@ export async function weeklyCron(
   docketId?: string,
   runner: "vercel" | "external" = "vercel",
 ) {
+  const pilot = pilotAddress();
+  if (pilot && !docketId) return Response.json({ disabled: true });
   const mode = process.env.WEEKLY_WORKER_MODE || "vercel";
   if (
     mode !== runner ||
@@ -198,7 +211,7 @@ export async function weeklyCron(
 
   if (
     !trialEnabled() ||
-    process.env.WEEKLY_DELIVERY_ENABLED !== "true" ||
+    (!pilot && process.env.WEEKLY_DELIVERY_ENABLED !== "true") ||
     process.env.DEV_MODE !== "false"
   )
     return Response.json({ disabled: true });
@@ -211,7 +224,7 @@ export async function weeklyCron(
   const counts = { sent: 0, skipped: 0, failed: 0, unknown: 0 };
   const now = new Date().toISOString();
   const premium =
-    process.env.PREMIUM_ENABLED === "true"
+    !pilot && process.env.PREMIUM_ENABLED === "true"
       ? await import("@/lib/premium/dispatch")
       : null;
   const combined = premium?.premiumDelivery();
@@ -227,6 +240,7 @@ export async function weeklyCron(
     .or("retry_at.is.null,retry_at.lte." + now)
     .order("due_at")
     .limit(12);
+  if (pilot) query = query.eq("email", pilot).eq("delivered", 0);
   if (docketId) query = query.eq("docket_id", docketId);
   const { data, error } = await query.returns<Subscription[]>();
   if (error)

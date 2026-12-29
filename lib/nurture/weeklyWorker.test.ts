@@ -89,3 +89,13 @@ it("loads the private server runtime offline and rejects accidental execution", 
   expect(cli(["--run"]).status).toBe(1);
   expect(cli(["--status", "--run"]).status).toBe(1);
 });
+
+it("disables scheduled processing during a single-address pilot", async () => {
+  vi.stubEnv("DOCKET_PIPELINE_ENABLED", "true");
+  vi.stubEnv("PIPELINE_COMMS_ENABLED", "true");
+  vi.stubEnv("WEEKLY_DELIVERY_ENABLED", "false");
+  vi.stubEnv("WEEKLY_PILOT_EMAIL", "pilot@example.test");
+  vi.stubEnv("WEEKLY_PILOT_TOKEN", "a".repeat(64));
+  expect(await (await weeklyCron(undefined, "external")).json()).toEqual({ disabled: true });
+  expect(mock.db).not.toHaveBeenCalled();
+});

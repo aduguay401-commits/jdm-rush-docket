@@ -1,3 +1,4 @@
+import { pilotAddress } from "../nurture/pilot";
 import "server-only";
 import { visibleFiles } from "./agentView";
 import { containsPrivate, withheld } from "./sourcePrivacy";
@@ -55,7 +56,7 @@ const unique = <T>(items: T[], key: (item: T) => string) => [
 
 export async function load(db: DB, id?: string, includeCampaigns = true) {
   const by = (column: string): [string, string] | undefined => (id ? [column, id] : undefined);
-  const weekly = weeklyEnabled();
+  const weekly = weeklyEnabled() || !!pilotAddress();
   const routing = routingMode();
   const columns = LEGACY_COLUMNS + (routing ? ",lead_source,selected_path,customer_id,is_paused" : "")
     + (weekly ? ",marketing_consent" : "")
@@ -178,6 +179,7 @@ export async function writePipeline(
   let persisted: PipelineEvent["action"] = action;
   let retryDispatch: Extract<PipelineEvent["action"], { type: "dispatch" }> | undefined;
   if (action.type === "lost" && !order.purchases) throw new PipelineError("Purchases unavailable.", 403);
+  if (action.type === "weekly" && pilotAddress()) throw new PipelineError("Pilot invitations are restricted to the website.", 403);
   if (action.type === "weekly" && action.invite) {
     if (trialEnabled() && (order.weekly?.trial || order.routing?.optedOut || row.marketing_unsubscribed_at))
       throw new PipelineError("Weekly invitation unavailable for this contact.",409);

@@ -1,3 +1,4 @@
+import { isPilot } from "../nurture/pilot";
 import "server-only";
 import { weeklyEnabled } from "../nurture/preferences";
 import { loadPremiumHistory } from "./weeklyHistoryServer";
@@ -144,7 +145,7 @@ async function traffic(db: DB, body: Body) {
     return { docketId: d.row.id, email: order.email, phone: order.phone };
   });
   const known = all.flatMap(threads);
-  const enquiry = action?.type === "inbound" && (weeklyEnabled() || process.env.PREMIUM_ENABLED === "true") ? {
+  const enquiry = action?.type === "inbound" && (weeklyEnabled() || isPilot(contact) || process.env.PREMIUM_ENABLED === "true") ? {
     text: action.text, subject: typeof body.subject === "string" ? body.subject.slice(0,512) : undefined,
     replyTo: typeof body.replyTo === "string" ? body.replyTo.slice(0,512) : undefined,
   } : null;

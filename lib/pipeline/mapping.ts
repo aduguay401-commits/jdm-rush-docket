@@ -1,3 +1,4 @@
+import { isPilot } from "../nurture/pilot";
 import { weeklyMessage } from "./weeklyHistory";
 import { replayCheckin } from "./checkins";
 import { initialRouting, routingMode, routeEvent, prospective } from "./leadRouting";
@@ -215,7 +216,7 @@ export function mapRecord(row: LegacyRow, signed: boolean, events: PipelineEvent
     revision = event.revision;
   }
 
-  if (weeklyEnabled()) {
+  if (weeklyEnabled() || isPilot(order.email)) {
     if (!criteria && order.vehicle === initialVehicle && row.vehicle_make && row.vehicle_model)
       criteria = { make: row.vehicle_make, model: row.vehicle_model,
         ...(Number(row.vehicle_year) ? { preferredYear: Number(row.vehicle_year) } : {}),

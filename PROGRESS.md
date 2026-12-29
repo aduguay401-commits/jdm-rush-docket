@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-28 — Restricted hosted Weekly Matches test and handover
+
+- lib/nurture/pilot.ts, trial.ts, activation.ts, ready.ts, enroll.ts and app/api/system/quote/route.ts require an authorized website request and a single configured address. Keep the three public weekly switches off. Set WEEKLY_PILOT_EMAIL and WEEKLY_PILOT_TOKEN to match the website only for the test. Never expose the token in browser code.
+- lib/nurture/weekly.ts, lib/pipeline/{mapping,readHistory,relay,store}.ts scope matches to the test recipient and allow only the first confirmed edition during the pilot. Scheduled pilot delivery stays off.
+- supabase/migrations/20261229023000_trial_handover.sql applied as 20261229023424 after backup. A handover closes the affected free trial and search. One prior test was repaired, leaving one unrelated active search and consent intact. scripts/free-trial-sql.mjs covers stale enrollment and handover during a send.
+- lib/nurture/{activation,enroll,weekly,weeklyWorker}.test.ts cover pilot scope and delivery eligibility. Passed 724 tests, type-check, isolated build with placeholder public Supabase settings, and SQL rehearsal. Lint reported 11 warnings and no errors. Hosted validation pending.
+
 ## 2026-12-28 — Production release with activation off
 
 - Website 215ea65 and Docket fecc5c3 deployed to their production domains. The relay was backed up, checked for idle state and restarted at 20ec6e3. All runtime Python files matched. No campaigns, charges, SMS or Marcus notifications were activated.

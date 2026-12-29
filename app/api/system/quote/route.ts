@@ -1,3 +1,4 @@
+import { pilotAddress } from "@/lib/nurture/pilot";
 import { smsChoice } from "@/lib/pipeline/smsConsent"
 import { canInvite } from "@/lib/nurture/activation";
 // ── Loop 2.1-i: POST /api/system/quote ──────────────────────────────────
@@ -435,7 +436,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const weekly = process.env.WEEKLY_MATCHES_ENABLED === "true";
+    const weekly = !!pilotAddress() || process.env.WEEKLY_MATCHES_ENABLED === "true";
     const nurtureOptInEnabled = weekly ? choice?.action === "trial" : isNurtureOptInEnabled();
     let nurtureOptInUrl: string | null = null;
 
@@ -491,7 +492,7 @@ export async function POST(request: Request) {
     }
 
     // ── 10. Send email ───────────────────────────────────────────────
-    const ready = await receiptAction(docket.id,customerOriginalEmail);
+    const ready = await receiptAction(docket.id, customerOriginalEmail, choice?.action === "trial");
     const htmlBody = makeEmailHtml(nurtureOptInUrl);
 
     const nurtureOptInText = nurtureOptInUrl

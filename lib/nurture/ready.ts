@@ -1,3 +1,4 @@
+import { isPilot, pilotAddress } from "./pilot";
 import "server-only";
 
 import {
@@ -21,7 +22,7 @@ const normalize = (email: string) => email.trim().toLowerCase();
 
 function key() {
   const secret = process.env.WEEKLY_READY_SECRET?.trim();
-  return process.env.WEEKLY_TRIALS_ENABLED === "true" &&
+  return (pilotAddress() || process.env.WEEKLY_TRIALS_ENABLED === "true") &&
     secret &&
     secret.length >= 32
     ? createHash("sha256").update(secret).digest()
@@ -33,7 +34,7 @@ export async function readyUrl(
   email: string,
 ): Promise<string | null> {
   const secret = key();
-  if (!secret || !docketId || !normalize(email)) return null;
+  if (!secret || !docketId || !normalize(email) || (pilotAddress() && !isPilot(email))) return null;
   const nonce = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", secret, nonce);
   cipher.setAAD(purpose);

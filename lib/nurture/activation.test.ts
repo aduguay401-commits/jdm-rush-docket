@@ -128,3 +128,18 @@ it.each([
   expect(f.rpc).not.toHaveBeenCalled();
   expect(f.after).not.toHaveBeenCalled();
 });
+
+it("keeps hosted confirmation scoped to the pilot mailbox with all public switches off", async () => {
+  for (const name of ["WEEKLY_MATCHES_ENABLED", "WEEKLY_TRIALS_ENABLED", "WEEKLY_DELIVERY_ENABLED"])
+    vi.stubEnv(name, "false");
+  vi.stubEnv("WEEKLY_PILOT_EMAIL", "other@example.test");
+  vi.stubEnv("WEEKLY_PILOT_TOKEN", "a".repeat(64));
+  expect(await readOffer(token)).toBeNull();
+  await submit();
+  expect(f.rpc).not.toHaveBeenCalled();
+  vi.stubEnv("WEEKLY_PILOT_EMAIL", email);
+  expect(await readOffer(token)).toMatchObject({ vehicle: "Toyota Chaser" });
+  await submit();
+  expect(f.rpc).toHaveBeenCalledOnce();
+  expect(f.after).toHaveBeenCalledOnce();
+});

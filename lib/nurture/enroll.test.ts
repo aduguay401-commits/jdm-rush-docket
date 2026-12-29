@@ -50,3 +50,21 @@ it("requires a deliberate action, trusted form and current version", async () =>
   expect(formChoice(req(), choice)).toBeNull();
   expect((await receiptAction("1", "example@example.test")).html).toBe("");
 });
+
+it("requires both the authorized website session and the exact pilot mailbox", async () => {
+  const secret = "a".repeat(64);
+  const email = "pilot@example.test";
+  vi.stubEnv("DOCKET_PIPELINE_ENABLED", "true");
+  vi.stubEnv("PIPELINE_COMMS_ENABLED", "true");
+  vi.stubEnv("WEEKLY_PILOT_TOKEN", secret);
+  vi.stubEnv("WEEKLY_PILOT_EMAIL", email);
+  const request = req();
+  expect(formChoice(request, { ...choice, email })).toBeNull();
+  request.headers.set("x-weekly-pilot-token", "b".repeat(64));
+  expect(formChoice(request, { ...choice, email })).toBeNull();
+  request.headers.set("x-weekly-pilot-token", secret);
+  expect(formChoice(request, { ...choice, email: "other@example.test" })).toBeNull();
+  expect(formChoice(request, { ...choice, email })?.action).toBe("trial");
+  expect((await receiptAction("1", email)).html).toBe("");
+  expect((await receiptAction("1", email, true)).html).toContain("ready to buy");
+});

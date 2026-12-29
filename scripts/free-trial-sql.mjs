@@ -188,6 +188,79 @@ await db.exec(`insert into pipeline_events(docket_id,revision,actor_role,action,
 assert.equal(await stop.lease(), null);
 console.log("Free trial SQL checks passed");
 
+// A historical promotion must stop only its own free search, preserving consent.
+const handoverSql = readFileSync("supabase/migrations/20261229023000_trial_handover.sql", "utf8");
+await db.exec("reset role");
+await db.exec(readFileSync("supabase/migrations/20261224154907_handover_alerts.sql", "utf8"));
+await db.exec("set role service_role");
+const event = async (sid, action) => one(
+  "insert into pipeline_events(docket_id,revision,actor_id,actor_role,action,baseline) " +
+  "select docket_id,1,case when $3 then null else gen_random_uuid() end, " +
+  "case when $3 then 'Relay' else 'Adam' end,$2,'{}' from lead_saved_searches where id=$1",
+  [sid, JSON.stringify(action), ["inbound","checkin","qualification"].includes(action.type)],
+);
+const trialStatus = (sid) => one(
+  "select t.state, t.due_at, t.retry_at, t.lease, s.active, d.marketing_consent " +
+  "from weekly_trials t join lead_saved_searches s on s.id=t.search_id " +
+  "join dockets d on d.id=t.docket_id where t.search_id=$1", [sid],
+);
+const cancelled = {
+  state: "cancelled", due_at: null, retry_at: null, lease: null,
+  active: false, marketing_consent: true,
+};
+const earlier = await seed("earlier@example.test");
+const ongoing = await seed("ongoing@example.test");
+assert(await earlier.start());
+assert(await ongoing.start());
+await event(earlier.sid,{type:"qualification",origin:"confirmation",live:true,signal:"ready",promote:true});
+await db.exec("reset role");
+await db.exec(handoverSql);
+await db.exec(handoverSql);
+await db.exec("set role authenticated");
+await assert.rejects(one("select check_trial_dispatch(null,null)"), /permission denied/);
+await db.exec("set role service_role");
+assert.deepEqual(await trialStatus(earlier.sid),cancelled);
+assert.equal((await trialStatus(ongoing.sid)).state,"active");
+await event(ongoing.sid,{type:"send",channel:"Note"});
+assert.equal((await trialStatus(ongoing.sid)).active,true);
+
+const expired = await seed("expired@example.test");
+await event(expired.sid,{type:"take"});
+assert.equal(await expired.start(),false);
+
+for (const [i,action] of [
+  {type:"take"}, {type:"archive"}, {type:"readiness",ready:true},
+  {type:"inbound",assessment:{signal:"human"}},
+  {type:"inbound",assessment:{promote:true}},
+  {type:"checkin",status:"archive"}, {type:"dispatch",channel:"Email"},
+].entries()) {
+  const t = await seed("handover"+i+"@example.test");
+  assert(await t.start());
+  const lease = await t.lease();
+  assert(lease);
+  await event(t.sid,action);
+  assert.deepEqual(await trialStatus(t.sid),cancelled);
+  assert.equal(await t.claim(lease,1),null);
+  assert.equal(await t.lease(),null);
+}
+
+{
+const race = await seed("race@example.test");
+assert(await race.start());
+const lease = await race.lease();
+const slot = await race.claim(lease,1);
+const authorize = async () => (await one(
+  "select check_trial_dispatch($1,$2) ok",[slot,lease],
+)).ok;
+assert(await authorize());
+await event(race.sid,{type:"route",workspace:"sales"});
+assert.equal(await authorize(),false);
+assert.equal((await one("select status from nurture_email_sends where id=$1",[slot])).status,"failed");
+assert.deepEqual(await trialStatus(race.sid),cancelled);
+assert.equal((await one("select count(*) n from weekly_suppressions where email='race@example.test'")).n,0);
+console.log("Free trial promotion, stale opt-in and pre-transport cancellation checks passed");
+}
+
 // Exercise the nightly report only inside this disposable in-memory database.
 await db.exec(`reset role;
 create table storage.objects(metadata jsonb);

@@ -1,3 +1,5 @@
+import { isPilot, pilotAddress } from "./pilot";
+import { timingSafeEqual } from "node:crypto";
 import "server-only";
 import { trialAvailable } from "./activation";
 import { readyUrl } from "./ready";
@@ -6,6 +8,11 @@ import { escapeHtml } from "@/lib/html";
 export function formChoice(request: Request, payload: object, rush = false) {
   const input = payload as Record<string, unknown>;
   const secret = process.env.INTAKE_PROXY_SECRET;
+  if (pilotAddress()) {
+    const token = request.headers.get("x-weekly-pilot-token") ?? "";
+    if (!isPilot(input.email) || !/^[a-f0-9]{64}$/.test(token) ||
+        !timingSafeEqual(Buffer.from(token), Buffer.from(process.env.WEEKLY_PILOT_TOKEN!))) return null;
+  }
   if (
     rush ||
     !trialAvailable() ||
@@ -30,9 +37,9 @@ export function formChoice(request: Request, payload: object, rush = false) {
   };
 }
 
-export async function receiptAction(docketId: string, email?: string | null) {
+export async function receiptAction(docketId: string, email?: string | null, authorizedPilot = false) {
   const url =
-    trialAvailable() && email ? await readyUrl(docketId, email) : null;
+    trialAvailable() && email && (!pilotAddress() || (authorizedPilot && isPilot(email))) ? await readyUrl(docketId, email) : null;
   return url
     ? {
         html:

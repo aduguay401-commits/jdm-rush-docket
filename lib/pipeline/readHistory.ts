@@ -1,3 +1,4 @@
+import { isPilot } from "../nurture/pilot";
 import "server-only";
 import { createServerClient } from "@/lib/supabase/server";
 import { clean, legacyHistory } from "./legacyHistory";
@@ -6,8 +7,8 @@ import { weeklyEnabled, type Campaign } from "../nurture/preferences";
 import { loadPremiumHistory } from "./weeklyHistoryServer";
 import { weeklyMessage } from "./weeklyHistory";
 
-async function weeklyHistory(db: DB, id: string) {
-  if (!weeklyEnabled()) return [];
+async function weeklyHistory(db: DB, id: string, email: string | null) {
+  if (!weeklyEnabled() && !isPilot(email)) return [];
   const result: TimelineMessage[] = [];
   for (let start = 0; ; ) {
     const { data, error, count } = await db.from("nurture_email_sends")
@@ -101,7 +102,7 @@ export async function readHistory(id: string) {
   const [legacy, archive, weekly, premium] = await Promise.allSettled([
     legacyHistory(db, id, row.customer_email?.trim() ?? "", name),
     Promise.all([imported(db, id, name), providerIds(db, id)]),
-    weeklyHistory(db, id),
+    weeklyHistory(db, id, row.customer_email),
     loadPremiumHistory(db, [id]),
   ]);
   const messages: TimelineMessage[] = [];
