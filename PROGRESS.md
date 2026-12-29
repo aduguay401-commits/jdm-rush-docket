@@ -1,5 +1,11 @@
 # Progress
 
+## 2026-12-28 — Production release with activation off
+
+- Website 215ea65 and Docket fecc5c3 deployed to their production domains. The relay was backed up, checked for idle state and restarted at 20ec6e3. All runtime Python files matched. No campaigns, charges, SMS or Marcus notifications were activated.
+- Applied nine release migrations after backup and restore verification. supabase/migrations/20261229005600_premium_period_path.sql pins the date helper to pg_catalog after an advisor warning. Checked 48 Winnipeg month ends, protected grants and post-deployment counts. The new warning cleared.
+- docs/weekly-completion.md and ISSUES.md record production status, release checks and outstanding activation decisions.
+
 ## 2026-12-28 — Post-reboot validation and matching corrections
 
 - lib/nurture/weekly.ts selects the original trial start and lib/premium/dispatch.ts uses that timestamp for matching. lib/nurture/weekly.test.ts and lib/premium/dispatch.test.ts pin the start date in fixtures and verify the dispatched search retains it.

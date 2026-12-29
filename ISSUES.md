@@ -1,5 +1,9 @@
 # Issues
 
+## 2026-12-28 — Deployed, activation pending
+
+Production approval and inventory verification are complete. The new billing date helper's mutable search path warning was resolved. Local Node and production PostgreSQL differ on the expected UTC offset in February 2028. PostgreSQL preserves Winnipeg wall time through all 48 month-end tests. Check the application and database timezone versions together before enabling billing. Earlier production preparation entries are historical. See docs/weekly-completion.md for outstanding activation decisions.
+
 ## 2026-12-28 — Search eligibility and overlap
 
 Resolved in the release candidate. Use the actual trial start for chronological tie breaks. Generic Toyota Hiace searches accept positively identified Van and Wagon labels. Keep body-specific searches strict. Unknown labels still hold the batch. Pending production approvals remain in docs/weekly-completion.md.
