@@ -219,3 +219,11 @@ it("limits weekly progress to the trial switch and labels an empty delivered sea
     vi.unstubAllEnvs();
   }
 });
+
+it("preserves original intake answers when staff refine the order", () => {
+  const result = map({budget_bracket:"Under $10,000",timeline:"Ready now",
+    lead_source_detail:{brief_version:"2",preferred_contact:"Phone call",best_contact_time:"5pm"}},
+    false,[event(1,{type:"edit",fields:{timeline:"Next month",target:"9000"}})]);
+  expect(result.order).toMatchObject({intake:{contact:"Phone call",when:"5pm",budget:"Under $10,000",timing:"Ready now"},
+    timeline:"Next month",target:"9000",max:""});
+});

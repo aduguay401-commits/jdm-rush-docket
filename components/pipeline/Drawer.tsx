@@ -9,6 +9,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { FormEvent, ReactNode } from "react";
+import { attentionBrief } from "@/lib/pipeline/brief";
 import { useTimeline } from "./useTimeline";
 import { emailPreview, type TimelineMessage } from "@/lib/pipeline/timeline";
 import { blocker } from "@/lib/pipeline/logic";
@@ -657,6 +658,7 @@ export default function Drawer({
 
   if (staleStatus !== null && status !== staleStatus) setStaleStatus(null);
 
+  const brief = order.attn ? attentionBrief(order) : null;
   const history = useTimeline(staff?.docketId, order.msgs);
   const incoming = history.messages.findLast(
     (m) =>
@@ -1182,14 +1184,16 @@ export default function Drawer({
                     ? "Saved in this tab (simulation)."
                     : "Edits stay in this tab until you reload."}
               </p>
-              {order.attn && (
+              {brief && (
                 <div className="flag">
                   <div>
                     <span className="tag attn">
                       <Icon name="alert" />
                       Needs Attention
                     </span>
-                    <span>{order.attn}</span>
+                    <strong>{brief.why}</strong>
+                    {brief.details.map(line => <span key={line}>{line}</span>)}
+                    {brief.next && <span className="briefNext"><b>Next step</b> · {brief.next}</span>}
                   </div>
                   <button
                     type="button"
@@ -1222,6 +1226,12 @@ export default function Drawer({
                 title="Customer information"
                 memory={initialMemory}
               >
+                {(order.intake?.contact || order.intake?.when) && (
+                  <div className="wide intakeFacts">
+                    {order.intake.contact && <span>Preferred contact <strong>{order.intake.contact}</strong></span>}
+                    {order.intake.when && <span>Best time <strong>{order.intake.when}</strong></span>}
+                  </div>
+                )}
                 <Field
                   order={order}
                   name="name"
@@ -1295,6 +1305,12 @@ export default function Drawer({
                 title="Budget & timeline"
                 memory={initialMemory}
               >
+                {(order.intake?.budget || order.intake?.timing) && (
+                  <div className="wide intakeFacts">
+                    {order.intake.budget && <span>Stated budget <strong>{order.intake.budget}</strong></span>}
+                    {order.intake.timing && <span>Original timeline <strong>{order.intake.timing}</strong></span>}
+                  </div>
+                )}
                 <Field
                   order={order}
                   name="target"

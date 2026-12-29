@@ -21,6 +21,7 @@ const signatures = [];
 const campaigns = [];
 const storedFiles = [];
 let privateFixture = false;
+let briefFixture = false;
 const photo = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
 const held = [];
 const wrongId = "640ee500-dfd2-458e-84f1-cb93fb892bbf";
@@ -143,6 +144,10 @@ const db = createServer(async (req, res) => {
     "/rest/v1/customers": [],
     "/rest/v1/dockets": [{
       id, created_at: created, status: "new", lead_source: qualification === "off" ? "find_my_jdm" : "exact_quote",
+      ...(briefFixture ? {
+        lead_source:"find_my_jdm", timeline:"Ready now", budget_bracket:"Under $10,000",
+        lead_source_detail:{brief_version:"2", preferred_contact:"Phone call", best_contact_time:"5pm"},
+      } : {}),
       ...(privateFixture ? {additional_notes:"ASNET internal"} : {}),
       customer_first_name: "Test", customer_last_name: "Buyer",
       destination_city:"Winnipeg",marketing_consent:trialsEnabled && trialState === "active",marketing_unsubscribe_token:wrongId,
@@ -201,7 +206,7 @@ try {
     assert.equal(await page.getByText("Manage agents").count(), user === "adam" ? 1 : 0);
     assert.equal(await page.getByText("Sign out").count(), 1);
     assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
-    assert.equal(await page.locator(".card").count(), qualification === "live" ? 0 : 1);
+    assert.equal(await page.locator(".card").count(), qualification === "live" && !briefFixture ? 0 : 1);
     assert.equal(await page.getByLabel("Viewing as").count(), 0);
     return page;
   }
@@ -749,6 +754,48 @@ try {
       assert.equal(restored.ready,false);
       assert.match(restored.attn,/Marcus/);
       console.log("Staff archive and returning customer ownership passed.");
+      await returningStaff.close();
+
+      // Replay a stored Find My JDM handover, like an existing untouched lead.
+      briefFixture = true;
+      for (const [user,width] of [["marcus",390],["adam",1280]]) {
+        events.length = 0;
+        events.push({
+          docket_id:id, revision:1, actor_role:"Relay", created_at:created,
+          baseline:{stage:0, reviewed:false, archived:null, rush:true},
+          action:{type:"qualification", origin:"intake", live:true, signal:"ready", promote:true,
+            facts:{intent:"Ready now (Find My JDM)", timing:"Ready now"},
+            reason:"Customer selected “Ready now” on Find My JDM. Ready to Buy · hand over to Adam."},
+        });
+        const page = await visit(user,width);
+        await change(page,page.locator(".card"));
+        if (width === 390) await page.locator('[data-tab="order"][role=tab]').click();
+        const flag = page.locator("#order .flag");
+        await flag.waitFor();
+        assert.match(await flag.innerText(), /call/i);
+        assert.match(await flag.innerText(), /5\s*(?::00)?\s*pm/i);
+        assert.match(await flag.innerText(), /Under \$10,000/);
+        await capture(page,"brief-" + width);
+        for (const key of ["cust","budget"]) {
+          const section = page.locator('details[data-s="' + key + '"]');
+          if (!await section.evaluate(el => el.open)) await section.locator("summary").click();
+          if (key === "cust") {
+            assert.match(await section.innerText(), /phone call/i);
+            assert.match(await section.innerText(), /5\s*(?::00)?\s*pm/i);
+          } else {
+            assert.match(await section.innerText(), /Under \$10,000/);
+            assert.equal(await section.locator('[data-field="timeline"]').inputValue(),"Ready now");
+            for (const field of ["target","max"])
+              assert.equal(await section.locator('[data-field="' + field + '"]').inputValue(),"");
+          }
+        }
+        assert(await page.locator("#order").evaluate(el => el.scrollWidth <= el.clientWidth));
+        await change(page,flag.getByRole("button",{name:"Mark resolved"}));
+        await flag.waitFor({state:"detached"});
+        await page.close();
+      }
+      briefFixture = false;
+      console.log("Ready handover, contact preference, budget, timeline and resolution passed on mobile and desktop.");
     }
     console.log(qualification + " workspace, role access, drawer routing and inbound handover passed.");
   }

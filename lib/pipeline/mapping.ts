@@ -1,3 +1,4 @@
+import { contactPreference } from "./brief";
 import { displayDestination } from "../importCalculator";
 import { isPilot } from "../nurture/pilot";
 import { weeklyMessage } from "./weeklyHistory";
@@ -16,7 +17,7 @@ export interface LegacyRow {
   customer_id?: string | null;
   is_paused?: boolean | null;
   lead_source?: string | null;
-  lead_source_detail?: { brief_version?: string; transmission?: string; desired_mileage?: string } | null;
+  lead_source_detail?: { brief_version?: string; preferred_contact?: string; best_contact_time?: string; transmission?: string; desired_mileage?: string } | null;
   selected_path?: string | null;
   quoteSent?: boolean;
   marketing_consent?: boolean;
@@ -122,6 +123,10 @@ function legacyOrder(row: LegacyRow, signed: boolean): { order: Order; review: s
       street: "",
       postal: "",
       unit: "",
+      intake: {
+        ...contactPreference(row.lead_source_detail?.preferred_contact, row.lead_source_detail?.best_contact_time),
+        budget, timing: value(row.timeline),
+      },
       target: "",
       max: "",
       timeline: value(row.timeline),

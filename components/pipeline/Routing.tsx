@@ -156,7 +156,7 @@ export function RoutingPanel({
       {!live && (
         <p className="mut">Observation only. This does not move the record.</p>
       )}
-      {routing.reason && <p>{routing.reason}</p>}
+      {routing.reason && routing.reason !== order.attn && !(live && ["ready", "human"].includes(routing.signal)) && <p>{routing.reason}</p>}
       <div className="tags">
         <RoutingTags order={order} />
       </div>

@@ -1,5 +1,13 @@
 # Progress
 
+## 2026-12-29 — Staff handover briefing
+
+- `lib/pipeline/mapping.ts` and `types.ts` keep submitted contact and timing preferences and budget ranges separate from editable order values. No backfill, financial commitment or appointment is created.
+- `lib/pipeline/brief.ts` builds the reason, relevant customer context and next step from recorded information. `alerts.ts` uses that briefing in staff notifications and withholds supplier references. No new delivery triggers.
+- `components/pipeline/Drawer.tsx`, `Routing.tsx` and `pipeline.css` show the briefing and original answers once in the relevant sections. Staff can resolve the flag as before.
+- `lib/pipeline/{brief,mapping,alerts}.test.ts` and `scripts/staff-pipeline.mjs` cover source privacy, accuracy, changing readiness, follow-up, staff edits and mobile/desktop layouts. Production build, type check, 747 tests and browser checks passed. Lint passed with 11 existing warnings.
+- Email verification and delivery failure handling are separate from this release.
+
 ## 2026-12-28 — Hosted pilot follow-up
 
 - The live quote delivered $27,706.79 and the three vehicle email reached the approved inbox. The website receipt rounded to $27,800 and the weekly flow displayed a calculator key. The website correction is separate.

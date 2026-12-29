@@ -2,6 +2,8 @@ import "server-only";
 
 import { sendEmail } from "@/lib/email";
 import { createServerClient } from "@/lib/supabase/server";
+import { attentionBrief } from "./brief";
+import { mentionsSource } from "./sourcePrivacy";
 import { routingMode } from "./leadRouting";
 import { alertPath } from "./alertsPath";
 import { readOrder } from "./store";
@@ -35,7 +37,7 @@ export async function alertStatuses(): Promise<Map<string, AlertStatus>> {
   }
 }
 
-const clean = (s?: string | null) => s?.replace(/\s+/g, " ").trim().slice(0, 140) ?? "";
+const clean = (s?: string | null) => s && !mentionsSource(s) ? s.replace(/\s+/g, " ").trim().slice(0, 240) : "";
 const escape = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
 function message(job: Claim, order: Order) {
@@ -45,11 +47,13 @@ function message(job: Claim, order: Order) {
   const to = job.recipient === "Marcus" ? process.env.MARCUS_EMAIL?.trim() : adam;
   if (!to || !/^[^\s,;<>@]+@[^\s,;<>@]+\.[^\s,;<>@]+$/.test(to)) throw new Error("Invalid staff mailbox");
   const subject = (job.returning_customer ? "Returning customer — " : "Ready to Buy — ") + (clean(order.vehicle) || "Customer handover");
+  const brief = attentionBrief(order);
   const lines = [
     [clean(order.name), clean(order.city), clean(order.province)].filter(Boolean).join(" · "),
     clean(order.max) && "Maximum landed budget (CAD) " + clean(order.max),
-    job.returning_customer ? "A customer you managed has written again." : clean(job.reason) || "The customer is ready to purchase.",
-    "Rush has stepped aside. Please follow up directly.",
+    clean(brief.why) || (job.returning_customer ? "A customer you managed has written again." : clean(job.reason) || "The customer is ready to purchase."),
+    ...brief.details.map(clean),
+    brief.next ? "Next step · " + brief.next : "Rush has stepped aside. Please follow up directly.",
   ].filter(Boolean);
   const signature = "Adam & the JDM Rush Team / " + support;
   return {

@@ -169,7 +169,12 @@ body:has(.pipeline){background:#000;touch-action:auto}
 .pipeline #order{overflow:auto;flex:1;padding:0 24px 24px;scrollbar-width:thin;scrollbar-color:#333 transparent}
 .pipeline #saved{padding:14px 0 10px}
 .pipeline .flag{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;background:var(--surface);border:1px solid var(--line);padding:10px 12px;margin-bottom:8px;font-size:13px}
-.pipeline .flag>div{flex:1 1 200px;display:grid;gap:2px}
+.pipeline .flag>div{flex:1 1 225px;min-width:0;display:grid;gap:6px;line-height:1.45;overflow-wrap:anywhere}
+.pipeline .flag .tag{justify-self:start}
+.pipeline .flag .briefNext{border-top:1px solid var(--line);padding-top:6px}
+.pipeline .briefNext b{color:var(--or2)}
+.pipeline .intakeFacts{display:flex;flex-wrap:wrap;gap:8px 22px;overflow-wrap:anywhere;color:var(--mut);font-size:13px}
+.pipeline .intakeFacts strong{display:block;color:#fff;margin-top:2px;font-weight:600}
 .pipeline #order .readiness{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;color:#fff;font-size:13px;font-weight:700}
 .pipeline #order .readiness select{width:172px;margin:0;font-weight:600}
 .pipeline details{border-top:1px solid var(--line)}

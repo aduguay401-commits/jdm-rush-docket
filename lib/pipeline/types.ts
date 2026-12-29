@@ -64,6 +64,7 @@ export interface WeeklyTrial {
 }
 
 export interface Order {
+  intake?: { contact: string; when: string; budget: string; timing: string };
   routing?: import("./routingState").Routing;
   weekly?: { trial?: WeeklyTrial | null; subscribed: boolean; search: import("../nurture/weeklyTypes").Search | null };
   purchases?: boolean;

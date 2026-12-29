@@ -134,3 +134,14 @@ it("emails a returning customer alert only to Marcus and checks login ownership"
   mocks.actor.mockResolvedValue({role:"Marcus"});
   await expect(open()).rejects.toThrow("/agent/pipeline?focus="+id);
 });
+
+it("briefs Adam on the actual contact preference without disclosing private sources",async()=>{
+  mocks.read.mockResolvedValue({...order,attn:"Ready now",phone:"+12045550101",
+    intake:{contact:"Phone call",when:"5pm <local>",budget:"Under $10,000"},
+    routing:{signal:"ready",reason:"Ready now"},msgs:[{dir:"in",text:"ASNET details"}]});
+  expect(await dispatchAlerts()).toMatchObject({sent:1});
+  const mail=mocks.send.mock.calls[0][0];
+  expect(mail.text).toMatch(/Under \$10,000[\s\S]*Phone call[\s\S]*5pm[\s\S]*Call the customer/);
+  expect(mail.html).toContain("&lt;local&gt;");
+  expect(mail.text+mail.html).not.toContain("ASNET");
+});
