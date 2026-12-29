@@ -10,7 +10,7 @@ type PatchPayload = {
 };
 
 // Agent-side docket mutations. The admin PATCH route restricts agents to
-// research_draft / vehicle_description, so archive + pin need their own authed
+// vehicle_description, so archive + pin need their own authed
 // path. MANUAL ONLY — nothing here ever runs without an explicit agent click.
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
   if (!(await requireAdminOrAgent())) {

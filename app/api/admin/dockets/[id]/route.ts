@@ -8,7 +8,6 @@ type PatchPayload = {
   lost_reason?: string | null;
   is_archived?: boolean | null;
   archived_at?: string | null;
-  research_draft?: Record<string, unknown> | null;
   vehicle_description?: string | null;
 };
 
@@ -28,7 +27,7 @@ export async function PATCH(
     const payload = (await request.json()) as PatchPayload;
     const payloadKeys = Object.keys(payload);
 
-    if (auth.role === "agent" && !payloadKeys.every((key) => key === "research_draft" || key === "vehicle_description")) {
+    if (auth.role === "agent" && !payloadKeys.every((key) => key === "vehicle_description")) {
       return Response.json({ success: false, error: "Unauthorized" }, { status: 401 });
     }
 
@@ -72,10 +71,6 @@ export async function PATCH(
 
     if (Object.prototype.hasOwnProperty.call(payload, "archived_at")) {
       updates.archived_at = payload.archived_at;
-    }
-
-    if (Object.prototype.hasOwnProperty.call(payload, "research_draft")) {
-      updates.research_draft = payload.research_draft;
     }
 
     if (Object.prototype.hasOwnProperty.call(payload, "vehicle_description")) {

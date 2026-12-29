@@ -3,7 +3,7 @@ import { EmptyState, PageShell, StatusPill } from "@/app/account/_components/gar
 import {
   formatShortDate,
   getCustomerPortalContext,
-  getResearchData,
+  getDealerVehicles,
   getShipmentForCustomer,
   getVehicleLabel,
 } from "@/lib/customer/dashboard";
@@ -32,11 +32,11 @@ export default async function VehicleInfoPage({ params }: { params: Promise<{ id
   });
   const docket = context.selectedDocket!;
   const vehicle = getVehicleLabel(docket);
-  const research = await getResearchData(docket.id);
+  const dealerOptions = await getDealerVehicles(docket.id);
   const shipment = await getShipmentForCustomer(docket.id);
   const selectedOption =
-    research.dealerOptions.find((option) => option.option_number === (docket.chosen_dealer_index ?? docket.selected_private_dealer_option)) ??
-    research.dealerOptions[0] ??
+    dealerOptions.find((option) => option.option_number === (docket.chosen_dealer_index ?? docket.selected_private_dealer_option)) ??
+    dealerOptions[0] ??
     null;
   const photos = photoUrls(selectedOption?.photos);
 
@@ -60,7 +60,7 @@ export default async function VehicleInfoPage({ params }: { params: Promise<{ id
             <StatusPill tone="accent">Real docket data</StatusPill>
             <h2 className="mt-3 text-[24px] font-black leading-tight text-white">{vehicle}</h2>
             <p className="mt-2 text-[13px] leading-relaxed text-white/40">
-              Details below come from the current docket and sourced research records. Missing values are left blank rather than inferred.
+              These details reflect the vehicle information currently on file.
             </p>
           </section>
 

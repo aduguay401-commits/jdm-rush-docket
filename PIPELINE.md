@@ -204,3 +204,9 @@ The composer uses recorded inbound WhatsApp traffic on the current number, never
 After applying 20261229143400_mailbox_bounces.sql, enable MAILBOX_BOUNCES_ENABLED=true on Docket and deploy before enabling the matching relay flag. The authenticated pipeline route accepts mailboxBounce reports only from the relay. The relay validates Google delivery notices against Sent mail. A missing mailbox temporarily blocks that normalized address across dockets and leaves inbound history and marketing preferences intact. The database stores only hashes and timestamps. Reports expire after 30 days and the daily housekeeping job removes expired rows. A saved correction rechecks the new address immediately. Never treat a send acknowledgement as proof of receipt.
 
 To disable the checks, turn off the relay flag and the Docket flag and restart or redeploy the respective service. No history rewrite is needed. Run scripts/mailbox-bounces.mjs with the PGlite test dependency and scripts/staff-pipeline.mjs against an isolated fixture build.
+
+## Retired customer links
+
+Run `node scripts/retired-links.mjs` after an isolated production build. Run `node scripts/staff-pipeline.mjs` to check the Garage, staff history, direct communication and current purchase approvals with fixtures.
+
+Deploy the retirement handlers first. Verify HTTP 410 on /questions and /report with synthetic tokens. Then apply `20261229145500_retire_portal_links.sql` once and confirm both token counts are zero and both defaults are absent. Revocation is permanent. Keep the retirement handlers in any rollback. The staff timeline reads archived rows using staff access. Keep private dealer vehicle details available for purchased imports.

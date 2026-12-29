@@ -375,7 +375,7 @@ export async function POST(request: Request) {
     const { data: docket, error: insertError } = await supabase
       .from('dockets')
       .insert(docketInsert)
-      .select('id, questions_url_token')
+      .select('id')
       .single()
 
     if (insertError || !docket) {

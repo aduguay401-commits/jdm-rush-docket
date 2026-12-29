@@ -32,10 +32,10 @@ import { POST as research } from "./research/[id]/route";
 import { POST as saveWork, GET as readWork } from './work/route'
 import { POST as saveTotals, GET as readTotals } from '../admin/deal-totals/route'
 
-const routes = [
+const routes: { name: string; post: (request: Request) => Promise<Response> }[] = [
   { name: "proceed", post: proceed },
   { name: "send-questions", post: sendQuestions },
-  { name: "research", post: (request: Request) => research(request, { params: Promise.resolve({ id: "fixture-docket" }) }) },
+  { name: "research", post: research },
 ];
 
 beforeEach(() => {
@@ -97,75 +97,21 @@ for (const route of routes) {
       }
     });
 
-    it.each(["admin", "agent"])("allows %s through validation to a safe mocked docket lookup", async (role) => {
-      boundary.getUser.mockResolvedValue({ data: { user: { id: "fixture-user" } }, error: null });
-      boundary.profile.mockResolvedValue({ data: { role }, error: null });
-      const query = {
-        select: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
-      };
-      const from = vi.fn().mockReturnValue(query);
-      boundary.service.mockReturnValue({ from });
-      const request = new Request("http://localhost/fixture", {
-        method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ docketId: "fixture-docket", questions: ["Which colour?"],
-          overallNotes: "Fixture research", privateDealerOptions: [
-            { optionNumber: 1, year: "2000", make: "Toyota", model: "Supra", dealerPriceJpy: 1000000 },
-          ],
-        }),
-      });
+    it.each(["admin", "agent"])("returns 410 for %s without reading the request or contacting customers", async (role) => {
+      asStaff(role);
+      const request = new Request("http://localhost/fixture", { method: "POST", body: "not JSON" });
       const response = await route.post(request);
-      expect(response.status).toBe(route.name === "research" ? 400 : 404);
-      expect(await response.json()).toEqual(expect.objectContaining({
-        success: false, error: route.name === "research" ? "Docket not found." : "Docket not found",
-      }));
-      expect(request.bodyUsed).toBe(true);
-      expect(from).toHaveBeenCalledWith("dockets");
-      expect(query.eq).toHaveBeenCalledWith("id", "fixture-docket");
-      expect(query.maybeSingle).toHaveBeenCalledOnce();
+      expect(response.status).toBe(410);
+      expect(await response.json()).toMatchObject({ success: false });
+      expect(request.bodyUsed).toBe(false);
+      expect(boundary.service).not.toHaveBeenCalled();
       expect(boundary.sendEmail).not.toHaveBeenCalled();
       expect(boundary.sendSMS).not.toHaveBeenCalled();
       expect(boundary.exchange).not.toHaveBeenCalled();
       expect(fetch).not.toHaveBeenCalled();
     });
-
-    it.each(["admin", "agent"])("preserves malformed-body rejection for %s", async (role) => {
-      boundary.getUser.mockResolvedValue({ data: { user: { id: "fixture-user" } }, error: null });
-      boundary.profile.mockResolvedValue({ data: { role }, error: null });
-      const response = await route.post(new Request("http://localhost/fixture", {
-        method: "POST", headers: { "content-type": "application/json" }, body: "not JSON",
-      }));
-      expect(response.status).toBe(400);
-      expect(boundary.service).not.toHaveBeenCalled();
-    });
   });
 }
-
-it.each(["admin", "agent"])("allows %s to proceed using mocked writes and email", async (role) => {
-  boundary.getUser.mockResolvedValue({ data: { user: { id: "fixture-user" } }, error: null });
-  boundary.profile.mockResolvedValue({ data: { role }, error: null });
-  vi.stubEnv("FROM_EMAIL", "sender@example.invalid");
-  vi.stubEnv("ADMIN_EMAIL", "admin@example.invalid");
-  vi.stubEnv("DEV_MODE", "true");
-  const query = {
-    select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(),
-    update: vi.fn().mockReturnThis(), insert: vi.fn().mockResolvedValue({ error: null }),
-    maybeSingle: vi.fn().mockResolvedValue({ data: { id: "fixture-docket", status: "new" }, error: null }),
-    error: null,
-  };
-  boundary.service.mockReturnValue({ from: vi.fn().mockReturnValue(query) });
-  boundary.sendEmail.mockResolvedValue({ error: null });
-  const response = await proceed(new Request("http://localhost/fixture", {
-    method: "POST", body: JSON.stringify({ docketId: "fixture-docket" }),
-  }));
-  expect(response.status).toBe(200);
-  expect(await response.json()).toEqual({ success: true });
-  expect(query.update).toHaveBeenCalledWith({ status: "research_in_progress" });
-  expect(query.insert).toHaveBeenCalledWith(expect.objectContaining({ new_status: "research_in_progress" }));
-  expect(boundary.sendEmail).toHaveBeenCalledWith(expect.objectContaining({ to: "admin@example.invalid" }));
-  expect(fetch).not.toHaveBeenCalled();
-});
 
 const owner='11111111-1111-1111-1111-111111111111'
 const record='22222222-2222-2222-2222-222222222222'

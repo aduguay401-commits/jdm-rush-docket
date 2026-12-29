@@ -2,6 +2,15 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 export async function middleware(request: NextRequest) {
+  // Old links must never load customer data, even for signed-in visitors.
+  const path = request.nextUrl.pathname;
+  if (/^\/(?:report|questions|api\/customer\/(?:report|questions|approve)|api\/cron\/follow-up|api\/admin\/remind|api\/agent\/rollback-research)(?:\/|$)/i.test(path)
+      || /^\/agent\/docket\/[^/]+\/preview(?:\/|$)/i.test(path)) {
+    const headers = { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex", "Referrer-Policy": "no-referrer" };
+    return path.startsWith("/api/")
+      ? NextResponse.json({ error: "This link has been retired." }, { status: 410, headers })
+      : new NextResponse("This link has been retired. Please reply to your JDM Rush email or contact support@jdmrushimports.ca.", { status: 410, headers });
+  }
   let supabaseResponse = NextResponse.next({
     request,
   });
@@ -33,10 +42,9 @@ export async function middleware(request: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser();
 
   // Retired service-role handlers can bypass database read policies.
-  const path = request.nextUrl.pathname;
   const legacyApi = (path.startsWith("/api/agent/") &&
     path !== "/api/agent/pipeline" && !path.startsWith("/api/agent/pipeline/")) ||
-    /^\/api\/admin\/(?:dockets|remind)\//.test(path);
+    /^\/api\/admin\/dockets\//.test(path);
   const legacyPage = path.startsWith("/agent/docket/") || path.startsWith("/admin/dockets/");
   if (user && process.env.DOCKET_PIPELINE_ENABLED === "true" && (legacyApi || legacyPage)) {
     const { data } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();

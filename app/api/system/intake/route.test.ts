@@ -80,7 +80,7 @@ beforeEach(() => {
   mocks.sendWhatsAppNotification.mockResolvedValue(undefined);
   mocks.insertEmailLog.mockResolvedValue({ error: null });
   mocks.insertDocket.mockReturnValue({
-    select: () => ({ single: async () => ({ data: { id: docketId, questions_url_token: 'test-token' }, error: null }) }),
+    select: () => ({ single: async () => ({ data: { id: docketId }, error: null }) }),
   });
   mocks.createServerClient.mockReturnValue({
     rpc: async (name:string) => ({data:name==="can_offer_free_trial"}),

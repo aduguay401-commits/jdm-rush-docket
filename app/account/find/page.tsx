@@ -1,6 +1,6 @@
-import Link from "next/link";
+import { GarageContact } from "../_components/garage-contact";
 import { AccountHeader } from "@/app/account/_components/header";
-import { EmptyState, PageShell, StatusPill } from "@/app/account/_components/garage-ui";
+import { EmptyState, PageShell } from "@/app/account/_components/garage-ui";
 import {
   formatShortDate,
   getCustomerPortalContext,
@@ -8,36 +8,13 @@ import {
   type CustomerDocket,
 } from "@/lib/customer/dashboard";
 
-function ReportCard({ docket }: { docket: CustomerDocket }) {
+function SearchCard({ docket }: { docket: CustomerDocket }) {
   const vehicle = getVehicleLabel(docket);
-  const reportHref = docket.report_url_token ? `/report/${encodeURIComponent(docket.report_url_token)}` : null;
 
   return (
     <article className="border border-white/[0.08] bg-black p-5">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[10px] font-black uppercase tracking-[0.12em] text-[#E55125]">
-            {formatShortDate(docket.created_at) ?? "Search"}
-          </p>
-          <h2 className="mt-2 text-[18px] font-black leading-tight text-white">{vehicle}</h2>
-          <p className="mt-2 text-[12px] leading-relaxed text-white/40">
-            {reportHref ? "Your research report is ready." : "Your sourcing team is preparing the research report."}
-          </p>
-        </div>
-        <StatusPill tone={reportHref ? "good" : "muted"}>{reportHref ? "Report ready" : "In progress"}</StatusPill>
-      </div>
-
-      <div className="mt-5 flex flex-col gap-3 sm:flex-row">
-        {reportHref ? (
-          <Link href={reportHref} className="inline-flex min-h-12 items-center justify-center bg-[#E55125] px-5 text-[13px] font-black uppercase text-white transition hover:brightness-110">
-            View Report
-          </Link>
-        ) : (
-          <button type="button" disabled className="inline-flex min-h-12 items-center justify-center border border-white/[0.08] px-5 text-[13px] font-black uppercase text-white/20">
-            Report Pending
-          </button>
-        )}
-      </div>
+      <p className="text-sm text-white/75">{formatShortDate(docket.created_at) ?? "Search"}</p>
+      <h2 className="mt-2 break-words text-[18px] font-black leading-tight text-white">{vehicle}</h2>
     </article>
   );
 }
@@ -58,10 +35,11 @@ export default async function FindMyJdmPage() {
       <PageShell>
         <div className="grid gap-4">
           {context.dockets.length > 0 ? (
-            context.dockets.map((docket) => <ReportCard key={docket.id} docket={docket} />)
+            context.dockets.map((docket) => <SearchCard key={docket.id} docket={docket} />)
           ) : (
-            <EmptyState title="No searches yet" body="Your JDM Rush searches and research reports will appear here once a docket is connected to your account." />
+            <EmptyState title="No searches yet" body="Your vehicle searches will appear here once they are linked to your account." />
           )}
+          <GarageContact />
         </div>
       </PageShell>
     </div>

@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-29 — Legacy customer link retirement
+
+- `app/account`, `lib/customer`, `app/admin`, `app/agent` and `lib/admin` remove portal conversations, report screens and creation controls. `lib/pipeline/legacyHistory.ts` keeps archived questions visible to staff.
+- `app/api`, `middleware.ts`, `lib/urls.ts` and `vercel.json` retire report and Q&A links, approval handlers, reminder delivery and token issuance. Removed unused report email, deposit and legacy scheduler helpers.
+- `supabase/migrations/20261229145500_retire_portal_links.sql` revokes both old tokens and removes obsolete Garage permissions while preserving historical rows. Current purchase decisions and agreements remain separate.
+- Implementation complete. Verified lint, type check, production build, 720 unit tests, fixture migration replay, `scripts/retired-links.mjs` and `scripts/staff-pipeline.mjs`. See README and PIPELINE for rollout.
+
 ## 2026-12-29 — Channel visibility and delivery reliability
 
 - `components/pipeline/{Drawer,Board,useTimeline,pipeline.css}` and `lib/pipeline/{channels,brief,logic,readHistory,types}.ts` show contact availability, authorized SMS replies, phone actions, verified failures and an explanation before sending. The customer controls the WhatsApp reply window.

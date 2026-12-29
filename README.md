@@ -6,9 +6,9 @@ The optional free trial is disabled by default. See [trial setup and tests](PIPE
 
 ## My JDM Garage
 
-Customers sign in at `/account` for searches, vehicle reports, agreements, invoices, documents and tracking. Email and WhatsApp handle general inquiries. The authenticated `/account/messages?docket=…` route preserves past website questions and answers for existing links. It has no composer. Stale posts to `/api/customer/messages` return HTTP 410 without writing. Existing token-based questions and report actions remain available.
+Customers sign in at `/account` for searches, vehicle details, agreements, invoices, documents and tracking. Customers can reply directly by email, WhatsApp or supported SMS. Staff can read archived website questions and answers in the sales timeline. Old Garage message bookmarks redirect to Find My JDM.
 
-Intake and quote receipts omit account prompts and questionnaires. Staff can explicitly request answers. Reminder links require a pending question and a matching status. For the isolated browser checks in PIPELINE.md, `scripts/staff-pipeline.mjs` also tests the Garage on mobile and desktop.
+Legacy Q&A, vehicle reports, report approvals and reminder links are retired. See [retirement and validation](PIPELINE.md#retired-customer-links).
 
 See the [sales pipeline development preview](PIPELINE.md) for local setup, browser checks and the rollout plan.
 

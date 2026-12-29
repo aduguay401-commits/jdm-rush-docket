@@ -124,7 +124,7 @@ describe("staff drawer history", () => {
       "JDM Rush Imports",
     ]);
     expect(
-      result.every((m) => m.source === "Website Q&A" && m.channel === null),
+      result.every((m) => m.source === "Customer portal · archived" && m.channel === null),
     ).toBe(true);
     expect(new Set(result.map((m) => m.messageId)).size).toBe(4);
   });

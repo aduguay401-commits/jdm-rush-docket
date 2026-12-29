@@ -29,7 +29,6 @@ import {
 } from "@/lib/dockets/leadSource";
 import type { LeadView } from "@/lib/dockets/leadSource";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
-import { getCustomerHomeBaseUrl, getCustomerReportUrl } from "@/lib/urls";
 
 type Props = {
   initialDockets: NormalizedAdminDocket[];
@@ -191,12 +190,6 @@ function renderDetailValue(value: string | null | undefined, options?: { preserv
   return <span className={options?.preserveWhitespace ? "whitespace-pre-wrap text-white/85" : "text-white/85"}>{displayValue}</span>;
 }
 
-function getLastReminder(docket: NormalizedAdminDocket) {
-  return docket.email_log
-    .filter((entry) => entry.email_type === "manual_reminder" && entry.sent_at)
-    .sort((a, b) => new Date(b.sent_at ?? 0).getTime() - new Date(a.sent_at ?? 0).getTime())[0] ?? null;
-}
-
 function LeadOriginBadge({ docket }: { docket: Pick<NormalizedAdminDocket, "customer_id" | "lead_source"> }) {
   return (
     <span className="inline-flex h-6 items-center whitespace-nowrap rounded-full border border-[#E55125]/35 bg-[#E55125]/10 px-2.5 text-[11px] font-semibold uppercase tracking-wide text-[#f47a55]">
@@ -265,7 +258,6 @@ export default function AdminDashboardClient({ initialDockets }: Props) {
   const [showArchived, setShowArchived] = useState(false);
 
   const [selectedDocketId, setSelectedDocketId] = useState<string | null>(null);
-  const [sendingReminderId, setSendingReminderId] = useState<string | null>(null);
   const [activeDrawerTab, setActiveDrawerTab] = useState<DrawerTab>("activity");
   const [isCustomerCommunicationExpanded, setIsCustomerCommunicationExpanded] = useState(false);
   const [adminNotesDraft, setAdminNotesDraft] = useState("");
@@ -279,14 +271,6 @@ export default function AdminDashboardClient({ initialDockets }: Props) {
     () => dockets.find((docket) => docket.id === selectedDocketId) ?? null,
     [dockets, selectedDocketId]
   );
-
-  const lastReminder = useMemo(() => {
-    if (!selectedDocket) {
-      return null;
-    }
-
-    return getLastReminder(selectedDocket);
-  }, [selectedDocket]);
 
   useEffect(() => {
     function onEscape(event: KeyboardEvent) {
@@ -422,26 +406,6 @@ export default function AdminDashboardClient({ initialDockets }: Props) {
     } catch (updateError) {
       setError(updateError instanceof Error ? updateError.message : "Failed to unarchive docket");
     }
-  }
-
-  async function handleSendReminder(id: string) {
-    setSendingReminderId(id);
-    setError(null);
-
-    try {
-      const response = await fetch(`/api/admin/remind/${id}`, { method: "POST" });
-      const result = (await response.json()) as { success: boolean; error?: string };
-
-      if (!response.ok || !result.success) {
-        throw new Error(result.error ?? "Failed to send reminder");
-      }
-
-      await refreshDockets();
-    } catch (sendError) {
-      setError(sendError instanceof Error ? sendError.message : "Failed to send reminder");
-    }
-
-    setSendingReminderId(null);
   }
 
   async function markCustomerQuestionsAsRead(docketId: string) {
@@ -791,9 +755,6 @@ export default function AdminDashboardClient({ initialDockets }: Props) {
             const unreadCustomerQuestionsCount = selectedDocket.customer_questions.filter(
               (question) => question.read_at === null
             ).length;
-            const customerHomeBaseLink = selectedDocket.questions_url_token
-              ? getCustomerHomeBaseUrl(selectedDocket.questions_url_token)
-              : null;
             const conversationLink = `/admin/conversation/${selectedDocket.id}`;
 
             return (
@@ -848,17 +809,6 @@ export default function AdminDashboardClient({ initialDockets }: Props) {
                         </div>
                       </section>
                       <div className="flex flex-wrap items-center gap-2 pt-2">
-                        {selectedDocket.report_url_token ? (
-                          <a
-                            className="inline-flex items-center gap-1 rounded-md border border-white/15 px-3 py-1.5 text-sm text-white/80 transition hover:border-[#E55125] hover:text-[#E55125]"
-                            href={getCustomerReportUrl(selectedDocket.report_url_token)}
-                            rel="noreferrer"
-                            target="_blank"
-                          >
-                            <span aria-hidden="true">📄</span>
-                            View Report
-                          </a>
-                        ) : null}
                         {conversationLink ? (
                           <a
                             className="inline-flex items-center gap-1 rounded-md border border-white/15 px-3 py-1.5 text-sm text-white/80 transition hover:border-[#E55125] hover:text-[#E55125]"
@@ -870,40 +820,11 @@ export default function AdminDashboardClient({ initialDockets }: Props) {
                             View Conversation
                           </a>
                         ) : null}
-                        <button
-                          className="inline-flex items-center rounded-md border border-[#E55125]/70 px-3 py-1.5 text-sm text-[#E55125] transition hover:bg-[#E55125]/10 disabled:cursor-not-allowed disabled:opacity-60"
-                          disabled={sendingReminderId === selectedDocket.id}
-                          onClick={() => void handleSendReminder(selectedDocket.id)}
-                          type="button"
-                        >
-                          {sendingReminderId === selectedDocket.id ? "Sending..." : "Send Reminder"}
-                        </button>
                         <CustomerInfoEditor
                           docket={selectedDocket}
                           onSaved={(updatedFields) => updateDocketCustomerInfo(selectedDocket.id, updatedFields)}
                         />
                       </div>
-                      {customerHomeBaseLink ? (
-                        <div className="pt-2 text-xs leading-5">
-                          <p className="text-white/80">
-                            <span className="text-white/55">Customer Home Base: </span>
-                            <a
-                              className="text-[#E55125] underline underline-offset-2 transition hover:text-[#f47a55]"
-                              href={customerHomeBaseLink}
-                              rel="noreferrer"
-                              target="_blank"
-                            >
-                              {customerHomeBaseLink}
-                            </a>
-                          </p>
-                          <p className="text-white/45">The customer&apos;s bookmark-able project page</p>
-                        </div>
-                      ) : null}
-                      {lastReminder?.sent_at ? (
-                        <p className="pt-1 text-xs text-white/45">
-                          Last reminder: {formatDate(lastReminder.sent_at)} · {formatRelativeTime(lastReminder.sent_at)}
-                        </p>
-                      ) : null}
                     </div>
                     <button
                       className="shrink-0 rounded-md border border-white/20 px-2 py-1 text-sm hover:bg-white/10"
@@ -975,7 +896,7 @@ export default function AdminDashboardClient({ initialDockets }: Props) {
                             <CustomerCommunicationTimeline
                               customerQuestions={selectedDocket.customer_questions}
                               marcusQuestions={selectedDocket.marcus_questions}
-                              readOnly={false}
+                              readOnly
                             />
                           </div>
                         ) : null}

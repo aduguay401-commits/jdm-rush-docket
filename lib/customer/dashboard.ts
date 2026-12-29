@@ -23,8 +23,6 @@ export type CustomerDocket = {
   approved_at?: string | null;
   agreement_signed: boolean | null;
   deposit_paid: boolean | null;
-  report_url_token: string | null;
-  questions_url_token: string | null;
 };
 
 type UserMetadata = {
@@ -34,66 +32,13 @@ type UserMetadata = {
   name?: unknown;
 };
 
-export type PrivateDealerOption = {
-  id: string;
+type DealerVehicle = {
   option_number: number | null;
-  year: string | null;
-  make: string | null;
-  model: string | null;
   grade: string | null;
   mileage: string | null;
   colour: string | null;
   transmission: string | null;
-  trim: string | null;
-  dealer_price_jpy: number | null;
-  dealer_price_cad: number | null;
   photos: unknown;
-  sales_sheet_url: string | null;
-  marcus_notes: string | null;
-  total_delivered_cad: number | null;
-};
-
-export type AuctionResearch = {
-  id: string;
-  created_at: string | null;
-  hammer_price_low_jpy: number | null;
-  hammer_price_high_jpy: number | null;
-  recommended_max_bid_jpy: number | null;
-  sales_history_notes: string | null;
-  auction_listings: unknown;
-};
-
-export type AuctionEstimate = {
-  id: string;
-  created_at: string | null;
-  midpoint_hammer_jpy: number | null;
-  midpoint_hammer_cad: number | null;
-  total_delivered_estimate_cad: number | null;
-};
-
-export type MarcusQuestion = {
-  id: string;
-  created_at: string | null;
-  question_text: string | null;
-  answer_text: string | null;
-  answered_at: string | null;
-};
-
-export type CustomerQuestion = {
-  id: string;
-  created_at: string | null;
-  question_text: string | null;
-  answer_text: string | null;
-  answered_at: string | null;
-};
-
-export type CustomerMessage = {
-  id: string;
-  from: "JDM Rush" | "You";
-  sender: string;
-  time: string;
-  timestamp: string;
-  text: string;
 };
 
 export type CustomerPortalContext = {
@@ -123,8 +68,6 @@ const DOCKET_SELECT = [
   "approved_at",
   "agreement_signed",
   "deposit_paid",
-  "report_url_token",
-  "questions_url_token",
 ].join(", ");
 
 function metadataString(value: unknown) {
@@ -265,20 +208,11 @@ export function getCardStatus(docket: CustomerDocket): {
     };
   }
 
-  if (docket.status === "report_sent") {
-    return {
-      statusLabel: "Report ready — action needed",
-      statusColor: "orange",
-      activeSection: 1,
-      progressLabel: "Research stage",
-    };
-  }
-
   return {
-    statusLabel: "Research in progress",
+    statusLabel: "Search submitted",
     statusColor: "amber",
     activeSection: 1,
-    progressLabel: "Research stage",
+    progressLabel: "Vehicle search",
   };
 }
 
@@ -294,47 +228,16 @@ export function formatShortDate(value: string | null | undefined) {
   }).format(date);
 }
 
-export function formatMessageTime(value: string | null | undefined) {
-  const short = formatShortDate(value);
-  return short ? short.replace(/, \d{4}$/, "") : "Today";
-}
-
-export async function getResearchData(docketId: string) {
+export async function getDealerVehicles(docketId: string) {
   const supabase = await createServerAuthClient();
-  const [{ data: dealerOptions, error: dealerError }, { data: auctionResearch, error: researchError }, { data: auctionEstimate, error: estimateError }] =
-    await Promise.all([
-      supabase
-        .from("private_dealer_options")
-        .select("id, option_number, year, make, model, grade, mileage, colour, transmission, trim, dealer_price_jpy, dealer_price_cad, photos, sales_sheet_url, marcus_notes, total_delivered_cad")
-        .eq("docket_id", docketId)
-        .order("option_number", { ascending: true })
-        .returns<PrivateDealerOption[]>(),
-      supabase
-        .from("auction_research")
-        .select("id, created_at, hammer_price_low_jpy, hammer_price_high_jpy, recommended_max_bid_jpy, sales_history_notes, auction_listings")
-        .eq("docket_id", docketId)
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle<AuctionResearch>(),
-      supabase
-        .from("auction_estimate")
-        .select("id, created_at, midpoint_hammer_jpy, midpoint_hammer_cad, total_delivered_estimate_cad")
-        .eq("docket_id", docketId)
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle<AuctionEstimate>(),
-    ]);
-
-  const error = dealerError ?? researchError ?? estimateError;
-  if (error) {
-    throw new Error(error.message);
-  }
-
-  return {
-    dealerOptions: dealerOptions ?? [],
-    auctionResearch: auctionResearch ?? null,
-    auctionEstimate: auctionEstimate ?? null,
-  };
+  const { data, error } = await supabase
+    .from("private_dealer_options")
+    .select("option_number, grade, mileage, colour, transmission, photos")
+    .eq("docket_id", docketId)
+    .order("option_number", { ascending: true })
+    .returns<DealerVehicle[]>();
+  if (error) throw new Error(error.message);
+  return data ?? [];
 }
 
 export async function getAgreementSentAt(docketId: string) {
@@ -354,82 +257,6 @@ export async function getAgreementSentAt(docketId: string) {
   }
 
   return data?.agreement_sent_at ?? null;
-}
-
-export async function getMessageThread(docketId: string) {
-  const supabase = await createServerAuthClient();
-  const [{ data: marcusQuestions, error: marcusError }, { data: customerQuestions, error: customerError }] =
-    await Promise.all([
-      supabase
-        .from("marcus_questions")
-        .select("id, created_at, question_text, answer_text, answered_at")
-        .eq("docket_id", docketId)
-        .order("created_at", { ascending: true })
-        .returns<MarcusQuestion[]>(),
-      supabase
-        .from("customer_questions")
-        .select("id, created_at, question_text, answer_text, answered_at")
-        .eq("docket_id", docketId)
-        .order("created_at", { ascending: true })
-        .returns<CustomerQuestion[]>(),
-    ]);
-
-  const error = marcusError ?? customerError;
-  if (error) {
-    throw new Error(error.message);
-  }
-
-  const messages: CustomerMessage[] = [];
-
-  for (const question of marcusQuestions ?? []) {
-    if (question.question_text?.trim()) {
-      messages.push({
-        id: `marcus-question-${question.id}`,
-        from: "JDM Rush",
-        sender: "Marcus",
-        time: formatMessageTime(question.created_at),
-        timestamp: question.created_at ?? new Date(0).toISOString(),
-        text: question.question_text.trim(),
-      });
-    }
-
-    if (question.answer_text?.trim()) {
-      messages.push({
-        id: `marcus-answer-${question.id}`,
-        from: "You",
-        sender: "You",
-        time: formatMessageTime(question.answered_at ?? question.created_at),
-        timestamp: question.answered_at ?? question.created_at ?? new Date(0).toISOString(),
-        text: question.answer_text.trim(),
-      });
-    }
-  }
-
-  for (const question of customerQuestions ?? []) {
-    if (question.question_text?.trim()) {
-      messages.push({
-        id: `customer-question-${question.id}`,
-        from: "You",
-        sender: "You",
-        time: formatMessageTime(question.created_at),
-        timestamp: question.created_at ?? new Date(0).toISOString(),
-        text: question.question_text.trim(),
-      });
-    }
-
-    if (question.answer_text?.trim()) {
-      messages.push({
-        id: `customer-answer-${question.id}`,
-        from: "JDM Rush",
-        sender: "Marcus",
-        time: formatMessageTime(question.answered_at ?? question.created_at),
-        timestamp: question.answered_at ?? question.created_at ?? new Date(0).toISOString(),
-        text: question.answer_text.trim(),
-      });
-    }
-  }
-
-  return messages.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
 }
 
 export type CustomerInvoice = {

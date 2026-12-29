@@ -101,17 +101,11 @@ export type AdminDocket = {
   lost_reason: string | null;
   is_archived: boolean | null;
   archived_at: string | null;
-  report_url_token: string | null;
-  questions_url_token: string | null;
   unreadCount?: number | null;
   marcus_questions_count: CountRelation[] | null;
   customer_questions_count: CountRelation[] | null;
-  email_log_count: CountRelation[] | null;
   marcus_questions: MarcusQuestionItem[] | null;
   customer_questions: CustomerQuestionItem[] | null;
-  auction_research: Record<string, unknown>[] | null;
-  private_dealer_options: Record<string, unknown>[] | null;
-  follow_up_sequences: Record<string, unknown>[] | null;
   docket_status_history: DocketStatusHistoryItem[] | null;
   email_log: EmailLogItem[] | null;
 };
@@ -120,7 +114,6 @@ export type NormalizedAdminDocket = AdminDocket & {
   unreadCount: number;
   marcus_questions_total: number;
   customer_questions_total: number;
-  reminders_sent_total: number;
   marcus_questions: MarcusQuestionItem[];
   customer_questions: CustomerQuestionItem[];
   docket_status_history: DocketStatusHistoryItem[];

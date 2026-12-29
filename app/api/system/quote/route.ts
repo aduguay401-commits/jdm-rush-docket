@@ -208,7 +208,6 @@ export async function POST(request: Request) {
       return NextResponse.json({
         ok: true,
         totalDeliveredCAD: breakdown.totalDeliveredCAD,
-        reportToken: randomUUID(),
       });
     }
 
@@ -234,7 +233,6 @@ export async function POST(request: Request) {
         return NextResponse.json({
           ok: true,
           totalDeliveredCAD: breakdown.totalDeliveredCAD,
-          reportToken: randomUUID(),
         });
       }
     }
@@ -273,7 +271,7 @@ export async function POST(request: Request) {
       const tenMinAgo = new Date(Date.now() - 10 * 60 * 1000).toISOString();
       const { data: existing } = await supabase
         .from("dockets")
-        .select("id, questions_url_token, lead_source_detail")
+        .select("id, lead_source_detail")
         .eq("customer_email", email)
         .eq("vehicle_description", ref)
         .gte("created_at", tenMinAgo)
@@ -281,11 +279,10 @@ export async function POST(request: Request) {
         .limit(1)
         .maybeSingle();
 
-      if (existing?.questions_url_token && (!sms || existing.lead_source_detail?.sms_consent?.phone === sms.phone) && (choice?.action !== "trial" || existing.lead_source_detail?.weekly_choice?.action === "trial")) {
+      if (existing?.id && (!sms || existing.lead_source_detail?.sms_consent?.phone === sms.phone) && (choice?.action !== "trial" || existing.lead_source_detail?.weekly_choice?.action === "trial")) {
         return NextResponse.json({
           ok: true,
           totalDeliveredCAD: breakdown.totalDeliveredCAD,
-          reportToken: existing.questions_url_token,
         });
       }
     }
@@ -384,7 +381,7 @@ export async function POST(request: Request) {
 
     const subject = `Your exact JDM import quote — ${vehicleLabel}`;
 
-    // ── 9. Create docket (before email so we have the report token for CTA) ──
+    // ── 9. Create the docket before preparing the email ──
     const { firstName: crmFirstName, lastName: crmLastName } = splitName(
       toOptionalString(body.name),
     );
@@ -425,7 +422,7 @@ export async function POST(request: Request) {
     const { data: docket, error: insertError } = await supabase
       .from("dockets")
       .insert(docketInsert)
-      .select("id, questions_url_token")
+      .select("id")
       .single();
 
     if (insertError || !docket) {
@@ -596,7 +593,6 @@ support@jdmrushimports.ca`;
     return NextResponse.json({
       ok: true,
       totalDeliveredCAD: breakdown.totalDeliveredCAD,
-      reportToken: docket.questions_url_token,
       ...(invited ? {weekly_invitation:true} : {}),
     });
   } catch {

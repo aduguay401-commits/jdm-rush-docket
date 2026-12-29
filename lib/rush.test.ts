@@ -49,19 +49,12 @@ describe('scope guard — the line lives in quote + intake only', () => {
   const outOfScope = [
     'lib/emails/signedAgreement.ts',
     'lib/emails/weeklyMatches.ts',
-    'lib/emails/reportReadyAdmin.ts',
     'app/api/agent/send-agreement/route.ts',
     'app/api/agent/send-questions/route.ts',
     'app/api/agent/proceed/route.ts',
     'app/api/agent/research/[id]/route.ts',
-    'app/api/customer/approve/[token]/route.ts',
     'app/api/customer/docket/[id]/sign/route.ts',
-    'app/api/customer/questions/[token]/route.ts',
-    'app/api/customer/questions/[token]/ask/route.ts',
-    'app/api/customer/report/[token]/question/route.ts',
     'app/api/cron/nurture-matches/route.ts',
-    'app/api/cron/follow-up/route.ts',
-    'app/api/admin/remind/[id]/route.ts',
     'lib/invoiceStub.ts',
   ];
 
