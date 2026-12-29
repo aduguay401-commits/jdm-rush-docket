@@ -580,6 +580,20 @@ describe("inventory()", () => {
       expect(rank({...query, ...extra},vehicles,[])).toHaveLength(0);
   });
 
+  it("keeps Hiace Van and Wagon distinct and preserves specific body requests", async () => {
+    const query = { ...BASE_SEARCH, model: "Hiace" };
+    const results = ["ハイエース", "ハイエース　バン", "ハイエースワゴン", "ハイエースコミューター"].map((label, i) =>
+      makeAsnetResult({ maker: "トヨタ\n" + label, exhibition_number: "EX-" + i, mileage: (90 + 20 * i) + "千km" }));
+    vi.stubGlobal("fetch", buildFetchMock([], results));
+    const all = await inventory(query, false, true);
+    expect(rank(query, all, []).map(m => m.model).sort()).toEqual(["Hiace", "Hiace Van", "Hiace Wagon"]);
+    const narrow = { ...query, model: "Hiace Van" };
+    expect(rank(narrow, all, []).map(m => m.model)).toEqual(["Hiace Van"]);
+    expect((await inventory(narrow, true, true)).map(m => m.model)).toEqual(["Hiace Van"]);
+    vi.stubGlobal("fetch", buildFetchMock([], [makeAsnetResult({ maker: "トヨタ\nハイエース不明" })]));
+    await expect(inventory(query, true, true)).rejects.toThrow("incomplete");
+  });
+
   it("holds unverified labels and malformed required fields instead of charging a trial search", async () => {
     for (const fields of [{ maker: "トヨタ\n未確認" }, { maker: "日産\nチェイサー" },
       { start_price: "tbc" }, { start_price: "1,20" }, { deadline: "2099-02-30" },

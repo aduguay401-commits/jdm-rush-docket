@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-28 — Post-reboot validation and matching corrections
+
+- lib/nurture/weekly.ts selects the original trial start and lib/premium/dispatch.ts uses that timestamp for matching. lib/nurture/weekly.test.ts and lib/premium/dispatch.test.ts pin the start date in fixtures and verify the dispatched search retains it.
+- lib/nurture/weeklyInventory.ts validates Japanese Hiace labels, keeps Van and Wagon separate and excludes the Commuter minibus from ordinary searches. lib/nurture/rank.ts matches general requests to those verified variants and checks potential duplicates across feeds. lib/nurture/weeklyInventory.test.ts covers the body restriction and unknown labels.
+- docs/weekly-completion.md and ISSUES.md record the completed crawl, fresh backup and remaining release decisions. All 715 unit tests, isolated production build, lint with eleven warnings and no errors, and type checking passed. The fresh restore preserved 194 dockets and one active saved search after all nine proposed migrations.
+- Release candidate only. Public site and staff sign-in page responded on mobile and desktop. All eight local containers restarted. Local and remote flow health and the private relay check passed. No live customer messages, charges, provider routing changes or production migrations.
+
 ## 2026-12-27 — Release rehearsal and billing corrections
 
 Validated locally. Production Docket unchanged. A fresh public schema backup restored in isolated PostgreSQL and all nine pending migrations applied with 194 dockets and one active saved search preserved. No customer messages or payments.

@@ -342,7 +342,22 @@ function asnetCarToListing(
     .filter(Boolean);
   const makeTxt = makerLines[0];
   const modelTxt = makerLines[1];
-  if (!makeTxt || !modelTxt || !verifiedLabel(search, makeTxt, modelTxt)) return incomplete();
+  if (!makeTxt || !modelTxt) return incomplete();
+  // A Hiace family query returns three distinct catalogue labels. Keep the
+  // body style on the listing and never infer one from a generic label.
+  let model = search.model;
+  if (search.make.trim().toUpperCase() === "TOYOTA" && /^hiace(?: van| wagon)?$/i.test(search.model.trim())) {
+    // The Commuter minibus needs its own eligibility and shipping review.
+    const label = modelTxt.normalize("NFKC").toUpperCase().replace(/[\s_-]+/g, "");
+    if ((label === "ハイエースコミューター" || label === "HIACECOMMUTER") &&
+        ["トヨタ", "TOYOTA"].includes(makeTxt.normalize("NFKC").toUpperCase())) return null;
+    const variant = ["Hiace", "Hiace Van", "Hiace Wagon"].find(name =>
+      verifiedLabel({ ...search, model: name }, makeTxt, modelTxt));
+    if (!variant) return incomplete();
+    if (search.model.trim().toLowerCase() !== "hiace" &&
+        search.model.trim().toLowerCase() !== variant.toLowerCase()) return null;
+    model = variant;
+  } else if (!verifiedLabel(search, makeTxt, modelTxt)) return incomplete();
 
   if (search.transmission) {
     const trans = transmissionCode(car.transmission);
@@ -361,7 +376,7 @@ function asnetCarToListing(
     chassis: typeof car.chassis === "string" ? car.chassis : undefined,
     year,
     make: search.make,
-    model: search.model,
+    model,
     transmission: transmissionCode(car.transmission),
     colour: paintLabel(car.color),
     km: parseAsnetMileage(car.mileage) ?? undefined,
@@ -372,7 +387,7 @@ function asnetCarToListing(
     deliveredCad: computeDelivered(
       priceJpy,
       "full-duty",
-      search.model,
+      model,
       dest,
       exchangeRate,
     ),

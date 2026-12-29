@@ -31,8 +31,19 @@ export function matchesTransmission(requested?: string, actual?: string): boolea
   return gears(preference) === gears(key(actual));
 }
 
-function sameModel(left: Pick<Listing, "make" | "model">, right: Pick<Listing, "make" | "model">): boolean {
-  return key(left.make) === key(right.make) && key(left.model) === key(right.model);
+type VehicleLabel = Pick<Listing, "make" | "model">;
+
+function matchesModel(search: VehicleLabel, listing: VehicleLabel): boolean {
+  const requested = key(search.model);
+  const actual = key(listing.model);
+  return key(search.make) === key(listing.make) && !!requested && (requested === actual ||
+    (key(search.make) === "toyota" && requested === "hiace" &&
+      (actual === "hiacevan" || actual === "hiacewagon")));
+}
+
+function sameModel(left: VehicleLabel, right: VehicleLabel): boolean {
+  // A generic label can mask the same car on the other feed.
+  return matchesModel(left, right) || matchesModel(right, left);
 }
 
 function compatible(left: string, right: string): boolean {
@@ -106,7 +117,7 @@ function meetsSearch(search: Search, listing: Listing): boolean {
       && listing.condition >= search.minGrade))
     && !!listing.ref.trim() && Number.isInteger(listing.year)
     && !!key(search.make) && key(search.make) === key(listing.make)
-    && !!key(search.model) && key(search.model) === key(listing.model)
+    && matchesModel(search, listing)
     && !!key(search.destination) && key(search.destination) === key(listing.destination)
     && (!key(search.trim) || key(search.trim) === key(listing.trim))
     && matchesTransmission(search.transmission, listing.transmission)

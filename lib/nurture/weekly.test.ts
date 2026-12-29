@@ -35,6 +35,7 @@ const car: Listing = {
   photoUrl: "https://photos.example.test/car.jpg",
 };
 const sub = {
+  started_at: "2026-12-01T00:00:00Z",
   search_id: "search",
   delivered: 0,
   lead_saved_searches: { anchor_ref: null },

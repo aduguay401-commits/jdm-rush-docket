@@ -16,6 +16,7 @@ import type { Match, Search } from "./weeklyTypes";
 
 type DB = ReturnType<typeof createServerClient>;
 export type Subscription = {
+  started_at: string;
   customer_id?: string | null;
   search_id: string;
   docket_id: string;
@@ -217,7 +218,7 @@ export async function weeklyCron(
   let query = db
     .from("weekly_trials")
     .select(
-      "customer_id,search_id,docket_id,email,delivered,lead_saved_searches!inner(anchor_ref)",
+      "customer_id,search_id,docket_id,email,delivered,started_at,lead_saved_searches!inner(anchor_ref)",
     )
     .eq("state", "active")
     .eq("lead_saved_searches.active", true)

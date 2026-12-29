@@ -39,6 +39,7 @@ const rows = ["Chaser", "Supra"].map((model, i) => ({
   unsubscribe_token: "token" + i,
 }));
 const trial = {
+  started_at: "2026-12-01T00:00:00Z",
   customer_id: "owner",
   search_id: "free",
   docket_id: "trial-docket",
@@ -195,6 +196,7 @@ it("reserves two paid sections and a final trial in one digest with a single mes
       expect.objectContaining({ tier: "premium", id: "paid1" }),
       expect.objectContaining({
         tier: "trial",
+        createdAt: trial.started_at,
         edition: 3,
         nextDate: null,
         anchorRef: "quote",

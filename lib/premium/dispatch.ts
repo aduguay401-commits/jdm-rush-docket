@@ -154,7 +154,7 @@ export async function runDigest(db: DB, rows: Due[], trial?: Subscription) {
         search: free.search,
         anchorRef: trial.lead_saved_searches.anchor_ref,
         tier: "trial",
-        createdAt: new Date().toISOString(),
+        createdAt: trial.started_at,
         edition: trial.delivered + 1,
         nextDate: trial.delivered === 2 ? null : nextDate,
       });

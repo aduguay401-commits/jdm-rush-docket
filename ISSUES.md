@@ -1,14 +1,18 @@
 # Issues
 
+## 2026-12-28 — Search eligibility and overlap
+
+Resolved in the release candidate. Use the actual trial start for chronological tie breaks. Generic Toyota Hiace searches accept positively identified Van and Wagon labels. Keep body-specific searches strict. Unknown labels still hold the batch. Pending production approvals remain in docs/weekly-completion.md.
+
 ## 2026-12-27 — Delivery and inventory follow-up
 
 Resolved in the release candidate. Late loss of the last qualifying receipt now puts the account under review. A scheduled cancellation ends when its payment goes under review. Keep held credit frozen for reconciliation. A blocked address no longer implies voluntary forfeiture.
 
-Open. The first crawl missed page 155. The replacement validates pagination before accepting the export. Require the fresh feed and combined shortlist check before release.
+Resolved December 28. The replacement scanned all 505 catalog pages, published 1,211 verified listings and passed a three-option combined recheck. The start time remains the freshness reference.
 
 ## 2026-12-27 — Release gates
 
-The earlier six-migration and host verification blockers are resolved. See docs/weekly-completion.md for the nine pending migrations and staged verification. Await fresh combined inventory, verified email delivery and complaint callbacks, controlled SMS routing, live merchant confirmation, final terms, outreach scope, photo permission and production approval. Existing number has a callback. Preserve it until the routing decision. Keep notifications to Marcus disabled.
+The earlier six-migration and host verification blockers are resolved. See docs/weekly-completion.md for the nine pending migrations and staged verification. Await verified email delivery and complaint callbacks, controlled SMS routing, live merchant confirmation, final terms, outreach scope, photo permission and production approval. Existing number has a callback. Preserve it until the routing decision. Keep notifications to Marcus disabled.
 
 ## 2026-12-27 — Production preparation follow-up
 
