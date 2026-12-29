@@ -1,4 +1,3 @@
-import { isPilot } from "../nurture/pilot";
 import "server-only";
 import { createServerClient } from "@/lib/supabase/server";
 import { clean, legacyHistory } from "./legacyHistory";
@@ -7,8 +6,9 @@ import { weeklyEnabled, type Campaign } from "../nurture/preferences";
 import { loadPremiumHistory } from "./weeklyHistoryServer";
 import { weeklyMessage } from "./weeklyHistory";
 
-async function weeklyHistory(db: DB, id: string, email: string | null) {
-  if (!weeklyEnabled() && !isPilot(email)) return [];
+async function weeklyHistory(db: DB, id: string, consentSource: string | null) {
+  // A delivered edition remains part of the conversation after enrollment closes.
+  if (!weeklyEnabled() && consentSource !== "weekly-free-v1:confirmation") return [];
   const result: TimelineMessage[] = [];
   for (let start = 0; ; ) {
     const { data, error, count } = await db.from("nurture_email_sends")
@@ -93,7 +93,7 @@ export async function readHistory(id: string) {
   const db = createServerClient();
   const { data: row, error } = await db
     .from("dockets")
-    .select("customer_email,customer_first_name,created_at,lead_source")
+    .select("customer_email,customer_first_name,created_at,lead_source,marketing_consent_source")
     .eq("id", id)
     .maybeSingle();
   if (error) throw new Error("Unavailable record");
@@ -102,7 +102,7 @@ export async function readHistory(id: string) {
   const [legacy, archive, weekly, premium] = await Promise.allSettled([
     legacyHistory(db, id, row.customer_email?.trim() ?? "", name),
     Promise.all([imported(db, id, name), providerIds(db, id)]),
-    weeklyHistory(db, id, row.customer_email),
+    weeklyHistory(db, id, row.marketing_consent_source),
     loadPremiumHistory(db, [id]),
   ]);
   const messages: TimelineMessage[] = [];

@@ -1,3 +1,4 @@
+import { displayDestination } from "../importCalculator";
 import { mentionsSource } from "../pipeline/sourcePrivacy";
 import "server-only";
 
@@ -77,7 +78,7 @@ export function toCard(match: Snapshot, index: number): Card {
     label,
     deviations: match.deviations?.length ? "Close match · " + match.deviations.map(clean).join(" · ") : "",
     details: [clean(match.colour), transmissionLabel(match.transmission), km].filter(Boolean).join(" · "),
-    estimate: `Estimated $${Math.round(match.deliveredCad).toLocaleString("en-CA")} CAD delivered to ${clean(match.destination)}`,
+    estimate: `Estimated $${Math.round(match.deliveredCad).toLocaleString("en-CA")} CAD delivered to ${clean(displayDestination(match.destination))}`,
     basis: clean(match.basis),
     reference,
     photoUrl: match.photoAllowed === true ? parseUrl(match.photoUrl, ["https:"]) : null,

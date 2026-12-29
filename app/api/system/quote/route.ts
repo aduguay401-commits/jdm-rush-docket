@@ -294,7 +294,7 @@ export async function POST(request: Request) {
     const { firstName } = splitName(toOptionalString(body.name));
     const greeting = firstName ?? "there";
     const vehicleLabel = [body.year, make, model].filter(Boolean).join(" ");
-    const cadFormatted = breakdown.totalDeliveredCAD.toLocaleString("en-CA");
+    const cadFormatted = breakdown.totalDeliveredCAD.toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
     const devModeBannerHtml =
       devMode && customerOriginalEmail

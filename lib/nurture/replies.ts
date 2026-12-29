@@ -1,3 +1,4 @@
+import { displayDestination } from "../importCalculator";
 import { mentionsSource } from "../pipeline/sourcePrivacy";
 import { describe, type Campaign } from "./preferences";
 import type { Listing } from "./weeklyTypes";
@@ -55,7 +56,7 @@ export async function replyContext(history: Campaign[], enquiry: Enquiry, active
       item.year === m.year && item.make === m.make && item.model === m.model &&
       (!m.chassis || item.chassis === m.chassis) && item.source === m.source && item.ref === m.ref);
     const current = available && Number.isFinite(available.deliveredCad) && available.deliveredCad > 0 ? available : null;
-    const line = (i+1) + ". " + describe(m) + (current ? " (listed now, current estimate $" + current.deliveredCad.toLocaleString("en-CA") + " CAD delivered to " + current.destination + " on " + new Date().toISOString().slice(0,10) + ", reconfirm before purchase)" : " (availability unconfirmed)");
+    const line = (i+1) + ". " + describe(m) + (current ? " (listed now, current estimate $" + current.deliveredCad.toLocaleString("en-CA") + " CAD delivered to " + displayDestination(current.destination) + " on " + new Date().toISOString().slice(0,10) + ", reconfirm before purchase)" : " (availability unconfirmed)");
     return mentionsSource(line) ? "Vehicle details withheld. Ask staff to review." : line;
   });
   return ["Weekly Japan Matches sent " + campaign.sent_at,

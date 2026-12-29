@@ -1,3 +1,4 @@
+import { displayDestination } from "../importCalculator";
 import { isPilot } from "../nurture/pilot";
 import { weeklyMessage } from "./weeklyHistory";
 import { replayCheckin } from "./checkins";
@@ -115,7 +116,7 @@ function legacyOrder(row: LegacyRow, signed: boolean): { order: Order; review: s
       phone: value(row.customer_phone),
       vehicle: vehicle || description,
       alts: [],
-      city: value(row.destination_city),
+      city: displayDestination(value(row.destination_city)),
       province: value(row.destination_province),
       country: "",
       street: "",

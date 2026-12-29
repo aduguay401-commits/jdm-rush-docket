@@ -419,3 +419,11 @@ export function breakdownLines(b: FeeBreakdown, networkFeeLabel = "JPY Auction F
     { key: "delivery", label: `Delivery to ${b.destinationLabel}`, amountCAD: b.transportCostCAD },
   ];
 }
+
+// The quote form submits a calculator key. Preserve free-form customer cities.
+export function displayDestination(city: string): string {
+  const slug = city.trim().toLowerCase();
+  if (!Object.hasOwn(TRANSPORT_COSTS.regular, slug)) return city;
+  const [name, province] = slug.split("-");
+  return name[0].toUpperCase() + name.slice(1) + ", " + province.toUpperCase();
+}

@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-28 — Hosted pilot follow-up
+
+- The live quote delivered $27,706.79 and the three vehicle email reached the approved inbox. The website receipt rounded to $27,800 and the weekly flow displayed a calculator key. The website correction is separate.
+- app/api/system/quote/route.ts preserves both cents digits. lib/importCalculator.ts, lib/pipeline/mapping.ts, lib/emails/weeklyMatches.ts and lib/nurture/{preferences,replies}.ts now format canonical destination keys as readable city and province labels. Existing customer-entered locations are preserved.
+- lib/pipeline/readHistory.ts keeps delivered editions accessible to staff after enrollment closes. lib/pipeline/readHistory.test.ts and lib/nurture/destinationLabels.test.ts cover history and all 13 calculator zones.
+- Verified 739 automated tests, type-check, lint with 11 pre-existing warnings and isolated production build. Read-only validation of the test timeline showed three matches for staff with the pilot disabled. Historical messages retain their original wording.
+
 ## 2026-12-28 — Restricted hosted Weekly Matches test and handover
 
 - lib/nurture/pilot.ts, trial.ts, activation.ts, ready.ts, enroll.ts and app/api/system/quote/route.ts require an authorized website request and a single configured address. Keep the three public weekly switches off. Set WEEKLY_PILOT_EMAIL and WEEKLY_PILOT_TOKEN to match the website only for the test. Never expose the token in browser code.

@@ -1,3 +1,4 @@
+import { displayDestination } from "../importCalculator";
 import type { Order } from "@/lib/pipeline/types";
 import type { Search, Snapshot } from "./weeklyTypes";
 
@@ -74,5 +75,5 @@ export function inferCriteria(vehicle: string, transmission?: string): Criteria 
 export function describe(m: Snapshot) {
   return [m.reference, m.year, m.make, m.model, m.trim, m.transmission, m.colour,
     m.km != null ? m.km + " km" : "", "— estimated $" + m.deliveredCad.toLocaleString("en-CA") +
-      " CAD delivered to " + m.destination, m.basis].filter(Boolean).join(" ");
+      " CAD delivered to " + displayDestination(m.destination), m.basis].filter(Boolean).join(" ");
 }
