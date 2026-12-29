@@ -1,7 +1,8 @@
+import { channelStatus } from "./channels";
 import { PipelineError, type Medium, type PipelineEvent, type Receipt, type Traffic } from "./contract";
 import { decisionAllowed } from "./purchaseRules";
 import { applyAction } from "./logic";
-import { canSendWhatsApp, normalizeContact } from "./routing";
+import { normalizeContact } from "./routing";
 import type { Order, Role } from "./types";
 
 export const commsEnabled = () => process.env.PIPELINE_COMMS_ENABLED === "true";
@@ -13,7 +14,11 @@ export function checkDestination(order: Order, channel: Medium, original?: strin
   const contact = address(order, channel);
   if (!contact || (original && contact !== original))
     throw new PipelineError("Check the customer’s current contact details before sending.", 400);
-  if (channel === "WhatsApp" && !canSendWhatsApp(order.msgs, Date.now()))
+  if (channel === "Email" && order.mailbox)
+    throw new PipelineError(order.mailbox === "bounced" ? "Email bounced. Confirm the address." : "Email status unavailable.", 409);
+  if (order.routing?.optedOut === true || (order.routing?.optedOut === "email" && channel === "Email"))
+    throw new PipelineError("The customer opted out of this channel.", 403);
+  if (channel === "WhatsApp" && channelStatus(order, Date.now()).blocked.WhatsApp)
     throw new PipelineError("The WhatsApp reply window is closed. Use email or wait for a new WhatsApp message.", 400);
   return contact;
 }

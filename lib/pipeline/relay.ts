@@ -1,5 +1,6 @@
 import { isPilot } from "../nurture/pilot";
 import "server-only";
+import { recordBounce } from "./mailboxes";
 import { weeklyEnabled } from "../nurture/preferences";
 import { loadPremiumHistory } from "./weeklyHistoryServer";
 import { identify, replyContext } from "../nurture/replies";
@@ -78,7 +79,7 @@ function gate(docket: Loaded, channel: unknown, saved?: StaffRecord) {
     ((e.action.type === "qualification" || e.action.type === "inbound") &&
       (e.action.signal === "human" || e.action.signal === "ready")) ||
     ["take", "resume", "dispatch", "retry", "archive", "restore"].includes(e.action.type))?.revision ?? 0;
-  const suppressed = r?.optedOut === true || (r?.optedOut === "email" && channel === "Email");
+  const suppressed = (channel === "Email" && !!order.mailbox) || r?.optedOut === true || (r?.optedOut === "email" && channel === "Email");
   return { docketId: docket.row.id, active: order.rush && !suppressed && order.archived === null, epoch,
     ...(qualification ? {qualification} : {}) };
 }
@@ -356,6 +357,7 @@ async function receiveFile(db: DB, body: Body) {
 
 export async function handleRelay(body: Body) {
   const db = createServerClient();
+  if (body.op === "mailboxBounce") return recordBounce(db,body);
   if (body.op === "qualify") return qualify(db,body);
   if (body.op === "attachment") return receiveFile(db, body);
   if (body.op === "claim") return claim(db);

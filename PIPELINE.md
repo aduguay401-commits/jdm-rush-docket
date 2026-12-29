@@ -196,3 +196,11 @@ The legacy reader displays matched customer email snapshots, questions and answe
 2. Generate the complete docket matching list for scripts/export_history.py in the relay repo, including archived dockets. Recheck shared contacts before importing. Use private stdin and stdout. Stop on partial results or unexpected counts.
 3. On a secure host with the intended Supabase URL and service credentials, pipe the reviewed JSON array to node scripts/import-history.mjs for preview. With approval, use --apply once and preview again. The second preview should show zero eligible rows. No outreach or event replay is required.
 4. Deploy the Docket revision. Verify both staff views against an authorized example, chronological order, mobile layout, private notes, retries, channel changes and role denial. Monitor partial-history warnings. Revert the application if necessary. The separate table can remain dormant. Never resend historical mail.
+
+## Channel availability and mailbox reports
+
+The composer uses recorded inbound WhatsApp traffic on the current number, never recovered excerpts or phone presence alone. SMS is feature-gated and needs the existing allow_sms_reply check. All sends, retries and queued claims must still pass the server checks. A Call link opens the device dialer. Private notes remain available.
+
+After applying 20261229143400_mailbox_bounces.sql, enable MAILBOX_BOUNCES_ENABLED=true on Docket and deploy before enabling the matching relay flag. The authenticated pipeline route accepts mailboxBounce reports only from the relay. The relay validates Google delivery notices against Sent mail. A missing mailbox temporarily blocks that normalized address across dockets and leaves inbound history and marketing preferences intact. The database stores only hashes and timestamps. Reports expire after 30 days and the daily housekeeping job removes expired rows. A saved correction rechecks the new address immediately. Never treat a send acknowledgement as proof of receipt.
+
+To disable the checks, turn off the relay flag and the Docket flag and restart or redeploy the respective service. No history rewrite is needed. Run scripts/mailbox-bounces.mjs with the PGlite test dependency and scripts/staff-pipeline.mjs against an isolated fixture build.

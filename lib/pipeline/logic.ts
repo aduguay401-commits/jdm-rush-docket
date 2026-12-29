@@ -363,7 +363,7 @@ export function applyAction(
 
 export function matches(order: Order, filter: Filter, query: string): boolean {
   if (filter === "ready" && !order.ready) return false;
-  if (filter === "attn" && !order.attn) return false;
+  if (filter === "attn" && !order.attn && order.mailbox !== "bounced") return false;
   const search = query.trim().toLowerCase();
   if (!search) return true;
   const digits = search.replace(/\D/g, "");

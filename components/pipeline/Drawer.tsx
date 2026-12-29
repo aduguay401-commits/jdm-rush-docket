@@ -3,12 +3,14 @@
 import Image from "next/image";
 import {
   Fragment,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 import type { FormEvent, ReactNode } from "react";
+import { channelStatus, latestWhatsApp, day } from "@/lib/pipeline/channels";
 import { attentionBrief } from "@/lib/pipeline/brief";
 import { useTimeline } from "./useTimeline";
 import { emailPreview, type TimelineMessage } from "@/lib/pipeline/timeline";
@@ -372,7 +374,7 @@ function LogEntry({ message, role, busy, onRetry }: LogEntryProps) {
           {(deliveryStatus === "failed" || deliveryStatus === "unknown") && (
             <Icon name="alert" />
           )}
-          {DELIVERY[deliveryStatus]}
+          {message.channel === "Email" && deliveryStatus === "sent" ? "Sent · delivery unconfirmed" : DELIVERY[deliveryStatus]}
           {deliveryStatus === "failed" &&
             messageId &&
             onRetry &&
@@ -658,7 +660,7 @@ export default function Drawer({
 
   if (staleStatus !== null && status !== staleStatus) setStaleStatus(null);
 
-  const brief = order.attn ? attentionBrief(order) : null;
+  const brief = order.attn || order.mailbox === "bounced" ? attentionBrief(order) : null;
   const history = useTimeline(staff?.docketId, order.msgs);
   const incoming = history.messages.findLast(
     (m) =>
@@ -670,8 +672,21 @@ export default function Drawer({
     (m) =>
       m.dir === "in" && (m.channel === "Email" || m.channel === "WhatsApp"),
   );
-  const otherChannel: CustomerChannel =
-    lastOther?.channel === "Email" ? "Email" : "WhatsApp";
+  const [clock, setClock] = useState(now);
+  const liveComposer = Boolean(staff);
+  const expiry = latestWhatsApp(order) + day;
+  useEffect(() => {
+    if (!liveComposer || expiry <= clock) return;
+    const update = () => setClock(Date.now());
+    const timer = window.setTimeout(update, Math.max(1, Math.min(60000, expiry - Date.now())));
+    window.addEventListener("focus", update);
+    return () => { window.clearTimeout(timer); window.removeEventListener("focus", update); };
+  }, [clock, expiry, liveComposer]);
+  const channels = channelStatus(order, clock, staff?.emailBlocked, history.smsPhone);
+  const otherChannel: CustomerChannel = staff
+    ? lastOther?.channel === "WhatsApp" && !channels.blocked.WhatsApp ? "WhatsApp"
+      : channels.blocked.Email && !channels.blocked.WhatsApp ? "WhatsApp" : "Email"
+    : lastOther?.channel === "Email" ? "Email" : "WhatsApp";
   const hasConversation = history.messages.some(
     (m) => m.dir === "in" || m.dir === "out",
   );
@@ -699,7 +714,7 @@ export default function Drawer({
         : otherChannel;
   const note = channel === "Note";
   const sms = channel === "SMS";
-  const blockedEmail = channel === "Email" && staff?.emailBlocked;
+  const blocked = staff && channels.blocked[channel];
   const blockedSms = sms && !smsReady;
   const customerChannel: CustomerChannel =
     channel === "Email" || channel === "WhatsApp" ? channel : otherChannel;
@@ -774,7 +789,7 @@ export default function Drawer({
 
   function send(event: FormEvent) {
     event.preventDefault();
-    if (blockedEmail || blockedSms) return;
+    if (blocked || blockedSms) return;
     const trimmed = text.trim();
     if (!trimmed && !staffDraft?.files.length)
       return setNotice("Write a message first.");
@@ -986,7 +1001,7 @@ export default function Drawer({
                     role={role}
                     busy={staff?.busy}
                     onRetry={
-                      staff && comms && (message.channel !== "SMS" || smsReady)
+                      staff && comms && message.channel && !channels.blocked[message.channel] && (message.channel !== "SMS" || smsReady)
                         ? (messageId) => act({ type: "retry", messageId })
                         : undefined
                     }
@@ -1030,23 +1045,38 @@ export default function Drawer({
                         pickChannel(event.target.value as Channel)
                       }
                     >
-                      <option>WhatsApp</option>
-                      <option>Email</option>
-                      {(smsReady || sms) && <option>SMS</option>}
+                      <option value="WhatsApp">WhatsApp{staff && channels.blocked.WhatsApp ? " · Closed" : ""}</option>
+                      <option value="Email">Email{staff && channels.blocked.Email ? order.mailbox === "bounced" ? " · Bounced" : " · Unavailable" : ""}</option>
+                      {(smsReady || sms) && <option value="SMS">SMS{channels.blocked.SMS ? " · Unavailable" : ""}</option>}
                       <option value="Note">Internal note</option>
                     </select>
                   )}
                   <span className="mut" id="sender">
-                    {note
+                    {blocked ? "Sending unavailable" : note
                       ? "Staff only"
                       : channel === "Email"
-                        ? `From ${role === "Adam" ? "adam" : "support"}@jdmrushimports.ca · signed ${role}`
+                        ? <><span className="senderAddress">{`From ${role === "Adam" ? "adam" : "support"}@jdmrushimports.ca `}</span>Signed {role}</>
                         : sms
                           ? `Text only · ${text.length}/${SMS_MAX}`
                           : `Shared business number · signed ${role}`}
                   </span>
                 </div>
+                {staff && comms && !note && (
+                  <div className="line channelInfo">
+                    <span id="channelStatus" role="status" className={blocked ? "closed" : ""}>
+                      {blocked || (channel === "Email" ? "Email · " + channels.email :
+                        channel + " · +" + channels.phone + (sms ? "" : " · " + channels.window))}
+                    </span>
+                    {channels.phone && (
+                      <a id="callCustomer" href={"tel:+" + channels.phone} aria-label={"Call " + order.name + " at +" + channels.phone}>
+                        Call {order.phone}
+                      </a>
+                    )}
+                  </div>
+                )}
                 <textarea
+                  disabled={Boolean(blocked)}
+                  aria-describedby={staff && comms && !note ? "channelStatus" : undefined}
                   id="text"
                   rows={3}
                   required={!staffDraft?.files.length}
@@ -1095,8 +1125,8 @@ export default function Drawer({
                   )}
                 <div className="line">
                   <span className="mut" id="hint">
-                    {blockedEmail
-                      ? "Connect Adam’s Gmail to send email."
+                    {blocked
+                      ? "Select another channel."
                       : blockedSms
                         ? "Add a phone number to send SMS."
                       : !comms
@@ -1112,7 +1142,7 @@ export default function Drawer({
                       {purchases &&
                         order.archived === null &&
                         (order.stage === 3 || staff.offer) && (
-                          <button type="button" id="ask" onClick={openOffer}>
+                          <button type="button" id="ask" disabled={Boolean(blocked)} onClick={openOffer}>
                             {staff.offer
                               ? "Continue approval draft"
                               : "Request Approval"}
@@ -1131,6 +1161,7 @@ export default function Drawer({
                         id="attach"
                         title={`PDF, JPEG or PNG. Up to ${MAX_ATTACHED} files, 3 MB each.`}
                         disabled={
+                          Boolean(blocked) ||
                           !staffDraft ||
                           staffDraft.files.length + staffDraft.uploading >=
                             MAX_ATTACHED
@@ -1146,7 +1177,7 @@ export default function Drawer({
                     className="primary"
                     id="send"
                     disabled={
-                      blockedEmail ||
+                      Boolean(blocked) ||
                       blockedSms ||
                       Boolean(staffDraft?.uploading)
                     }
@@ -1195,12 +1226,12 @@ export default function Drawer({
                     {brief.details.map(line => <span key={line}>{line}</span>)}
                     {brief.next && <span className="briefNext"><b>Next step</b> · {brief.next}</span>}
                   </div>
-                  <button
+                  {order.attn && <button
                     type="button"
                     onClick={() => act({ type: "resolve" })}
                   >
                     Mark resolved
-                  </button>
+                  </button>}
                 </div>
               )}
               <RoutingPanel order={order} busy={staff?.busy} onAction={act} />

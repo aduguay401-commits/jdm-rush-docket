@@ -1,5 +1,6 @@
 import { pilotAddress } from "../nurture/pilot";
 import "server-only";
+import { mailboxIndex } from "./mailboxes";
 import { visibleFiles } from "./agentView";
 import { containsPrivate, withheld } from "./sourcePrivacy";
 import { optOutScope } from "./optOut";
@@ -62,7 +63,7 @@ export async function load(db: DB, id?: string, includeCampaigns = true) {
     + (weekly ? ",marketing_consent" : "")
     + (weekly || (routing === "live" && process.env.PIPELINE_CHECKINS_ENABLED === "true") ? ",marketing_unsubscribed_at" : "")
     + (routing || weekly ? ",lead_source_detail" : "");
-  const [rows, events, signatures, campaigns, trials] = await Promise.all([
+  const [rows, events, signatures, campaigns, trials, checkMailbox] = await Promise.all([
     all<Row>(db, "dockets", columns, ["id"], by("id")),
     all<StoredEvent>(db, "pipeline_events", EVENT_COLUMNS, ["docket_id", "revision"], by("docket_id")),
     all<Signature>(
@@ -78,7 +79,9 @@ export async function load(db: DB, id?: string, includeCampaigns = true) {
       ? all<WeeklyTrial & { docket_id: string }>(db, "weekly_trials",
         "docket_id,state,delivered,due_at,retry_at", ["docket_id"], by("docket_id"))
       : [],
+    mailboxIndex(db),
   ]);
+  if (checkMailbox) for (const row of rows) row.checkMailbox = checkMailbox;
   const byDocket = new Map(trials.map(({ docket_id, ...trial }) => [docket_id, trial]));
   const sent = new Map<string,Campaign[]>();
   for (const c of campaigns) {

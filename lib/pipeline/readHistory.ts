@@ -133,6 +133,17 @@ export async function readHistory(id: string) {
   }
   return {
     messages,
+    ...(process.env.NEXT_PUBLIC_PIPELINE_SMS_ENABLED === "true" && process.env.PIPELINE_SMS_ENABLED === "true"
+      ? { smsPhone: await allowedPhone(db,id).catch(() => undefined) } : {}),
     partial: premium.status === "rejected" || weekly.status === "rejected" || legacy.status === "rejected" || archive.status === "rejected",
   };
+}
+
+async function allowedPhone(db: DB, id: string) {
+  const { allowSmsReply } = await import("./sms");
+  const { readOrder } = await import("./store");
+  const { normalizeContact } = await import("./routing");
+  const order = await readOrder(id);
+  const phone = order && normalizeContact("SMS",order.phone);
+  return phone && await allowSmsReply(db,id,phone) ? phone : undefined;
 }

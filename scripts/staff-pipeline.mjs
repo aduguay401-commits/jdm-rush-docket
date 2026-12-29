@@ -1,4 +1,5 @@
 // Exercise an isolated production build using loopback-only Auth and PostgREST fixtures.
+import { createHash } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -22,6 +23,7 @@ const campaigns = [];
 const storedFiles = [];
 let privateFixture = false;
 let briefFixture = false;
+let bounceFixture = false;
 const photo = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
 const held = [];
 const wrongId = "640ee500-dfd2-458e-84f1-cb93fb892bbf";
@@ -120,7 +122,7 @@ const db = createServer(async (req, res) => {
   }
   const latest = events.findLast(e => ["dispatch","retry","delivery"].includes(e.action.type))?.action;
   const tables = {
-    "/rest/v1/pipeline_history": [
+    "/rest/v1/pipeline_history": briefFixture ? [] : [
       ...(privateFixture ? [{provider_id:"mail-private",channel:"Email",direction:"in",author:"Customer",subject:"Be Forward",
         body:"https://imgm.asnet2.com/secret",sent_at:"2026-01-04T00:00:00Z"}] : []),
       {provider_id:"wa-first",channel:"WhatsApp",direction:"in",author:"Customer",body:"What about delivery?",sent_at:"2026-01-01T16:00:00Z"},
@@ -141,6 +143,7 @@ const db = createServer(async (req, res) => {
       [{ docket_id: id, message_id: latest.requestId ?? latest.messageId }] : [],
     "/rest/v1/pipeline_events": events,
     "/rest/v1/agreement_signatures": signatures,
+    "/rest/v1/pipeline_mailbox_bounces": bounceFixture ? [{address_hash:createHash("sha256").update("buyer@example.test").digest("hex")}] : [],
     "/rest/v1/customers": [],
     "/rest/v1/dockets": [{
       id, created_at: created, status: "new", lead_source: qualification === "off" ? "find_my_jdm" : "exact_quote",
@@ -168,7 +171,7 @@ await once(db, "listening");
 const startServer = (comms) => spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", host, "-p", "3423"], {
   stdio: "inherit",
   env: {
-    PIPELINE_QUALIFICATION_MODE: qualification, PIPELINE_QUALIFICATION_FROM:"2026-01-01T00:00:00Z",
+    MAILBOX_BOUNCES_ENABLED:"true", PIPELINE_QUALIFICATION_MODE: qualification, PIPELINE_QUALIFICATION_FROM:"2026-01-01T00:00:00Z",
     PATH: process.env.PATH, NODE_ENV: "production", DEV_MODE: "true",
     NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:59979",
     NEXT_PUBLIC_SUPABASE_ANON_KEY: "preview-only", SUPABASE_SERVICE_ROLE_KEY: "fixture-only",
@@ -429,6 +432,8 @@ try {
   await mobile.getByLabel("Message", { exact: true }).fill("Marcus private draft");
   const channel = desktop.getByLabel("Send through");
   const message = desktop.getByLabel("Message", { exact: true });
+  await channel.selectOption("WhatsApp");
+  assert(await message.isEnabled());
   await message.fill("WhatsApp draft");
   await channel.selectOption("Email");
   await message.fill("Email draft");
@@ -758,6 +763,35 @@ try {
 
       // Replay a stored Find My JDM handover, like an existing untouched lead.
       briefFixture = true;
+      const checkWhatsApp = async (page, width, expired) => {
+        const picker = page.locator("#channel");
+        const text = page.locator("#text");
+        const send = page.locator("#send");
+        const status = page.locator("#channelStatus");
+        if (!expired) {
+          assert.equal(await picker.inputValue(), "Email");
+          assert.match(await status.innerText(), /email/i);
+          assert(await text.isEnabled());
+          await text.fill("Unsent email draft");
+          assert(await send.isEnabled());
+        }
+        const phone = page.locator("#callCustomer");
+        assert(await phone.isVisible());
+        assert.equal(await phone.getAttribute("href"), "tel:+12045550123");
+        await picker.selectOption("WhatsApp");
+        assert.equal(await picker.inputValue(), "WhatsApp");
+        assert(await text.isDisabled());
+        assert(await send.isDisabled());
+        assert(await status.isVisible());
+        assert.match(await status.innerText(), expired ? /expired/i : /wait for a WhatsApp message/i);
+        assert(await page.locator("#composer").evaluate(el => el.scrollWidth <= el.clientWidth));
+        await capture(page,(expired ? "expired-" : "no-inbound-") + width);
+        await picker.selectOption("Email");
+        if (!expired) {
+          assert.equal(await text.inputValue(), "Unsent email draft");
+          await text.fill("");
+        }
+      };
       for (const [user,width] of [["marcus",390],["adam",1280]]) {
         events.length = 0;
         events.push({
@@ -769,6 +803,7 @@ try {
         });
         const page = await visit(user,width);
         await change(page,page.locator(".card"));
+        await checkWhatsApp(page,width,false);
         if (width === 390) await page.locator('[data-tab="order"][role=tab]').click();
         const flag = page.locator("#order .flag");
         await flag.waitFor();
@@ -792,10 +827,43 @@ try {
         assert(await page.locator("#order").evaluate(el => el.scrollWidth <= el.clientWidth));
         await change(page,flag.getByRole("button",{name:"Mark resolved"}));
         await flag.waitFor({state:"detached"});
+        const at = Date.now() - 25 * 60 * 60 * 1000;
+        events.push({
+          docket_id:id, revision:events.length + 1, actor_role:"Relay", created_at:created, baseline:null,
+          action:{type:"inbound", channel:"WhatsApp", contact:"12045550123", providerId:"expired",
+            threadId:"expired-thread", text:"Can I collect at port?", at},
+        });
+        await page.reload({waitUntil:"networkidle"});
+        await change(page,page.locator(".card"));
+        await checkWhatsApp(page,width,true);
+        bounceFixture = true;
+        await page.reload({waitUntil:"networkidle"});
+        await page.locator(".card").click();
+        await page.locator("#channel").selectOption("Email");
+        assert.match(await page.locator("#channelStatus").innerText(),/Email bounced/);
+        assert(await page.locator("#send").isDisabled());
+        assert(await page.locator("#text").isDisabled());
+        await capture(page,"bounced-" + width);
+        await page.locator("#channel").selectOption("Note");
+        assert(await page.locator("#text").isEnabled());
+        if (width === 390) await page.locator('[data-tab="order"][role=tab]').click();
+        assert.match(await page.locator("#order .flag").innerText(), /Email bounced/);
+        const cust=page.locator('details[data-s="cust"]');
+        if (!await cust.evaluate(el=>el.open)) await cust.locator("summary").click();
+        const corrected = page.waitForResponse(r=>r.url()===endpoint && r.request().method()==="PATCH");
+        await cust.locator('[data-field=email]').fill("corrected@example.test");
+        await cust.locator('[data-field=email]').blur();
+        assert.equal((await corrected).status(),200);
+        await page.locator("#order .flag").waitFor({state:"detached"});
+        if (width === 390) await page.locator('[data-tab="conv"][role=tab]').click();
+        await page.locator("#channel").selectOption("Email");
+        assert(await page.locator("#text").isEnabled());
+        assert.match(await page.locator("#channelStatus").innerText(),/corrected@example.test/);
+        bounceFixture = false;
         await page.close();
       }
       briefFixture = false;
-      console.log("Ready handover, contact preference, budget, timeline and resolution passed on mobile and desktop.");
+      console.log("Handover, contact, budget, timeline, resolution, email, phone and blocked WhatsApp passed on mobile and desktop.");
     }
     console.log(qualification + " workspace, role access, drawer routing and inbound handover passed.");
   }

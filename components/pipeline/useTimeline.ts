@@ -5,6 +5,7 @@ import { timeline, type TimelineMessage } from "@/lib/pipeline/timeline";
 import type { Message } from "@/lib/pipeline/types";
 
 interface Snapshot {
+  smsPhone?: string;
   id: string;
   messages: TimelineMessage[];
   partial: boolean;
@@ -33,7 +34,7 @@ export function useTimeline(id: string | undefined, live: Message[]) {
         const data: Snapshot = await response.json();
         if (!Array.isArray(data.messages)) throw new Error();
         if (!signal.aborted)
-          setSnapshot({ id, messages: data.messages, partial: data.partial });
+          setSnapshot({ id, smsPhone: data.smsPhone, messages: data.messages, partial: data.partial });
       } catch {
         if (!signal.aborted)
           setSnapshot((old) => ({
@@ -62,6 +63,7 @@ export function useTimeline(id: string | undefined, live: Message[]) {
   );
   return {
     messages,
+    smsPhone: history?.smsPhone,
     loading: Boolean(id && !history),
     partial: history?.partial,
     retry: () => retry((n) => n + 1),

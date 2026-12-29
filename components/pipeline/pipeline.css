@@ -161,7 +161,7 @@ body:has(.pipeline){background:#000;touch-action:auto}
 .pipeline #composer{border-top:1px solid var(--line);background:var(--surface);padding:12px 24px 16px;display:grid;gap:10px}
 .pipeline #composer.isnote{box-shadow:inset 0 2px var(--warn)}
 .pipeline #composer.isnote textarea{border-style:dashed;border-color:var(--warn)}
-.pipeline #composer #channel{width:148px;font-weight:600}
+.pipeline #composer #channel{width:196px;max-width:100%;font-weight:600}
 .pipeline .line{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between}
 .pipeline #send{min-height:40px}
 
@@ -417,3 +417,11 @@ body:has(.pipeline){background:#000;touch-action:auto}
   .pipeline #log .msg:not(.note):not(.sys){max-width:92%}
   .pipeline #log .expand-mail{min-height:44px}
 }
+
+.pipeline .channelInfo{font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+.pipeline #channelStatus{flex:1 1 160px;min-width:0;color:var(--mut)}
+.pipeline #channelStatus.closed{color:var(--warn)}
+.pipeline #callCustomer{color:var(--or2);text-decoration:underline;text-underline-offset:3px;padding:4px 0}
+.pipeline #composer textarea:disabled{opacity:.65;cursor:not-allowed;min-height:42px;height:44px}
+
+@media(max-width:520px){.pipeline #sender .senderAddress{display:block;overflow-wrap:anywhere}.pipeline #composer #sender:has(.senderAddress){flex-basis:100%;text-align:left}.pipeline #composer #channel{max-width:60%}}

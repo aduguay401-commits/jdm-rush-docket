@@ -1,3 +1,4 @@
+import { bounceNotice } from "./channels";
 import type { Order } from "./types";
 
 const actions = {
@@ -69,6 +70,16 @@ export function attentionBrief(order: Order) {
       else if (details[0]?.startsWith("Weekly match ·")) next = follow + " after rechecking availability and delivered pricing.";
       else next = follow + (order.ready ? " to confirm the vehicle and landed budget." : " to address the request.");
     }
+  }
+  if (order.mailbox === "bounced") {
+    if (order.attn) details.unshift(bounceNotice);
+    if (routing?.optedOut) next = "Review contact permissions before following up.";
+    else if (order.archived == null) {
+      next = contact === "Phone call" && order.phone.trim()
+        ? "Call the customer and confirm the correct email address."
+        : "Confirm the email address through another permitted channel.";
+    }
+    return {why: order.attn ? why : bounceNotice, details, next};
   }
   return { why, details, next };
 }

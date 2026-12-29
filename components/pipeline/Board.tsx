@@ -110,7 +110,7 @@ function Card({
         </span>
         {(!o.reviewed ||
           o.ready ||
-          o.attn ||
+          o.attn || o.mailbox === "bounced" ||
           o.routing?.mode === "live" ||
           mark?.review ||
           mark?.unsaved) && (
@@ -122,10 +122,10 @@ function Card({
                 Ready to Buy
               </span>
             )}
-            {o.attn && (
+            {(o.attn || o.mailbox === "bounced") && (
               <span className="tag attn">
                 <Icon name="alert" />
-                Needs Attention
+                {o.mailbox === "bounced" ? "Email bounced" : "Needs Attention"}
               </span>
             )}
             {mark?.review && (

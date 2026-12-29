@@ -101,6 +101,12 @@ export async function housekeeping(request: Request, watch = false) {
   const secret = process.env.CRON_SECRET;
   if (!secret || request.headers.get("authorization") !== "Bearer " + secret)
     return new Response(null, { status: 401 });
+  if (!watch && process.env.MAILBOX_BOUNCES_ENABLED === "true") {
+    try {
+      const { cleanupBounces } = await import("./pipeline/mailboxes");
+      await cleanupBounces(createServerClient());
+    } catch { console.warn("Mailbox cleanup deferred"); }
+  }
   const automation = process.env.HOUSEKEEPING_AUTOMATION_ENABLED === "true";
   if (
     process.env.HOUSEKEEPING_REPORT_ENABLED !== "true" ||

@@ -69,7 +69,7 @@ export async function eligible(db: DB, sub: Subscription) {
   const { order, revision } = mapRecord(item.row, item.signed, item.events);
   const email = sub.email.trim().toLowerCase();
   if (
-    order.routing?.optedOut ||
+    order.mailbox || order.routing?.optedOut ||
     !order.weekly?.subscribed ||
     !order.weekly.search ||
     order.routing?.mode !== "live" ||

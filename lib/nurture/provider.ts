@@ -20,6 +20,10 @@ export function providerWebhookKey() {
 export async function sendWeeklyEmail(mail: Parameters<typeof sendEmail>[0]) {
   const mode = process.env.WEEKLY_MAIL_PROVIDER || "smtp";
   if (mode === "smtp") return sendEmail(mail);
+  if (process.env.MAILBOX_BOUNCES_ENABLED === "true") {
+    const { checkMailbox } = await import("../pipeline/mailboxes");
+    if (await checkMailbox(createServerClient(),mail.to)) throw Error("Email address unavailable");
+  }
   const key = process.env.WEEKLY_RESEND_API_KEY;
   if (
     mode !== "resend" ||

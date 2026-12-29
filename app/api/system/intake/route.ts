@@ -429,7 +429,9 @@ export async function POST(request: Request) {
     // Send a transactional receipt for every brief. Reserve automated matching
     // emails for buyers who chose email and are in an active buying window.
     const routing = await routeIntake(docket.id, docketInsert)
-    const rushPost = routing.stop || isRushWhatsApp || (qualification && (
+    const emailHeld = process.env.MAILBOX_BOUNCES_ENABLED === 'true' &&
+      await import('@/lib/pipeline/mailboxes').then(m => m.checkMailbox(supabase, customerEmail)).catch(() => 'unavailable')
+    const rushPost = emailHeld || routing.stop || isRushWhatsApp || (qualification && (
       qualification.preferred_contact !== 'Email' || researching || qualification.readiness === 'Future buyer'
     ))
       ? ({ result: 'skipped' } as const)
@@ -457,7 +459,7 @@ export async function POST(request: Request) {
     const underWelcomeCap = await isUnderWelcomeEmailCap(supabase, normalizedEmail)
     let invited = false
     // Email 1: Customer Welcome
-    if (underWelcomeCap) {
+    if (underWelcomeCap && !emailHeld) {
     try {
       const ready = await receiptAction(docket.id, customerOriginalEmail)
       let confirmUrl = ''

@@ -14,6 +14,7 @@ import { applyAction } from "./logic";
 import type { Order, Stage } from "./types";
 
 export interface LegacyRow {
+  checkMailbox?: import("./mailboxes").MailboxCheck;
   customer_id?: string | null;
   is_paused?: boolean | null;
   lead_source?: string | null;
@@ -244,6 +245,7 @@ export function mapRecord(row: LegacyRow, signed: boolean, events: PipelineEvent
     order.ready = order.routing.signal === "ready";
     order.attn = order.routing.reason;
   }
+  if (row.checkMailbox) order.mailbox = row.checkMailbox(order.email);
   if (!mode) delete order.routing;
   return { docketId: row.id, revision, order: { ...order, purchases: purchasesEnabled() }, review: legacy.review };
 }

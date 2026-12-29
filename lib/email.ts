@@ -57,6 +57,11 @@ export async function sendEmail({
     throw new Error("Private content withheld");
   }
 
+  if (process.env.MAILBOX_BOUNCES_ENABLED === "true") {
+    const { checkMailbox } = await import("./pipeline/mailboxes");
+    const { createServerClient } = await import("./supabase/server");
+    if (await checkMailbox(createServerClient(), to)) throw new Error("Email address unavailable");
+  }
   const result = await transporter.sendMail({
     from: formattedFrom,
     to,

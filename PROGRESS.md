@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-29 — Channel visibility and delivery reliability
+
+- `components/pipeline/{Drawer,Board,useTimeline,pipeline.css}` and `lib/pipeline/{channels,brief,logic,readHistory,types}.ts` show contact availability, authorized SMS replies, phone actions, verified failures and an explanation before sending. The customer controls the WhatsApp reply window.
+- `lib/pipeline/{history,store,mapping,relay,automation,mailboxes}.ts`, `lib/email.ts`, `lib/nurture/{provider,weekly}.ts` and `app/api/system/intake/route.ts` enforce email holds separately from consent. Contact corrections leave historical orders intact.
+- `supabase/migrations/20261229143400_mailbox_bounces.sql`, `lib/housekeeping.ts`, `.env.example` and `PIPELINE.md` cover private report storage, expiry and deployment. The mailbox feature defaults off.
+- `lib/pipeline/{channels,mailboxes}.test.ts`, `scripts/mailbox-bounces.mjs` and `scripts/staff-pipeline.mjs` exercise opt-outs, expiry, deduplication, restored drafts, correction and permission checks. 752 unit tests, isolated browser and SQL checks, type check and production build passed. Lint reported 11 existing warnings, no errors. Production activation pending.
+
 ## 2026-12-29 — Staff handover briefing
 
 - `lib/pipeline/mapping.ts` and `types.ts` keep submitted contact and timing preferences and budget ranges separate from editable order values. No backfill, financial commitment or appointment is created.
