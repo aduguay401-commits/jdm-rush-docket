@@ -1,5 +1,13 @@
 # Progress
 
+## 2026-12-31 — Weekly Matches link verification and design sign-off
+
+- Adam approved the email style. The “Preview Ready” draft was exclusive to the personal preview. Customer emails use a secure confirmation page. Enquiries include the selected reference and vehicle in the support email.
+- `app/account/weekly-matches/page.tsx` evaluates Premium availability at request time so a disabled build cannot cache a 404 after enablement.
+- `app/weekly/stop/[token]/route.ts` validates the browser origin against the configured public URL behind TLS proxies. `lib/premium/stop.test.ts` covers confirmation, external origin rejection and failed cancellation.
+- Tested the three trial editions and paid digest with fixture data, mobile and desktop Chromium, mocked storage and no live customer actions. Checked enquiry subjects and bodies, support destination, confirmed sales promotion, account login return path, account controls, trial signup, browser unsubscribe and both mail-client one-click endpoints.
+- Passed 724 tests, lint (six existing warnings), type check and production build. Design locked locally, no deployment or production database changes.
+
 ## 2026-12-30 — Weekly Matches preview fidelity
 
 - Compared received Gmail HTML with the sent payload and approved mock. The first implementation retained inset cards and only declared the font name.

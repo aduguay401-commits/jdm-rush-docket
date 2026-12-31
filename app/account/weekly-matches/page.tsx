@@ -2,6 +2,9 @@ import { notFound } from "next/navigation";
 import { getCustomerPortalContext } from "@/lib/customer/dashboard";
 import WeeklyGarage from "./WeeklyGarage";
 
+// Read the offer flag and customer session at request time, even on builds with Premium off.
+export const dynamic = "force-dynamic";
+
 export const metadata = {
   title: "Weekly Matches | JDM Rush Imports",
   robots: { index: false, follow: false },

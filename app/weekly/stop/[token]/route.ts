@@ -1,3 +1,4 @@
+import { getAppBaseUrl } from "@/lib/urls";
 import { createServerClient } from "@/lib/supabase/server";
 type Ctx = { params: Promise<{ token: string }> };
 function page(text: string, button = false, status = 200) {
@@ -25,7 +26,7 @@ export function GET() {
 export async function POST(req: Request, { params }: Ctx) {
   const { token } = await params;
   const origin = req.headers.get("origin");
-  if (origin && origin !== new URL(req.url).origin)
+  if (origin && origin !== new URL(getAppBaseUrl()).origin)
     return new Response(null, { status: 403 });
   if (!/^[0-9a-f-]{36}$/i.test(token))
     return page("This link is invalid.", false, 404);
