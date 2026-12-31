@@ -4,6 +4,10 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
+        source: "/fonts/manrope-latin.woff2",
+        headers: [{ key: "Access-Control-Allow-Origin", value: "*" }],
+      },
+      {
         // Standard browser security headers (anti-clickjacking, MIME sniffing,
         // referrer leakage, unused device APIs). No CSP script rules on purpose.
         source: '/:path*',

@@ -88,7 +88,7 @@ it("confirms five plus five plus three once in one digest, with private IDs omit
   expect(sections.map((s) => s.items.length)).toEqual([5, 5, 3]);
   expect(read).toHaveBeenCalledTimes(6);
   const digest = renderDigest({ ...settings, sections });
-  expect(digest.html.match(/>Enquire</g)).toHaveLength(13);
+  expect(digest.html.match(/>Enquire &nbsp;↗</g)).toHaveLength(13);
   expect(digest.html.match(/src="cid:vehicle-/g)).toHaveLength(13);
   const readyUrls = ["a", "b", "c"].map((k) => settings.readyUrl + "/" + k);
   const multi = renderDigest({ ...settings, sections, readyUrls });

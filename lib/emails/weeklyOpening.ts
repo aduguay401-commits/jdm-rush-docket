@@ -61,24 +61,40 @@ export function weeklyOpening(
   return { title, accent, intro };
 }
 
+// Keep this separate so clients dropping web fonts retain the responsive rules.
+export const weeklyFont = `<style>@font-face {
+  font-family:Manrope;
+  font-weight:200 800;
+  font-display:swap;
+  src:url("https://docket.jdmrushimports.ca/fonts/manrope-latin.woff2") format("woff2");
+}</style>`;
+
 export const weeklyStyles = `
 @media only screen and (max-width:520px) {
-  .weekly-title {font-size:32px!important;letter-spacing:-1.2px!important}
+  .weekly-title {font-size:33px!important;letter-spacing:-1.2px!important}
   .weekly-logo {width:114px!important}
   .weekly-tag {letter-spacing:1px!important;font-size:10px!important}
-  .weekly-price {font-size:17px!important}
+  .weekly-price {font-size:22px!important}
+  .weekly-model {font-size:19px!important}
+  .card {padding:18px 20px 20px!important}
+  .shell {padding:20px 20px 0!important}
   .weekly-button {padding:13px 14px!important}
+}
+@media only screen and (max-width:360px) {
+  .weekly-title {font-size:27px!important}
+  .weekly-price {font-size:19px!important}
 }`;
 
 export function weeklyHero(
   logo: string,
   opening: ReturnType<typeof weeklyOpening>,
 ) {
+  const title = esc(opening.title).replace(" are waiting for you", "<br>are waiting for you");
   return `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-bottom:1px solid #292929"><tr>
   <td style="padding-bottom:20px"><img src="${esc(logo)}" class="weekly-logo" alt="JDM Rush Imports" width="146" style="display:block;max-width:100%;height:auto"></td>
   <td align="right" class="weekly-tag" style="${font}padding-bottom:20px;color:#ddd;letter-spacing:2px;font-weight:700;font-size:11px">WEEKLY MATCHES</td>
   </tr></table>
   ${opening.accent ? `<p style="${font}color:#ff855e;font-size:11px;letter-spacing:2px;font-weight:700;margin:24px 0 10px">— &nbsp; THIS WEEK’S PICKS</p>` : ""}
-  <h1 class="weekly-title" style="${font}font-size:48px;letter-spacing:-2px;line-height:1.08;font-weight:800;color:#fff;margin:12px 0;overflow-wrap:anywhere">${esc(opening.title)}${opening.accent ? ` <br><span style="color:#E55125">${esc(opening.accent)}</span>` : ""}</h1>
-  <p style="${font}font-size:15px;line-height:1.5;color:#ccc;margin:0 0 24px">${esc(opening.intro)}</p>`;
+  <h1 class="weekly-title" style="${font}font-size:50px;letter-spacing:-2px;line-height:1.08;font-weight:800;color:#fff;margin:12px 0;overflow-wrap:anywhere">${title}${opening.accent ? ` <br><span style="color:#E55125">${esc(opening.accent)}</span>` : ""}</h1>
+  <p style="${font}font-size:15px;line-height:1.5;color:#ccc;margin:0 0 28px">${esc(opening.intro)}</p>`;
 }

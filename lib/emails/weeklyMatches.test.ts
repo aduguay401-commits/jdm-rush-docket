@@ -62,7 +62,7 @@ describe("renderJapanMatches", () => {
   it.each([1, 2, 3])("renders exactly %i cards in the given order", (count) => {
     const refs = ["JRM-3", "JRM-1", "JRM-2"].slice(0, count);
     const { html, text } = render(refs.map((reference) => snapshot({ reference })));
-    expect([...html.matchAll(/>MATCH (\d)</g)].map((m) => Number(m[1]))).toEqual(refs.map((_, i) => i + 1));
+    expect([...html.matchAll(/>0(\d)</g)].map((m) => Number(m[1]))).toEqual(refs.map((_, i) => i + 1));
     expect([...html.matchAll(/>Reference (JRM-\d)</g)].map((m) => m[1])).toEqual(refs);
     expect([...text.matchAll(/^Reference (JRM-\d)$/gm)].map((m) => m[1])).toEqual(refs);
   });
@@ -81,7 +81,7 @@ describe("renderJapanMatches", () => {
       snapshot({ reference: "JRM-1" }),
       snapshot({ reference: "JRM-2", model: "Mark II & Co?#" }),
     ]);
-    expect(html.match(/>Enquire<\/a>/g)).toHaveLength(2);
+    expect(html.match(/>Enquire &nbsp;↗<\/a>/g)).toHaveLength(2);
     const links = mailtos(html);
     expect(links.map((link) => link.pathname)).toEqual(Array(2).fill("support@jdmrushimports.ca"));
     links.forEach((link, index) => {
@@ -216,7 +216,7 @@ describe("weekly headline rotation", () => {
   it("opens the second edition with a personal, vehicle-specific headline", () => {
     const result = renderJapanMatches({firstName:"Sam",matches:pair,unsubscribeUrl,trial:{...trial,edition:2}});
     expect(result.text).toContain("More Toyota Chasers are waiting for you in Japan.");
-    expect(result.html).toContain("More Toyota Chasers are waiting for you");
+    expect(result.html).toContain("More Toyota Chasers<br>are waiting for you");
     for (const output of [result.text,result.html]) {
       expect(output).toContain("Hi Sam, the white 1999 Chaser caught our eye this week.");
       expect(output).toContain("listed with 96,000 km.");

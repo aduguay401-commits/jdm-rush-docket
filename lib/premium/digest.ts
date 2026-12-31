@@ -1,5 +1,5 @@
 import "server-only";
-import { weeklyHero, weeklyOpening, weeklyStyles } from "@/lib/emails/weeklyOpening";
+import { weeklyFont, weeklyHero, weeklyOpening, weeklyStyles } from "@/lib/emails/weeklyOpening";
 import {
   LOGO_URL,
   SUPPORT_EMAIL,
@@ -99,8 +99,8 @@ export function renderDigest({
       return { ...toCard(snapshot, i), photoUrl: "cid:" + photo.cid };
     });
     return {
-      body: `<h2 style="color:white;margin:32px 0 8px">${esc(title)}</h2>
-        <p style="color:#ccc">${esc(caption)}</p>
+      body: `<h2 style="color:white;margin:24px 20px 8px">${esc(title)}</h2>
+        <p style="color:#ccc;margin:12px 20px">${esc(caption)}</p>
         ${empty ? "<p>" + esc(empty) + "</p>" : cards.map(renderCardHtml).join("")}
         ${readyUrls ? link(readyUrls[index], ready) : ""}
         ${upgrade ? link(manageUrl, upgrade) : ""}`,
@@ -131,15 +131,16 @@ export function renderDigest({
   const manage = "Manage my searches";
   const stop = "Unsubscribe from Weekly Matches";
   const signature = "Adam & the JDM Rush Team";
-  const html = `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>${weeklyStyles}</style><title>${subject}</title></head>
+  const html = `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1">${weeklyFont}<style>${weeklyStyles}</style><title>${subject}</title></head>
   <body style="background:#000;color:#fff;margin:0;font:16px/1.5 Manrope,Arial,sans-serif">
-  <div style="max-width:536px;margin:0 auto;padding:24px 16px">
-    ${weeklyHero(LOGO_URL, opening)}
+  <div style="max-width:600px;margin:0 auto">
+    <div class="shell" style="padding:26px 32px 0">${weeklyHero(LOGO_URL, opening)}</div>
     ${blocks.map((b) => b.body).join("")}
+    <div style="padding:0 20px 24px">
     ${readyUrls ? "" : link(readyUrl, ready)}
     <p>${esc(signature)}<br>${link("mailto:" + SUPPORT_EMAIL, SUPPORT_EMAIL)}</p>
     <div style="color:#bbb;font-size:14px">${link(manageUrl, manage)}<br>${esc(CASL_SENDER_IDENTITY)}<br>${link(unsubscribeUrl, stop)}</div>
-  </div></body></html>`;
+  </div></div></body></html>`;
   const text = [
     subject,
     opening.title + " " + opening.accent,

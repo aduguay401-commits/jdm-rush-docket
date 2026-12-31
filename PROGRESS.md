@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-30 — Weekly Matches preview fidelity
+
+- Compared received Gmail HTML with the sent payload and approved mock. The first implementation retained inset cards and only declared the font name.
+- `lib/emails/weeklyOpening.ts`, `lib/emails/weeklyMatches.ts` and `lib/premium/digest.ts` restore headline breaks, edge-to-edge photos, compact ranks, price dividers and enquiry arrows. Keep explicit vehicle references for customer replies.
+- `public/fonts/manrope-latin.woff2`, `public/fonts/Manrope-OFL.txt` and `next.config.ts` provide the website font and a cross-origin header for that public asset only. Clients blocking web fonts retain a system fallback.
+- `lib/emails/weeklyMatches.test.ts` and `lib/premium/matching.test.ts` verify the revised markup. All 722 tests, lint (six existing warnings), type check, production build and local font response passed. Tested five browser widths with font enabled and blocked. Local correction only, no second send or deployment.
+
 ## 2026-12-30 — Weekly Matches branded email
 
 - `lib/emails/weeklyOpening.ts` shares the Manrope-first design, five rotating headlines and personalized copy drawn from the first listing. The trial starts with “Your next…” and uses “More…” on the second edition. Empty updates skip marketing headlines.

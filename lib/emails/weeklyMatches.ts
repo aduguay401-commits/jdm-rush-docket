@@ -1,7 +1,7 @@
 import { displayDestination } from "../importCalculator";
 import { mentionsSource } from "../pipeline/sourcePrivacy";
 import "server-only";
-import { weeklyHero, weeklyOpening, weeklyStyles } from "./weeklyOpening";
+import { weeklyFont, weeklyHero, weeklyOpening, weeklyStyles } from "./weeklyOpening";
 
 import { transmissionLabel } from "@/lib/nurture/listingLabels";
 import { escapeHtml } from "@/lib/html";
@@ -95,7 +95,7 @@ export function toCard(match: Snapshot, index: number): Card {
 export function renderCardHtml(card: Card): string {
   const label = escapeHtml(card.label);
   const photo = card.photoUrl
-    ? `<tr><td style="padding:0;"><img src="${escapeHtml(card.photoUrl)}" width="536" alt="${label}" style="display:block;width:100%;max-width:536px;height:auto;border:0;" /></td></tr>`
+    ? `<tr><td style="padding:0;"><img src="${escapeHtml(card.photoUrl)}" width="600" alt="${label}" style="display:block;width:100%;max-width:600px;height:auto;border:0;" /></td></tr>`
     : "";
   const details = card.details
     ? `<p style="${FONT}font-size:14px;line-height:1.6;color:#bbbbbb;margin:0 0 14px 0;">${escapeHtml(card.details)}</p>`
@@ -104,22 +104,26 @@ export function renderCardHtml(card: Card): string {
     ? `<p style="${FONT}font-size:12px;line-height:1.6;color:#aaaaaa;margin:0 0 18px 0;">${escapeHtml(card.basis)}</p>`
     : "";
 
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#111111" style="max-width:536px;margin:0 auto 32px auto;background-color:#111111;border-collapse:collapse;">
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#111111" style="max-width:600px;margin:0 auto 20px auto;background-color:#111111;border-collapse:collapse;">
   ${photo}
   <tr>
     <td class="card" bgcolor="#111111" style="background-color:#111111;padding:24px;">
-      <p style="${FONT}font-size:12px;font-weight:700;letter-spacing:1.6px;line-height:1.4;color:#FF794D;margin:0 0 8px 0;">MATCH ${card.rank}</p>
-      <h2 style="${FONT}font-size:24px;letter-spacing:-0.6px;font-weight:800;line-height:1.3;color:#ffffff;margin:0 0 6px 0;">${label}</h2>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+        <tr><td><h2 class="weekly-model" style="${FONT}font-size:22px;letter-spacing:-0.6px;font-weight:800;line-height:1.3;color:#ffffff;margin:0 0 6px;">${label}</h2></td>
+          <td align="right" valign="top" width="32" style="${FONT}font-size:20px;font-weight:800;color:#aaa;">0${card.rank}</td>
+        </tr>
+      </table>
       ${details}
       ${card.deviations ? `<p style="${FONT}font-size:14px;line-height:1.6;color:#ff966e;margin:0 0 14px;">${escapeHtml(card.deviations)}</p>` : ""}
+      <div style="border-top:1px solid #303030;height:14px;font-size:1px;line-height:1px">&nbsp;</div>
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
         <tr>
           <td class="weekly-price" aria-label="${escapeHtml(card.estimate)}" style="${FONT}font-size:24px;font-weight:800;line-height:1.3;color:#fff;padding-right:8px">
             ${escapeHtml(card.price)} <span style="font-size:11px;color:#ddd">CAD</span>
-            <div style="font-size:13px;color:#bbb;font-weight:400">Est. delivered to ${escapeHtml(card.destination)}</div>
+            <div style="font-size:12px;color:#bbb;font-weight:400">Est. delivered to ${escapeHtml(card.destination)}</div>
           </td>
-          <td width="104" align="center" bgcolor="#E55125" style="background-color:#E55125;">
-            <a href="${escapeHtml(card.mailto)}" class="weekly-button" aria-label="Enquire about ${label}, reference ${escapeHtml(card.reference)}" style="${FONT}display:block;padding:15px 12px;color:#0A0A0A;font-size:15px;font-weight:700;text-decoration:none;line-height:1.3;">Enquire</a>
+          <td width="112" align="center" bgcolor="#E55125" style="background-color:#E55125;">
+            <a href="${escapeHtml(card.mailto)}" class="weekly-button" aria-label="Enquire about ${label}, reference ${escapeHtml(card.reference)}" style="${FONT}display:block;padding:15px 12px;color:#0A0A0A;font-size:15px;font-weight:700;text-decoration:none;line-height:1.3;">Enquire &nbsp;↗</a>
           </td>
         </tr>
       </table>
@@ -188,15 +192,12 @@ export function renderJapanMatches(input: RenderJapanMatchesInput): JapanMatches
     <meta name="color-scheme" content="dark" />
     <meta name="supported-color-schemes" content="dark" />
     <title>${escapeHtml(subject)}</title>
+    ${weeklyFont}
     <style>
       ${weeklyStyles}
       :root { color-scheme:dark; supported-color-schemes:dark; }
       td { overflow-wrap:anywhere; word-break:break-word; }
       a:focus-visible { outline:3px solid white; outline-offset:2px; }
-      @media only screen and (max-width:480px) {
-        .shell { padding:28px 16px !important; }
-        .card { padding:20px 18px !important; }
-      }
     </style>
   </head>
   <body bgcolor="#000000" style="margin:0;padding:0;background-color:#000000;color:#ffffff;">
@@ -206,9 +207,15 @@ export function renderJapanMatches(input: RenderJapanMatchesInput): JapanMatches
         <td align="center" style="padding:0;">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#000000" style="background-color:#000000;max-width:600px;margin:0 auto;">
             <tr>
-              <td class="shell" align="left" bgcolor="#000000" style="background-color:#000000;padding:32px;">
+              <td class="shell" align="left" bgcolor="#000000" style="background-color:#000000;padding:26px 32px 0;">
                 ${weeklyHero(LOGO_URL,opening)}
-                ${cards.map(renderCardHtml).join("\n")}
+              </td>
+            </tr>
+            <tr><td style="padding:0">
+              ${cards.map(renderCardHtml).join("\n")}
+            </td></tr>
+            <tr>
+              <td align="left" style="padding:0 24px 28px;">
                 <p style="${FONT}font-size:14px;line-height:1.6;color:#ccc;">${escapeHtml(intro)}</p>
                 <p style="${FONT}font-size:15px;line-height:1.7;color:#cccccc;margin:4px 0 20px 0;">${escapeHtml(help)}</p>
                 ${premiumUrl ? `<p><a style="color:#ff946a" href="${escapeHtml(premiumUrl)}">${escapeHtml(upgrade)}</a></p>` : ""}
