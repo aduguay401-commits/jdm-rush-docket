@@ -1,5 +1,15 @@
 # Progress
 
+## 2026-12-31 — Weekly Matches published and handoff recorded
+
+Adam approved the corrected personal Gmail preview. Docket main advanced from 0c81aa0 to b29ec2b. Vercel deployment dpl_AWUnJ6ifA86eNMvquSgJpmYjNq49 went Ready and received the production alias. Release verification passed 724 tests, lint with six existing warnings, type checking and the production build. Direct HTTP checks encountered a Vercel checkpoint. Authenticated deployment checks verified the font and CORS, staff login and redirect, and safe confirmation-page requests. Premium remained gated. No campaign or billing setting changed.
+
+- docs/weekly-handoff-2026-12-31.md records the release, product decisions, file map, verification limits and next-session checklist.
+- docs/weekly-completion.md updates the development status and preserves historical activation evidence.
+- ISSUES.md records a possible direct-reply discovery gap for multi-vehicle subjects. Verify offline first.
+
+Documentation closeout only. The release above supersedes the local-only status of the three preceding implementation entries.
+
 ## 2026-12-31 — Weekly Matches link verification and design sign-off
 
 - Adam approved the email style. The “Preview Ready” draft was exclusive to the personal preview. Customer emails use a secure confirmation page. Enquiries include the selected reference and vehicle in the support email.

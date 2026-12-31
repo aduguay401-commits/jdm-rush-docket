@@ -1,6 +1,14 @@
-# Weekly Matches release handoff · December 28, 2026
+# Weekly Matches development and release status · December 31, 2026
 
-## Current position
+## December 31 production update
+
+[Read the current development handoff](weekly-handoff-2026-12-31.md) before using earlier instructions. Docket b29ec2b shipped the approved branded Weekly Matches templates, five rotating headlines, account runtime gating and unsubscribe proxy fix. The December 28 hosted repeat and subsequent Adam alert checks passed for their limited scopes. The new template passed controlled previews and isolated link validation. Confirm the actual worker and provider state before activation. First verify direct replies to revised multi-vehicle subjects when message IDs change.
+
+### Earlier release record
+
+The dates, revisions and row counts below describe the December 28–29 release. Recheck current state before relying on them.
+
+### December 28–29 position
 
 The free trial foundation and private inventory connection were deployed with campaign controls off. The previous six migrations and host verification are complete. The replacement crawl completed 505 catalog pages. Recovery matched current records to the finished catalog after a single dropped photo and published 1,211 verified listings. The combined search returned three photographed vehicles with delivered estimates. The run began December 28 at 00:27 UTC. Listings age from that time. Verify freshness before opening delivery. Partial stock, unknown results or a stale export cannot establish a successful match.
 

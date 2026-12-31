@@ -1,5 +1,9 @@
 # Issues
 
+## 2026-12-31 — Verify direct replies to revised multi-vehicle subjects
+
+Open, unconfirmed. Compare lib/emails/weeklyMatches.ts at b29ec2b with the Rush relay at 871a68e and its actual deployed revision. If a provider replaces the parent ID and a plain reply lacks a reference, the older subject fallback may miss it. Test positive and unrelated replies offline and preserve recipient checks. Enquire drafts retain explicit references. See [the handoff](docs/weekly-handoff-2026-12-31.md).
+
 ## 2026-12-28 — Deployed, activation pending
 
 Production approval and inventory verification are complete. The new billing date helper's mutable search path warning was resolved. Local Node and production PostgreSQL differ on the expected UTC offset in February 2028. PostgreSQL preserves Winnipeg wall time through all 48 month-end tests. Check the application and database timezone versions together before enabling billing. Earlier production preparation entries are historical. See docs/weekly-completion.md for outstanding activation decisions.
