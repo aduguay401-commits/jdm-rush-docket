@@ -89,9 +89,9 @@ function fixture() {
       },
       premium_searches: rows.map(({ id }) => ({ id })),
       premium_presentations: [
-        { snapshot: { ref: "oldPaid" }, favourite: true },
+        { message_id: "paid-1", snapshot: { ref: "oldPaid" }, favourite: true },
       ],
-      nurture_email_sends: [{ inventory_refs: [{ ref: "oldTrial" }] }],
+      nurture_email_sends: [{ message_id:"trial-1", inventory_refs: [{ ref: "oldTrial" }] }, { message_id:"paid-1", inventory_refs:[{ ref:"combined" }] }, {message_id:"invite", inventory_refs:[]}],
       weekly_suppressions: state.unsubscribed ? { email } : null,
       premium_dispatches: state.open ? [{ status: "uncertain" }] : [],
     };
@@ -202,7 +202,7 @@ it("reserves two paid sections and a final trial in one digest with a single mes
         anchorRef: "quote",
       }),
     ],
-    [{ ref: "oldPaid" }, { ref: "oldTrial" }],
+    [{ ref: "oldPaid" }, { ref: "oldTrial" }, { ref:"combined" }],
     [{ ref: "oldPaid" }],
   );
   expect(rpc.mock.calls.map(([name]) => name)).toEqual([
@@ -210,6 +210,7 @@ it("reserves two paid sections and a final trial in one digest with a single mes
     "claim_digest",
     "finish_digest",
   ]);
+  expect(calls.render.mock.calls[0][0].issue).toBe(2);
   expect(calls.render.mock.calls[0][0].readyUrls).toEqual(
     ["docket0", "docket1", "trial-docket"].map(
       (id) => "https://test.invalid/ready/" + id,

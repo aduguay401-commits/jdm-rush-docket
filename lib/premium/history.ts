@@ -23,19 +23,19 @@ export async function readPages<T>(
 
 export async function matchHistory(db: DB, customer: string, email: string) {
   const [paid, free] = await Promise.all([
-    readPages<{ snapshot: Snapshot; favourite: boolean }>((start, end) =>
+    readPages<{ snapshot: Snapshot; favourite: boolean; message_id: string }>((start, end) =>
       db
         .from("premium_presentations")
-        .select("snapshot,favourite,premium_searches!inner(customer_id)")
+        .select("snapshot,favourite,message_id,premium_searches!inner(customer_id)")
         .eq("premium_searches.customer_id", customer)
         .eq("accepted", true)
         .order("id")
         .range(start, end),
     ),
-    readPages<{ inventory_refs: Snapshot[] | null }>((start, end) =>
+    readPages<{ message_id: string; inventory_refs: Snapshot[] | null }>((start, end) =>
       db
         .from("nurture_email_sends")
-        .select("inventory_refs")
+        .select("inventory_refs,message_id")
         .eq("recipient_email", email)
         .eq("status", "sent")
         .order("id")
@@ -43,6 +43,11 @@ export async function matchHistory(db: DB, customer: string, email: string) {
     ),
   ]);
   return {
+    // Count emails, not individual vehicles. A combined digest has one message ID.
+    issue: new Set([
+      ...free.filter(row => row.inventory_refs?.length).map(row => row.message_id),
+      ...paid.map(row => row.message_id),
+    ]).size,
     previous: [
       ...paid.map((row) => row.snapshot),
       ...free.flatMap((row) => row.inventory_refs ?? []),

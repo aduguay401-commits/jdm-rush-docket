@@ -123,7 +123,7 @@ export async function runDigest(db: DB, rows: Due[], trial?: Subscription) {
     ]);
     if (stopped.error || open.error) throw Error("History unavailable");
     if (stopped.data || open.data.length) return "skipped";
-    const { previous, favourites } = await matchHistory(
+    const { previous, favourites, issue } = await matchHistory(
       db,
       first.customer_id,
       email,
@@ -169,6 +169,7 @@ export async function runDigest(db: DB, rows: Due[], trial?: Subscription) {
     const origin = getAppBaseUrl();
     const unsubscribeUrl = origin + "/weekly/stop/" + first.unsubscribe_token;
     const mail = renderDigest({
+      issue,
       sections,
       firstName: customer.first_name || "there",
       unsubscribeUrl,

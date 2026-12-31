@@ -1,6 +1,7 @@
 import { displayDestination } from "../importCalculator";
 import { mentionsSource } from "../pipeline/sourcePrivacy";
 import "server-only";
+import { weeklyHero, weeklyOpening, weeklyStyles } from "./weeklyOpening";
 
 import { transmissionLabel } from "@/lib/nurture/listingLabels";
 import { escapeHtml } from "@/lib/html";
@@ -34,6 +35,8 @@ type Card = {
   details: string;
   deviations: string;
   estimate: string;
+  price: string;
+  destination: string;
   basis: string;
   reference: string;
   photoUrl: string | null;
@@ -70,6 +73,8 @@ export function toCard(match: Snapshot, index: number): Card {
     typeof match.km === "number" && Number.isFinite(match.km) && match.km >= 0
       ? `${Math.round(match.km).toLocaleString("en-CA")} km`
       : "";
+  const price = "$" + Math.round(match.deliveredCad).toLocaleString("en-CA");
+  const destination = clean(displayDestination(match.destination));
   const subject = `Ask about ${reference}: ${label}`;
   const body = `Hi Adam,\r\n\r\nI'd like to know more about this vehicle.\r\n\r\n${label}\r\nReference: ${reference}\r\n\r\n`;
 
@@ -78,7 +83,8 @@ export function toCard(match: Snapshot, index: number): Card {
     label,
     deviations: match.deviations?.length ? "Close match · " + match.deviations.map(clean).join(" · ") : "",
     details: [clean(match.colour), transmissionLabel(match.transmission), km].filter(Boolean).join(" · "),
-    estimate: `Estimated $${Math.round(match.deliveredCad).toLocaleString("en-CA")} CAD delivered to ${clean(displayDestination(match.destination))}`,
+    price, destination,
+    estimate: `Estimated ${price} CAD delivered to ${destination}`,
     basis: clean(match.basis),
     reference,
     photoUrl: match.photoAllowed === true ? parseUrl(match.photoUrl, ["https:"]) : null,
@@ -101,21 +107,24 @@ export function renderCardHtml(card: Card): string {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#111111" style="max-width:536px;margin:0 auto 32px auto;background-color:#111111;border-collapse:collapse;">
   ${photo}
   <tr>
-    <td class="card" bgcolor="#111111" style="background-color:#111111;border-top:3px solid #E55125;padding:24px;">
+    <td class="card" bgcolor="#111111" style="background-color:#111111;padding:24px;">
       <p style="${FONT}font-size:12px;font-weight:700;letter-spacing:1.6px;line-height:1.4;color:#FF794D;margin:0 0 8px 0;">MATCH ${card.rank}</p>
       <h2 style="${FONT}font-size:24px;letter-spacing:-0.6px;font-weight:800;line-height:1.3;color:#ffffff;margin:0 0 6px 0;">${label}</h2>
       ${details}
       ${card.deviations ? `<p style="${FONT}font-size:14px;line-height:1.6;color:#ff966e;margin:0 0 14px;">${escapeHtml(card.deviations)}</p>` : ""}
-      <p style="${FONT}font-size:18px;font-weight:700;line-height:1.4;color:#ffffff;margin:0 0 6px 0;">${escapeHtml(card.estimate)}</p>
-      ${basis}
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
         <tr>
-          <td align="center" bgcolor="#E55125" style="background-color:#E55125;">
-            <a href="${escapeHtml(card.mailto)}" aria-label="Enquire about ${label}, reference ${escapeHtml(card.reference)}" style="${FONT}display:block;padding:15px 20px;color:#0A0A0A;font-size:15px;font-weight:700;text-decoration:none;line-height:1.3;">Enquire</a>
+          <td class="weekly-price" aria-label="${escapeHtml(card.estimate)}" style="${FONT}font-size:24px;font-weight:800;line-height:1.3;color:#fff;padding-right:8px">
+            ${escapeHtml(card.price)} <span style="font-size:11px;color:#ddd">CAD</span>
+            <div style="font-size:13px;color:#bbb;font-weight:400">Est. delivered to ${escapeHtml(card.destination)}</div>
+          </td>
+          <td width="104" align="center" bgcolor="#E55125" style="background-color:#E55125;">
+            <a href="${escapeHtml(card.mailto)}" class="weekly-button" aria-label="Enquire about ${label}, reference ${escapeHtml(card.reference)}" style="${FONT}display:block;padding:15px 12px;color:#0A0A0A;font-size:15px;font-weight:700;text-decoration:none;line-height:1.3;">Enquire</a>
           </td>
         </tr>
       </table>
-      <p style="${FONT}font-size:12px;line-height:1.6;color:#aaaaaa;text-align:center;margin:12px 0 0 0;">Reference ${escapeHtml(card.reference)}</p>
+      <p style="${FONT}font-size:12px;line-height:1.6;color:#aaaaaa;margin:12px 0 4px;">Reference ${escapeHtml(card.reference)}</p>
+      ${basis}
     </td>
   </tr>
 </table>`;
@@ -145,7 +154,6 @@ export function renderJapanMatches(input: RenderJapanMatchesInput): JapanMatches
 
   const single = cards.length === 1;
   const firstName = clean(input.firstName);
-  const greeting = firstName ? `Hi ${firstName},` : "Hi there,";
   const vehicle = trial ? clean(trial.search.make + " " + trial.search.model) : "";
   const ready = trial && parseUrl(trial.readyUrl, ["https:"]);
   if (trial && (!ready || new URL(ready).origin !== new URL(unsubscribeUrl).origin)) {
@@ -163,7 +171,10 @@ export function renderJapanMatches(input: RenderJapanMatchesInput): JapanMatches
     ? "No new vehicles met your criteria this time. Would you consider a wider year range? Reply to let us know."
     : "Want to change what we look for? Reply to this email and tell us.";
   const reason = "You're receiving this because you asked for weekly Japan matches from JDM Rush Imports.";
-  const subject = trial ? heading : `${heading}: ${cards[0].label}${single ? "" : " and more"}`;
+  const subject = trial && matches.length > 1 ? `Which of these ${matches.length} would you bring home? · ${vehicle}` : trial ? heading : `${heading}: ${cards[0].label}${single ? "" : " and more"}`;
+  const opening = weeklyOpening(matches, firstName, (trial?.edition ?? 1) - 1, heading);
+  const lowest = cards.length > 1 ? cards.reduce((a, b) => matches[a.rank - 1].deliveredCad <= matches[b.rank - 1].deliveredCad ? a : b) : null;
+  const preview = lowest ? `Estimated from ${lowest.price} CAD delivered to ${lowest.destination}.` : cards[0]?.estimate ?? intro;
   const premiumUrl = trial && ready && trial.edition>1 && process.env.PREMIUM_ENABLED==="true" && process.env.PREMIUM_OFFER_ENABLED==="true"
     ? new URL("/account/weekly-matches", ready).href : null;
   const upgrade = trial?.edition===3 ? "Continue my search — $7.99 CAD/month per search" : "Premium offers up to five matches each week for $7.99 CAD per search each month.";
@@ -178,6 +189,7 @@ export function renderJapanMatches(input: RenderJapanMatchesInput): JapanMatches
     <meta name="supported-color-schemes" content="dark" />
     <title>${escapeHtml(subject)}</title>
     <style>
+      ${weeklyStyles}
       :root { color-scheme:dark; supported-color-schemes:dark; }
       td { overflow-wrap:anywhere; word-break:break-word; }
       a:focus-visible { outline:3px solid white; outline-offset:2px; }
@@ -188,19 +200,16 @@ export function renderJapanMatches(input: RenderJapanMatchesInput): JapanMatches
     </style>
   </head>
   <body bgcolor="#000000" style="margin:0;padding:0;background-color:#000000;color:#ffffff;">
-    <div style="display:none;max-height:0;overflow:hidden;">${escapeHtml(cards[0]?.estimate ?? intro)}</div>
+    <div style="display:none;max-height:0;overflow:hidden;">${escapeHtml(preview)}</div>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#000000" style="background-color:#000000;">
       <tr>
         <td align="center" style="padding:0;">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#000000" style="background-color:#000000;max-width:600px;margin:0 auto;border-top:4px solid #E55125;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#000000" style="background-color:#000000;max-width:600px;margin:0 auto;">
             <tr>
               <td class="shell" align="left" bgcolor="#000000" style="background-color:#000000;padding:32px;">
-                <img src="${LOGO_URL}" alt="JDM Rush Imports" width="194" style="display:block;height:auto;width:194px;max-width:100%;border:0;margin:0 0 28px;" />
-                <p style="${FONT}font-size:12px;font-weight:800;letter-spacing:1.8px;color:#FF794D;line-height:1.5;margin:0 0 6px;">WEEKLY MATCHES</p>
-                <h1 style="${FONT}font-size:32px;letter-spacing:-1px;font-weight:800;line-height:1.3;color:#ffffff;margin:0 0 16px 0;">${escapeHtml(vehicle || heading)}</h1>
-                <p style="${FONT}font-size:15px;line-height:1.7;color:#cccccc;margin:0 0 6px 0;">${escapeHtml(greeting)}</p>
-                <p style="${FONT}font-size:15px;line-height:1.7;color:#cccccc;margin:0 0 28px 0;">${escapeHtml(intro)}</p>
+                ${weeklyHero(LOGO_URL,opening)}
                 ${cards.map(renderCardHtml).join("\n")}
+                <p style="${FONT}font-size:14px;line-height:1.6;color:#ccc;">${escapeHtml(intro)}</p>
                 <p style="${FONT}font-size:15px;line-height:1.7;color:#cccccc;margin:4px 0 20px 0;">${escapeHtml(help)}</p>
                 ${premiumUrl ? `<p><a style="color:#ff946a" href="${escapeHtml(premiumUrl)}">${escapeHtml(upgrade)}</a></p>` : ""}
                 ${ready ? `<a href="${escapeHtml(ready)}" style="${FONT}display:block;line-height:44px;text-align:center;font-size:15px;font-weight:700;text-decoration:none;color:#FF794D;border:2px solid #E55125;margin-bottom:20px;">${readyLabel}</a>` : ""}
@@ -234,9 +243,9 @@ export function renderJapanMatches(input: RenderJapanMatchesInput): JapanMatches
     )
     .join("\n\n");
 
-  const text = `${heading}
+  const text = `${opening.title} ${opening.accent}
 
-${greeting}
+${opening.intro}
 
 ${intro}
 

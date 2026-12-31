@@ -1,4 +1,5 @@
 import "server-only";
+import { weeklyHero, weeklyOpening, weeklyStyles } from "@/lib/emails/weeklyOpening";
 import {
   LOGO_URL,
   SUPPORT_EMAIL,
@@ -11,6 +12,7 @@ import { containsPrivate } from "@/lib/pipeline/sourcePrivacy";
 import type { Section } from "./matching";
 
 interface DigestInput {
+  issue?: number;
   sections: Section[];
   firstName: string;
   unsubscribeUrl: string;
@@ -38,6 +40,7 @@ function link(url: string, label: string) {
 }
 
 export function renderDigest({
+  issue = 0,
   sections,
   firstName,
   readyUrl,
@@ -64,9 +67,7 @@ export function renderDigest({
   )
     throw new Error("Invalid digest actions");
   const subject = "Your weekly Japan matches";
-  const greeting = firstName.trim()
-    ? "Hi " + firstName.trim() + ","
-    : "Hi there,";
+  const opening = weeklyOpening(sections.flatMap(s => s.items.map(item => item.snapshot)), firstName.trim() === "there" ? "" : firstName.trim(), issue, "Your search update");
   const references = new Set<string>();
   const photos = new Set<string>();
   const ready = "I’m ready to buy now";
@@ -130,11 +131,10 @@ export function renderDigest({
   const manage = "Manage my searches";
   const stop = "Unsubscribe from Weekly Matches";
   const signature = "Adam & the JDM Rush Team";
-  const html = `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>${subject}</title></head>
+  const html = `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>${weeklyStyles}</style><title>${subject}</title></head>
   <body style="background:#000;color:#fff;margin:0;font:16px/1.5 Manrope,Arial,sans-serif">
   <div style="max-width:536px;margin:0 auto;padding:24px 16px">
-    <img width="155" src="${LOGO_URL}" alt="JDM Rush Imports">
-    <h1 style="font-size:26px;color:white">${subject}</h1><p>${esc(greeting)}</p>
+    ${weeklyHero(LOGO_URL, opening)}
     ${blocks.map((b) => b.body).join("")}
     ${readyUrls ? "" : link(readyUrl, ready)}
     <p>${esc(signature)}<br>${link("mailto:" + SUPPORT_EMAIL, SUPPORT_EMAIL)}</p>
@@ -142,7 +142,8 @@ export function renderDigest({
   </div></body></html>`;
   const text = [
     subject,
-    greeting,
+    opening.title + " " + opening.accent,
+    opening.intro,
     ...blocks.map((b) => b.plain),
     readyUrls ? "" : ready + " " + readyUrl,
     signature,

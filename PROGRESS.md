@@ -1,5 +1,13 @@
 # Progress
 
+## 2026-12-30 — Weekly Matches branded email
+
+- `lib/emails/weeklyOpening.ts` shares the Manrope-first design, five rotating headlines and personalized copy drawn from the first listing. The trial starts with “Your next…” and uses “More…” on the second edition. Empty updates skip marketing headlines.
+- `lib/emails/weeklyMatches.ts` updates the trial layout, subject, price preview and shared vehicle cards. `lib/premium/digest.ts` uses the same opening for paid and combined emails.
+- `lib/premium/history.ts` and `lib/premium/dispatch.ts` count distinct recorded emails with vehicles for paid rotation, excluding invitations. No new storage or AI calls. History pruning can affect rotation.
+- `lib/emails/weeklyMatches.test.ts` and `lib/premium/dispatch.test.ts` cover personalization, rotation and combined deliveries.
+- Local validation complete. 722 tests, type check, lint (6 existing warnings), isolated production build and five viewport checks passed. Gmail received a single SMTP preview with sample data and safe draft links. Production Resend, live actions and scheduling were not triggered. Awaiting approval for release.
+
 ## 2026-12-29 — Legacy customer link retirement
 
 - `app/account`, `lib/customer`, `app/admin`, `app/agent` and `lib/admin` remove portal conversations, report screens and creation controls. `lib/pipeline/legacyHistory.ts` keeps archived questions visible to staff.

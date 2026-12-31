@@ -1,3 +1,4 @@
+import { weeklyOpening } from "./weeklyOpening";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -208,4 +209,27 @@ it("holds the whole email if private details reach visible copy or photo links",
   for (const match of [snapshot({trim:"ASNET"}),snapshot({basis:"BE FORWARD"}),
     snapshot({photoUrl:"https://image-cdn.beforward.jp/secret.jpg"})])
     expect(() => render([match])).toThrow("Private content withheld");
+});
+
+describe("weekly headline rotation", () => {
+  const pair = [snapshot(),snapshot({reference:"JRM-12345"})];
+  it("opens the second edition with a personal, vehicle-specific headline", () => {
+    const result = renderJapanMatches({firstName:"Sam",matches:pair,unsubscribeUrl,trial:{...trial,edition:2}});
+    expect(result.text).toContain("More Toyota Chasers are waiting for you in Japan.");
+    expect(result.html).toContain("More Toyota Chasers are waiting for you");
+    for (const output of [result.text,result.html]) {
+      expect(output).toContain("Hi Sam, the white 1999 Chaser caught our eye this week.");
+      expect(output).toContain("listed with 96,000 km.");
+    }
+  });
+  it("uses five distinct headlines before repeating and handles unusual models", () => {
+    const titles = Array.from({length:6},(_,i)=>weeklyOpening(pair,"Sam",i,"").title);
+    expect(new Set(titles.slice(0,5)).size).toBe(5);
+    expect(titles[5]).toBe(titles[0]);
+    const one = snapshot({model:"Prius",km:undefined});
+    expect(weeklyOpening([one], "Sam",1,"").intro).not.toContain("km");
+    expect(weeklyOpening([one,one],"Sam",1,"").title).not.toContain("Priuss");
+    expect(weeklyOpening([one,pair[0]],"Sam",1,"").title).toContain("More matches");
+    expect(weeklyOpening([],"Sam",1,"Search update").title).toBe("Search update");
+  });
 });
