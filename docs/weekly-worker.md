@@ -2,6 +2,10 @@
 
 The January 1 photo screening build requires a private external worker for delivery. The script imports the same Docket scheduler in a dedicated Node process. It has no public route, listener, automatic schedule or embedded credentials. The repository defaults to Vercel with delivery disabled. The local launch check now requires external mode.
 
+## January 1 preview
+
+Superman has a private preview installation. See [worker and pilot](weekly-live-check-2027-01-01.md#worker-and-pilot) and the companion stock runbook in deploy/weekly-japan/link at 77e944d. Only the connection socket starts automatically. The preview has no production credentials for mail or database access. Keep it separate from the controlled switch below.
+
 ## Offline check
 
 Use Linux with Node 22.15 or later, util-linux flock and a private working copy of the same release as Docket. Install with npm ci --include=dev since the worker loads TypeScript in memory. Use the deployment type-check gate before running a new revision.

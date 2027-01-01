@@ -2,7 +2,7 @@
 
 January 1, 2027 · Internal · No customer delivery
 
-**The private hosted check passed after the initial checks below. Customer activation remains off.** Read the [Tokyo installation results](#tokyo-installation) for the latest status. Existing Tokyo relay access worked. Superman ran the targeted collector directly, with no service installation. No full catalog refresh, publication, delivery worker, customer record, SMTP, billing or production configuration change was involved.
+**The private hosted check passed after the initial checks below. Customer activation remains off.** Read the [worker and pilot results](#worker-and-pilot) for the latest status. The following early checks preceded the private installation and SMTP preview. Existing Tokyo relay access worked. Superman ran the targeted collector directly, with no service installation. No full catalog refresh, publication, delivery worker, customer record, SMTP, billing or production configuration change was involved.
 
 ## Live observations
 
@@ -73,3 +73,15 @@ The public backup path still returned 404. Existing relay and Caddy process IDs 
 The January 1 capacity check supported placing the private targeted collector on the existing Japan Linode. See stock commit f287c28 for the unit, limits and measurements. The temporary Rush test unit was stopped. ASNET retained its original process. Tokyo had 265 MiB or more available during the overlapping search. ASNET completed in 41.76 seconds versus 42.08 seconds alone. The backup peaked at 81.1 MiB across Skyline and Supra checks. Each model returned eight matching references and prices on recheck.
 
 A test tunnel disconnected during a Supra recheck. The private service remained healthy. A new tunnel and forced verification worked. Three free matches and a five-match Premium replay passed the no-send checks. The collector is active on loopback and enabled at boot. Test tunnels were closed. Customer delivery remains off. Set up the final worker's restricted private connection and verify unattended reconnection before activation. A Tokyo host outage would affect both sources. A failed backup must hold the message.
+
+## Worker and pilot
+
+Superman has a separate preview copy of fe61544 with pinned photo screening. Stock commit 77e944d contains the connection units, restricted shell, probe and runbook. The user socket is enabled and accepts connections only on 127.0.0.1. No delivery timer or production database credentials were installed. The Tokyo account can reach only the collector. Both the SSH host key and TLS certificate are checked.
+
+A missing credential returned 403. The probe stopped its own TLS session, observed closure and received a validation error for a deliberately empty authenticated request on a fresh connection. No manual restart was needed. A failed operation is never replayed by this mechanism. A reboot was not tested.
+
+A simulated primary 503 triggered a real Supra search and forced recheck over the new connection. Both passes returned eight cars with stable references and yen prices in 54.91 and 55.67 seconds. The free draft took 116.5 seconds including photo screening. Premium reused the responses in memory and produced five matches. All five photos matched the private gallery replay and were reviewed visually. No supplier name or stock ID was legible. Background cars remain visible. A simulated healthy empty primary produced zero matches without fallback.
+
+One test-labelled three-car SMTP preview reached Adam's pilot Gmail account. The test omitted remote fonts and images, used a text logo, and disabled links and follow-ups. The received MIME had three matching inline image references and byte counts, no links and no copies to others. Gmail showed Important, Personal and unread in All Mail. It lacked the Inbox label. Inbox placement and rendering in a mail client remain unverified. No live delivery queue, customer record, Resend transaction, paid message or production action link was used.
+
+Before activation, verify authenticated gallery access, additional photo samples and real inbox placement. Check the final service identity, routing for Docket replies, human takeover, release parity and production delivery controls independently. Do not automatically repeat this pilot.

@@ -8,7 +8,7 @@ Original finding. All four backup photos displayed supplier references and some 
 
 ## 2027-01-01 — Controlled backup validation before activation
 
-The [Tokyo installation](docs/weekly-live-check-2027-01-01.md#tokyo-installation) replaced the temporary Rush service after a successful capacity check. A Tokyo outage can disable both inventory paths. The external worker still needs restricted private connectivity with verified unattended reconnect. Verify the signed-in gallery and controlled inbox before customer activation.
+The [Tokyo installation](docs/weekly-live-check-2027-01-01.md#tokyo-installation) replaced the temporary Rush service after a successful capacity check. A Tokyo outage can disable both inventory paths. The [preview worker](docs/weekly-live-check-2027-01-01.md#worker-and-pilot) reconnected on the next request. Gmail received the three-car pilot in All Mail without the Inbox label. Confirm inbox placement and signed-in gallery access before customer activation.
 
 ## 2026-12-31 — First-search timing between weekly exports
 

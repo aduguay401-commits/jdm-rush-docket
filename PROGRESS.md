@@ -1,5 +1,10 @@
 # Progress
 
+## 2027-01-01 — Worker connection and single-recipient preview
+
+- docs/weekly-live-check-2027-01-01.md records automatic reconnect, two live backup passes, three screened free matches, five Premium replays and one isolated SMTP preview to Adam. Gmail confirmed receipt in All Mail. Inbox placement remains open.
+- docs/weekly-worker.md, docs/weekly-sources.md and ISSUES.md record the new connection and remaining checks. Companion stock commit 77e944d contains the installed connection files. Docket documentation only. No customer delivery, activation or deployment.
+
 ## 2027-01-01 — Tokyo backup audit closeout
 
 - docs/weekly-live-check-2027-01-01.md records the ASNET overlap, Tokyo hosted checks and manual tunnel recovery. docs/weekly-sources.md and ISSUES.md reflect the Tokyo installation, shared host limitation and remaining worker connection. Stock commit f287c28 contains the service files. Documentation only in Docket. No customer activation.
