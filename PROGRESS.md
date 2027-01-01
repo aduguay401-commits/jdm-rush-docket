@@ -1,5 +1,11 @@
 # Progress
 
+## 2027-01-01 — Controlled live provider searches
+
+- docs/weekly-live-check-2027-01-01.md records the actual Tokyo two-pass search, bounded direct backup searches, live photo downloads, offline automatic fallback and no-send email rendering. All 42 first-pass usable Tokyo listings repeated at the same calculated price. Companion correction 03dc8ac handled promotional catalog rows.
+- ISSUES.md and docs/weekly-sources.md flag visible source details as a launch blocker. All four backup photos retained supplier references. Some primary photos showed dealer branding. Raw images and provider records are excluded.
+- Documentation only in Docket. No customer send, production deployment, worker activation or website refresh.
+
 ## 2027-01-01 — ASNET primary with optional automatic backup
 
 Built and verified locally on feature/weekly-source-fallback. The January 1 plan supersedes the scheduled catalog proposal. No production push, timer, supplier crawl, service start, database change, billing change or send. Companion targeted lookup 17e545a is disabled by default.

@@ -1,0 +1,27 @@
+# Weekly Matches controlled live searches
+
+January 1, 2027 · Internal · No customer delivery
+
+**Search and pricing checks passed for this sample. Image privacy blocks customer launch.** Existing Tokyo relay access worked. Superman ran the targeted collector directly, with no service installation. No full catalog refresh, publication, delivery worker, customer record, SMTP, billing or production configuration change was involved.
+
+## Live observations
+
+A synthetic Toyota Chaser search used Winnipeg and the normal eligibility cutoff. Tokyo performed one initial page and a forced two-page recheck. BeForward was limited to two vehicle details per pass. A Toyota Supra search exercised the keyword path independently.
+
+| Provider and model | First pass | Live recheck | Results after Docket processing |
+| --- | --- | --- | --- |
+| ASNET Chaser | 50 rows in 40.60 s | 67 rows in 38.86 s | 42 initial listings and 56 on recheck. All 42 repeated at the same estimated delivered price. Three illustrated matches. |
+| BeForward Chaser | The first page took 5.43 s. After the local correction two details took 3.09 s and 2.28 s plus pacing. | Two in 18.24 s | Both vehicle references and prices repeated. Two illustrated matches. |
+| BeForward Supra | Two in 16.65 s | Two in 16.94 s | Both vehicle references and prices repeated. Two illustrated matches. |
+
+The initial Chaser page had 88 vehicles plus three nonvehicle rows. Companion commit 03dc8ac excludes the login banner and two empty rows while retaining checks for inconsistent counts and malformed vehicle links. All 72 scraper weekly and failsafe tests passed.
+
+The Docket shortlist used the captured supplier responses at the recorded recheck time and the December 31 Bank of Canada JPY/CAD observation of 0.008870. Chaser estimates from Tokyo were CAD 24,339, 28,946 and 22,432. The two BeForward Chaser estimates were CAD 15,489 each. These are internal calculator checks, not quotes or confirmation a seller can still supply the car. Two high-mileage cars with the same price had distinct references and different mileages.
+
+Automatic fallback was exercised by injecting a local HTTP 503 against the captured workflow and using the two real BeForward responses. The working Tokyo service was never interrupted. This did not exercise a deployed targeted HTTPS endpoint, production capacity, the full eight-car bound or email transport.
+
+## Privacy result and next check
+
+Seven live images returned HTTP 200 and decoded as 640 by 480 JPEGs. Local draft rendering passed neutral filename, reference, body, source URL and metadata checks. Visual inspection found a supplier name and stock reference inside all four BeForward photos. Inspection of an actual re-encoded attachment confirmed the label remained. No ASNET watermark was apparent on its three samples, but dealer plates or signage were visible on some. The website's display overlay does not travel with an image attachment.
+
+Keep delivery and backup activation off. Check the actual visible content on the free and paid attachments and Premium gallery. Use only images that protect supplier and dealer identities. Prefer a clean alternate and withhold a listing if no safe photo is available. Rehearse failure and recovery with customer transport disabled before enabling automatic routing. Keep human takeover and suppression controls intact. Raw supplier responses, identifiers and images are omitted from the project.

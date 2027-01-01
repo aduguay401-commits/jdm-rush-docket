@@ -1,8 +1,12 @@
 # Issues
 
+## 2027-01-01 — Visible source details in Weekly Matches photos
+
+Open, launch blocker. All four backup photos displayed supplier references and some Tokyo photos displayed seller branding. The common lib/nurture/weeklyPhotos.ts download path re-encodes pixels for free mail, paid mail and app/api/premium/photo/[id]/route.ts. A neutral filename cannot protect visible text. See [live checks](docs/weekly-live-check-2027-01-01.md). Keep customer sends off until all three paths can use a safe image or hold the listing.
+
 ## 2027-01-01 — Controlled backup validation before activation
 
-Open. Test actual Tokyo two-pass lookup, private backup access, scoped results, JPY prices, photo handling and elapsed time without customer sends. Use the external worker for automatic delivery because two providers can exceed the serverless deadline after an outage. Keep the targeted service disabled until validated for rollout. See [source settings](docs/weekly-sources.md).
+Partially verified January 1. The live Tokyo relay and scoped local collector passed the search and estimate checks. The private hosted backup route, full load and photo privacy remain outstanding. Use the external worker for automatic delivery because two providers can exceed the serverless deadline after an outage. Keep the targeted service disabled until validated for rollout. See [source settings](docs/weekly-sources.md).
 
 ## 2026-12-31 — First-search timing between weekly exports
 
