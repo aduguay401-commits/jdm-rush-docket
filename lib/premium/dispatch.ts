@@ -220,7 +220,16 @@ export async function runDigest(db: DB, rows: Due[], trial?: Subscription) {
         attachments: sections.flatMap((s) => s.items.map((i) => i.photo)),
         headers: { "Message-ID": message },
         listUnsubscribe: { url: unsubscribeUrl, oneClick: true },
+      }, async () => {
+        const gate = await db.rpc("check_digest_dispatch", {
+          p_message: message,
+          p_lease: lease?.data ?? null,
+        });
+        if (gate.error || typeof gate.data !== "boolean")
+          throw Error("Digest verification unavailable");
+        return gate.data;
       });
+      if (sent.error === "blocked") return "skipped";
       ok = !sent.error && sent.data.accepted.length === 1;
     } catch {
       /* Never retry uncertain acceptance. */

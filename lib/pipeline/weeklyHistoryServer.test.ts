@@ -123,3 +123,39 @@ it("rechecks the provider of an earlier backup vehicle on a later reply",async()
     vi.unstubAllEnvs();
   }
 });
+
+it("pins a reply to the original ASNET car and withholds unverifiable replacements", async () => {
+  vi.stubEnv("WEEKLY_INVENTORY_MODE", "automatic");
+  const section = history().get("one")![0];
+  const original = { ...car("A2"), chassis: "JZX100-001" };
+  section.inventory_refs[1] = original;
+  const enquiry = { text: "Is the second one still available?", replyTo };
+  for (const change of [
+    { available: false }, { eligible: false }, { chassis: "JZX100-002" },
+    { ref: "private-replacement" }, { source: "japan_stock" as const },
+    { year: 1999 }, { deliveredCad: 0 }, { deliveredCad: Number.NaN },
+  ]) {
+    vi.mocked(inventory).mockResolvedValueOnce([{ ...original, ...change }]);
+    const answer = await replyContext([section], enquiry, true);
+    expect(inventory).toHaveBeenLastCalledWith(search, true, true, "asnet");
+    expect(answer).toContain("Customer asked about JRM-A2");
+    expect(answer).toContain("availability unconfirmed");
+    expect(answer).not.toMatch(/listed now|private-|asnet|sold/i);
+  }
+});
+
+it.each([false, true])("keeps the selection when verification times out, long wait %s", async (longWait) => {
+  vi.useFakeTimers();
+  try {
+    vi.mocked(inventory).mockImplementationOnce(() => new Promise(() => {}));
+    const pending = replyContext(history().get("one")!, { text: "JRM-A2" }, true, longWait);
+    await vi.dynamicImportSettled();
+    await vi.advanceTimersByTimeAsync(longWait ? 95000 : 3500);
+    const answer = await pending;
+    expect(answer).toContain("Customer asked about JRM-A2");
+    expect(answer).toContain("availability unconfirmed");
+    expect(answer).not.toMatch(/listed now|sold/i);
+  } finally {
+    vi.useRealTimers();
+  }
+});

@@ -45,6 +45,7 @@ const migration = readFileSync(
 await db.exec(migration);
 await db.exec(migration);
 await db.exec(`
+create table docket_invoices(id uuid primary key);
 create table auth.users(id uuid primary key default gen_random_uuid(),email text,email_confirmed_at timestamptz);
 alter table customers add auth_user_id uuid,add email text,add deleted_at timestamptz;
 grant all on customers,profiles,auth.users to service_role;
@@ -54,16 +55,23 @@ for (const file of [
   "100000_premium",
   "110000_weekly_receipts",
   "120000_premium_billing",
+  "131000_premium_orders",
   "140000_premium_digest",
 ])
   await db.exec(
     readFileSync("supabase/migrations/20261228" + file + ".sql", "utf8"),
   );
+for (const file of [
+  "20261229023000_trial_handover",
+  "20270101223517_weekly_digest_release",
+])
+  await db.exec(readFileSync("supabase/migrations/" + file + ".sql", "utf8"));
 const q = async (sql, ...args) =>
   Object.values((await db.query(sql, args)).rows[0] || {})[0];
 await db.exec("set role authenticated");
 await assert.rejects(q("select * from premium_searches"));
 await assert.rejects(q("select claim_digest(null,null,null,null,null)"));
+await assert.rejects(q("select check_digest_dispatch(null,null)"), /permission denied/);
 await db.exec("set role service_role");
 const email = "buyer@example.test";
 const auth = await q(
@@ -163,7 +171,57 @@ await assert.rejects(
   /Trial claim unavailable/,
 );
 assert.equal(await q("select count(*)::int from premium_dispatches"), 0);
+const authorize = (key = lease) =>
+  q("select check_digest_dispatch('<premium-A>', $1)", key);
+
+// Replay a change after reservation but before transport. Each transaction
+// starts with the same eligible paid searches and leased trial.
+for (const change of ["take", "unsubscribe", "paid-only", "owner", "paused", "trial-owner", "criteria"]) {
+  await db.exec("begin");
+  const mixed = change !== "paid-only";
+  assert.equal(await claim(rows, mixed ? trial : null), true);
+  if (change === "take") {
+    await q(`insert into pipeline_events(docket_id,revision,actor_id,actor_role,action,baseline)
+      values($1,1,gen_random_uuid(),'Adam','{"type":"take"}','{}')`, docket);
+  } else if (change === "owner") {
+    await q("update auth.users set email='other@example.test'");
+  } else if (change === "trial-owner") {
+    await q("update weekly_trials set customer_id=null");
+  } else if (change === "criteria") {
+    await q("update premium_searches set criteria='{}' where id=$1", a);
+  } else if (change === "paused") {
+    await q("update premium_searches set status='paused' where id=$1", a);
+  } else {
+    await q("select premium_unsubscribe(unsubscribe_token) from premium_searches where id=$1", a);
+  }
+  assert.equal(await authorize(mixed ? lease : null), false, change);
+  assert.equal(await q("select status from premium_dispatches"), "failed");
+  if (mixed) assert.equal(await q("select status from nurture_email_sends"), "failed");
+  assert.equal(await finish(), false);
+  assert.equal(await q("select delivered from weekly_trials"), 0);
+  assert.equal(await q("select count(*)::int from premium_presentations where accepted"), 0);
+  if (change === "take") {
+    assert.equal(await q("select state from weekly_trials"), "cancelled");
+    assert.equal(await q("select count(*)::int from premium_searches where status='active' and not cancel_at_end"), 2);
+    const fresh = rows.map(s => ({ ...s, items: [] }));
+    assert.equal(await claim(fresh, null, "<premium-paid>"), true);
+    assert.equal(await q("select check_digest_dispatch('<premium-paid>',null)"), true);
+  }
+  await db.exec("rollback");
+}
+await db.exec("begin");
+assert.equal(await claim(rows, null), true);
+assert.equal(await q("select premium_cancel($1,$2,$3)", customer, a, email), true);
+assert.equal(await q("select cancel_at_end from premium_searches where id=$1", a), true);
+assert.equal(await authorize(null), true);
+assert.equal(await q("select finish_digest('<premium-A>',false,null)"), true);
+assert.equal(await authorize(null), false);
+assert.equal(await q("select status from premium_dispatches"), "uncertain");
+await db.exec("rollback");
 assert.equal(await claim(rows), true);
+assert.equal(await authorize(), true);
+assert.equal(await authorize(), false);
+assert.equal(await q("select status from premium_dispatches"), "sending");
 assert.equal(await claim(rows), false);
 assert.equal(await claim(rows, null, "<premium-B>"), false);
 assert.equal(await q("select count(*)::int from premium_dispatch_history"), 0);

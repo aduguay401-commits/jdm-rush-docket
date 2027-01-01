@@ -166,12 +166,6 @@ export async function runSubscription(
   });
   if (claim.error) return "failed";
   if (!claim.data) return "skipped";
-  const dispatch = await db.rpc("check_trial_dispatch", {
-    p_id: claim.data,
-    p_lease: lease.data,
-  });
-  if (dispatch.error) return "failed";
-  if (dispatch.data !== true) return "skipped";
   // Never release a claim after handing mail to SMTP. A timeout may mean delivery succeeded.
   let status: Outcome = "unknown";
   try {
@@ -185,7 +179,16 @@ export async function runSubscription(
         url: url.replace("/nurture/", "/api/nurture/"),
         oneClick: true,
       },
+    }, async () => {
+      const gate = await db.rpc("check_trial_dispatch", {
+        p_id: claim.data,
+        p_lease: lease.data,
+      });
+      if (gate.error || typeof gate.data !== "boolean")
+        throw Error("Trial verification unavailable");
+      return gate.data;
     });
+    if (result.error === "blocked") return "skipped";
     if (!result.error && result.data?.accepted?.length) status = "sent";
   } catch {
     /* An operator must reconcile uncertain delivery. */

@@ -1,5 +1,15 @@
 # Progress
 
+## 2027-01-01 — Weekly replies, takeover and cancellation
+
+Step 2 passed offline on fix/weekly-digest-cancellation. The installed worker, website, live database, delivery settings and billing stayed unchanged.
+
+- lib/nurture/provider.ts, lib/nurture/weekly.ts and lib/premium/dispatch.ts check consent at transport time. A digest that fails the final check is skipped. An inconclusive check holds the reservation for review.
+- supabase/migrations/20270101223517_weekly_digest_release.sql adds one-time authorization for paid and combined emails. scripts/premium-digest-sql.mjs exercises late takeover, unsubscribe, ownership and search changes, paid term cancellation, duplicate authorization and ambiguous completion.
+- lib/nurture/provider.test.ts and lib/premium/dispatch.test.ts verify transport ordering and suppression. lib/pipeline/weeklyHistoryServer.test.ts covers ASNET identity, missing or invalid estimates and both reply timeouts.
+- docs/weekly-worker.md and ISSUES.md record the release dependency and limits. All 785 tests, type checking and isolated production build passed. Lint passed with six existing warnings.
+- Four disposable database suites and six additional provider and lifecycle replays passed. The relay at 1ffd68d passed 511 checks and two synthetic mail thread replays. Both staff takeover paths recorded the second message with zero automated replies after takeover.
+
 ## 2027-01-01 — Weekly gallery contrast and colour checks
 
 Local feature/weekly-gallery-safeguards. Release and activation remain separate. No installed worker, customer, billing or website changes.

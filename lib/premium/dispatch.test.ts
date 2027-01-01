@@ -15,7 +15,6 @@ vi.mock("@/lib/supabase/server", () => ({
     throw Error("Live DB blocked");
   },
 }));
-vi.mock("@/lib/nurture/provider", () => ({ sendWeeklyEmail: calls.send }));
 vi.mock("@/lib/email", () => ({ sendEmail: calls.send }));
 vi.mock("@/lib/nurture/weekly", () => ({ eligible: calls.eligible }));
 vi.mock("@/lib/nurture/ready", () => ({
@@ -56,6 +55,8 @@ function fixture() {
     locked: false,
     unsubscribed: false,
     declineClaim: false,
+    veto: false,
+    gateError: false,
     finishError: false,
     finishThrew: false,
     lease: true,
@@ -69,6 +70,11 @@ function fixture() {
       state.reserved = true;
       state.open = true;
       return { data: true };
+    }
+    if (name === "check_digest_dispatch") {
+      if (state.gateError) return { error: "offline", data: null };
+      if (state.veto) state.open = false;
+      return { data: !state.veto };
     }
     if (name === "finish_digest") {
       if (state.finishThrew) throw Error("lost connection");
@@ -208,6 +214,7 @@ it("reserves two paid sections and a final trial in one digest with a single mes
   expect(rpc.mock.calls.map(([name]) => name)).toEqual([
     "lease_free_trial",
     "claim_digest",
+    "check_digest_dispatch",
     "finish_digest",
   ]);
   expect(calls.render.mock.calls[0][0].issue).toBe(2);
@@ -243,10 +250,11 @@ it("reserves two paid sections and a final trial in one digest with a single mes
     listUnsubscribe: { oneClick: true },
   });
   expect(sent.attachments).toHaveLength(13);
-  expect(rpc.mock.invocationCallOrder[1]).toBeLessThan(
+  expect(rpc.mock.invocationCallOrder[2]).toBeLessThan(
     calls.send.mock.invocationCallOrder[0],
   );
-  expect(rpc.mock.calls[2][1]).toEqual({
+  expect(rpc.mock.calls[2][1]).toEqual({ p_message: claim.p_message, p_lease: "lease" });
+  expect(rpc.mock.calls[3][1]).toEqual({
     p_message: claim.p_message,
     p_ok: true,
     p_next: "2027-01-15T15:00:00.000Z",
@@ -297,7 +305,7 @@ it.each(["SMTP", "finish"] as const)(
     if (reason === "SMTP") calls.send.mockRejectedValueOnce(Error("timeout"));
     else state.finishError = true;
     expect(await runDigest(db, rows)).toBe("unknown");
-    expect(rpc.mock.calls[1][1].p_ok).toBe(reason === "finish");
+    expect(rpc.mock.calls[2][1].p_ok).toBe(reason === "finish");
     expect(await runDigest(db, rows)).toBe("skipped");
     expect(calls.send).toHaveBeenCalledTimes(1);
   },
@@ -394,4 +402,24 @@ it("skips a pending trial and a leased sibling, then yields distinct accounts", 
   ))
     groups.push(group[0].recipient_email);
   expect(groups).toEqual([email, "more@example.test"]);
+});
+
+it.each([true, false])("holds a reserved digest on a late stop, trial included %s", async (mixed) => {
+  const { db, rpc, state } = fixture();
+  state.veto = true;
+  expect(await runDigest(db, rows, mixed ? trial : undefined)).toBe("skipped");
+  expect(rpc).toHaveBeenLastCalledWith("check_digest_dispatch", {
+    p_message: expect.stringMatching(/^<premium-/),
+    p_lease: mixed ? "lease" : null,
+  });
+  expect(calls.send).not.toHaveBeenCalled();
+  expect(state.open).toBe(false);
+});
+
+it("holds a failed final check for review without risking a resend", async () => {
+  const { db, state } = fixture();
+  state.gateError = true;
+  expect(await runDigest(db, rows)).toBe("unknown");
+  expect(await runDigest(db, rows)).toBe("skipped");
+  expect(calls.send).not.toHaveBeenCalled();
 });

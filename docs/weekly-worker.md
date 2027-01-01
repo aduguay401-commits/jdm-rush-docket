@@ -1,5 +1,13 @@
 # Weekly Matches private worker
 
+## Before releasing the cancellation fix
+
+The January 1 local release needs `20270101223517_weekly_digest_release.sql` after the trial handover and premium digest migrations. Keep delivery disabled, drain any existing run and reconcile outstanding reservations before an approved migration. Verify only the service role can execute `check_digest_dispatch(text,uuid)` among API roles. Deploy the matching Docket and worker builds with delivery still disabled. Confirm the intended Resend configuration explicitly before a controlled pilot. Release and customer activation require separate decisions.
+
+The worker rechecks the reservation after preparing the Resend token, immediately before the provider request. A takeover ends the trial on its docket. A combined body is discarded and any still-eligible paid searches can be rendered again on a later run. An address unsubscribe stops all weekly delivery. Cancelling renewal alone preserves the current paid term. A rejected body consumes no trial edition and creates no accepted presentation. A transport timeout or an inconclusive authorization requires review. Never automatically resend an uncertain message.
+
+Rehearse with `node scripts/premium-digest-sql.mjs` in an isolated checkout with PGlite available. This uses synthetic data in memory. Check that late stops block both sections, a paid-only email survives an unrelated takeover, and a repeated authorization cannot release a message already in flight. No database transaction can recall a request once handed to the provider.
+
 The January 1 photo screening build requires a private external worker for delivery. The script imports the same Docket scheduler in a dedicated Node process. It has no public route, listener, automatic schedule or embedded credentials. The repository defaults to Vercel with delivery disabled. The local launch check now requires external mode.
 
 ## January 1 preview

@@ -243,3 +243,12 @@ it("refuses mismatched message linkage and retries storage errors", async () => 
   expect((await POST(signed())).status).toBe(503);
   expect(mocks.rpc).toHaveBeenCalledTimes(2);
 });
+
+it("checks a late stop after the Resend reservation and before network delivery", async () => {
+  const guard = vi.fn(async () => false);
+  expect((await sendWeeklyEmail(mail, guard)).error).toBe("blocked");
+  expect(mocks.insert.mock.invocationCallOrder[0]).toBeLessThan(guard.mock.invocationCallOrder[0]);
+  expect(mocks.fetch).not.toHaveBeenCalled();
+  expect(mocks.smtp).not.toHaveBeenCalled();
+  expect(mocks.rpc).not.toHaveBeenCalled();
+});

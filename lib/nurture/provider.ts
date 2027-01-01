@@ -17,9 +17,17 @@ export function providerWebhookKey() {
   return Buffer.from(secret.slice(6), "base64");
 }
 
-export async function sendWeeklyEmail(mail: Parameters<typeof sendEmail>[0]) {
+// Run the final consent check after all asynchronous provider preparation.
+export async function sendWeeklyEmail(
+  mail: Parameters<typeof sendEmail>[0],
+  beforeTransport?: () => Promise<boolean>,
+) {
+  const blocked = { error: "blocked" as const, data: { accepted: [] } };
   const mode = process.env.WEEKLY_MAIL_PROVIDER || "smtp";
-  if (mode === "smtp") return sendEmail(mail);
+  if (mode === "smtp") {
+    if (beforeTransport && !(await beforeTransport())) return blocked;
+    return sendEmail(mail);
+  }
   if (process.env.MAILBOX_BOUNCES_ENABLED === "true") {
     const { checkMailbox } = await import("../pipeline/mailboxes");
     if (await checkMailbox(createServerClient(),mail.to)) throw Error("Email address unavailable");
@@ -94,6 +102,7 @@ export async function sendWeeklyEmail(mail: Parameters<typeof sendEmail>[0]) {
     !providerUuid.test(token)
   )
     throw Error("Weekly reservation failed");
+  if (beforeTransport && !(await beforeTransport())) return blocked;
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     redirect: "error",

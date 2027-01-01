@@ -1,5 +1,9 @@
 # Issues
 
+## 2027-01-01 — Cancellation after a Weekly Matches reservation
+
+Fixed locally. A paid or combined email could proceed after an unsubscribe, and a combined email could include a trial cancelled by staff takeover. The [dispatch check](docs/weekly-worker.md#before-releasing-the-cancellation-fix) now rejects a stale reservation before transport. Keep delivery disabled until the database change and matching worker are released together and verified. A stop arriving after the final check cannot recall a message already in flight.
+
 ## 2027-01-01 — Weekly colour discrepancy and gallery contrast
 
 The local page now shows the matches heading, price disclaimer and Saved control on the standard dark Garage background. The 1995 Supra at 60,890 km appeared red while the supplier returned White. The local [colour checks](docs/weekly-sources.md#colour-review) hold its reference across photos and aliases. Confirm the actual exterior and correct photo association before removing the hold. No production records were modified.
