@@ -1,5 +1,7 @@
 # Weekly Matches inventory readiness
 
+**January 1 update.** This document applies only to the legacy catalog mode. Use [on-demand inventory](weekly-sources.md) for the current plan. Leave the Wednesday timer off.
+
 December 31, 2026 · local implementation, awaiting release and activation
 
 The Wednesday timer is separate from delivery. Installing the inventory code does not enable the timer, campaigns, customer transport, billing or workers. Releasing Docket introduces an automatic safety check on any already enabled trial path. The optional stock warning switch defaults off.

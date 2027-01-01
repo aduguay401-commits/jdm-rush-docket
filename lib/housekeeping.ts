@@ -1,4 +1,5 @@
 import "server-only";
+import { inventoryMode } from "./nurture/deliveryConfig.mjs";
 import { weeklyStockHealth } from "./inventory/japanStock";
 import { createServerClient } from "@/lib/supabase/server";
 import { mailboxBytes, notifyAdam, type Warning } from "./housekeepingMail";
@@ -79,7 +80,7 @@ export async function measure(
       warnings.push("mailbox");
     }
   }
-  if (process.env.WEEKLY_STOCK_MONITOR_ENABLED === "true" &&
+  if (inventoryMode(process.env) === "catalog" && process.env.WEEKLY_STOCK_MONITOR_ENABLED === "true" &&
       (!process.env.VERCEL_ENV || process.env.VERCEL_ENV === "production")) {
     const stock = await weeklyStockHealth();
     // The Friday check runs several hours before the morning queue. Escalate

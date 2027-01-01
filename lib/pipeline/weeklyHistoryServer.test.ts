@@ -108,3 +108,18 @@ it("withholds supplier labels embedded in snapshot fields or refreshed evidence"
     "AS-NET",
   );
 });
+
+it("rechecks the provider of an earlier backup vehicle on a later reply",async()=>{
+  vi.stubEnv("WEEKLY_INVENTORY_MODE","automatic");
+  try {
+    const section = history().get("one")![0];
+    section.inventory_refs = section.inventory_refs.map(item=>({...item, source:"japan_stock"}));
+    vi.mocked(inventory).mockResolvedValue([]);
+    const answer = await replyContext([section],{text:"JRM-A1"},true);
+    expect(inventory).toHaveBeenLastCalledWith(search,true,true,"beforward");
+    expect(answer).toContain("availability unconfirmed");
+    expect(answer).not.toMatch(/asnet|beforward|private-/i);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

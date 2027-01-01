@@ -1,6 +1,12 @@
 # Issues
 
+## 2027-01-01 — Controlled backup validation before activation
+
+Open. Test actual Tokyo two-pass lookup, private backup access, scoped results, JPY prices, photo handling and elapsed time without customer sends. Use the external worker for automatic delivery because two providers can exceed the serverless deadline after an outage. Keep the targeted service disabled until validated for rollout. See [source settings](docs/weekly-sources.md).
+
 ## 2026-12-31 — First-search timing between weekly exports
+
+Resolved for on-demand modes in the January 1 local build. This historical scheduling issue applies only if the legacy catalog mode is explicitly selected.
 
 A single Wednesday 6 p.m. observation expires Saturday at 6 p.m. Winnipeg time. After expiry a first search may wait several days. The local guard preserves attempts while held. Before promising an immediate first search all week, decide whether to accept the delay or authorize additional refreshes. No extra runs scheduled. Verify the unattended run and warnings separately before customer activation. See [inventory readiness](docs/weekly-freshness.md).
 

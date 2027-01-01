@@ -183,6 +183,7 @@ const startServer = (comms) => spawn(process.execPath, ["node_modules/next/dist/
     PATH: process.env.PATH, NODE_ENV: "production", DEV_MODE: "true",
     NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:59979",
     NEXT_PUBLIC_SUPABASE_ANON_KEY: "preview-only", SUPABASE_SERVICE_ROLE_KEY: "fixture-only",
+    WEEKLY_INVENTORY_MODE:process.argv.includes("--on-demand") ? "asnet" : "catalog",
     WEEKLY_STOCK_URL:"http://127.0.0.1:59979/weekly/inventory.json",
     WEEKLY_TRIALS_ENABLED:String(trialsEnabled),WEEKLY_MATCHES_ENABLED:String(comms),NEXT_PUBLIC_APP_URL:origin,
     PIPELINE_PUBLIC_ORIGIN: origin, PIPELINE_PURCHASES_ENABLED: String(comms),
@@ -905,19 +906,29 @@ try {
         assert.equal(report.status(),200);
         assert.match(report.headers()["cache-control"],/no-store/);
         const json = await report.json();
-        assert.equal(json.stock.count,500);
-        assert.equal(json.delivery,false);
-        assert.doesNotMatch(JSON.stringify(json), /internal-only|example.test|inventory.json/);
-        await stock.getByText("Fresh", {exact:true}).waitFor();
-        assert.match(await stock.innerText(), /500 listings/i);
-        assert.match(await stock.innerText(), /Delivery off/i);
-        assert((await stock.innerText()).includes(trialDue.toISOString().slice(0,10) + " 14:00 UTC"));
-        await page.setViewportSize({width:390,height:900});
-        await capture(page,"stock-mobile");
-        await page.setViewportSize({width,height:900});
+        if (process.argv.includes("--on-demand")) {
+          assert.equal(json.stock,null);
+          assert.equal(json.onDemand,"ASNET only");
+          await stock.getByText("ASNET only", {exact:true}).waitFor();
+          assert.match(await stock.innerText(), /Delivery off/i);
+          await page.setViewportSize({width:390,height:900});
+          await capture(page,"on-demand-mobile");
+          await page.setViewportSize({width,height:900});
+        } else {
+          assert.equal(json.stock.count,500);
+          assert.equal(json.delivery,false);
+          assert.doesNotMatch(JSON.stringify(json), /internal-only|example.test|inventory.json/);
+          await stock.getByText("Fresh", {exact:true}).waitFor();
+          assert.match(await stock.innerText(), /500 listings/i);
+          assert.match(await stock.innerText(), /Delivery off/i);
+          assert((await stock.innerText()).includes(trialDue.toISOString().slice(0,10) + " 14:00 UTC"));
+          await page.setViewportSize({width:390,height:900});
+          await capture(page,"stock-mobile");
+          await page.setViewportSize({width,height:900});
+        }
       }
       await capture(page,"weekly-" + width);
-      if (user === "adam") {
+      if (user === "adam" && !process.argv.includes("--on-demand")) {
         // Simulate a later status check without enabling transport or changing the queue.
         const stockData = (await report.json()).stock;
         const override = async (state, expiresAt) => {

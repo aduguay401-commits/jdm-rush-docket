@@ -55,6 +55,7 @@ const yesterday = {
 const db = { rpc: mock.rpc } as unknown as Parameters<typeof measure>[0];
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.stubEnv("WEEKLY_INVENTORY_MODE", "catalog");
   for (const key of ["REPORT", "ALERTS", "AUTOMATION"])
     vi.stubEnv("HOUSEKEEPING_" + key + "_ENABLED", "true");
   for (const key of ["CLEANUP", "GMAIL"])
@@ -186,4 +187,11 @@ it("notifies Adam once on expiry and escalates separately before Friday delivery
   expect(mock.send.mock.calls[1][0].text).toContain("delivery is at risk");
   mock.stock.mockResolvedValue({ state: "fresh", expiresAt: Date.parse("2027-01-09T00:00:00Z") });
   expect((await measure(db, null, true)).warnings).toEqual([]);
+});
+
+it("ignores catalog warnings in automatic mode even if the old monitoring flag remains set",async()=>{
+  vi.stubEnv("WEEKLY_INVENTORY_MODE","automatic");
+  vi.stubEnv("WEEKLY_STOCK_MONITOR_ENABLED","true");
+  await measure(db,null,true);
+  expect(mock.stock).not.toHaveBeenCalled();
 });

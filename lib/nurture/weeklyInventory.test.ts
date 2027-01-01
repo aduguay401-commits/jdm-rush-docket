@@ -135,6 +135,9 @@ const BASE_SEARCH: Search = {
   destination: "Winnipeg, MB",
 };
 
+beforeEach(() => { vi.stubEnv("WEEKLY_INVENTORY_MODE", "catalog"); });
+afterEach(() => { vi.unstubAllEnvs(); });
+
 describe("inventory()", () => {
   beforeEach(() => {
     setEnv({
@@ -673,4 +676,155 @@ it("holds partial stock downloads even if the response contains valid rows", asy
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
   }
+});
+
+describe("on-demand inventory routing", () => {
+  const target = "https://standby.example.test/weekly/targeted-search";
+  const primary = "https://relay.example.test/weekly";
+  const upstream = vi.fn();
+  const backup = vi.fn();
+  const vehicle = {
+    make:"Toyota", model:"Chaser", ref:"CD123", year:1998, mileage_km:10000,
+    transmission:"Automatic", duty_type:"duty-free", jpy_fob_price:1000000,
+    photo:"https://image-cdn.beforward.jp/large/202612/123/CD123_ab.jpg",
+  };
+  const calls: string[] = [];
+  const publication = (query: unknown, fields = {}) => Response.json({
+    query, verified_at:new Date().toISOString(), complete:true, count:1, results:[vehicle], ...fields,
+  });
+  beforeEach(() => {
+    vi.stubEnv("WEEKLY_INVENTORY_MODE","automatic");
+    vi.stubEnv("WEEKLY_ASNET_URL",primary);
+    vi.stubEnv("WEEKLY_ASNET_KEY","p".repeat(40));
+    vi.stubEnv("WEEKLY_TARGET_URL",target);
+    vi.stubEnv("WEEKLY_TARGET_KEY","b".repeat(40));
+    calls.length = 0;
+    upstream.mockReset().mockImplementation(() => Response.json(asnetResponse([makeAsnetResult()])));
+    backup.mockReset().mockImplementation((query) => publication(query));
+    vi.spyOn(console,"warn").mockImplementation(() => {});
+    vi.stubGlobal("fetch",vi.fn(async (url:string, init:RequestInit) => {
+      if (url === vehicle.photo || url.startsWith("https://imgl.asnet2.com/")) return new Response(new Uint8Array(await sharp({
+        create:{width:320,height:180,channels:3,background:"green"},
+      }).png().toBuffer()));
+      const query = JSON.parse(String(init.body));
+      const headers = new Headers(init.headers);
+      if (url === primary+"/search") {
+        calls.push("primary"+query.max_pages);
+        expect(headers.get("X-API-Key")).toBe("p".repeat(40));
+        return upstream(query);
+      }
+      if (url === target) {
+        calls.push(query.refresh ? "backup2":"backup1");
+        expect(headers.get("X-API-Key")).toBe("b".repeat(40));
+        expect(Object.keys(query).sort()).toEqual(["make","model","refresh","year_max"]);
+        expect(init.redirect).toBe("error");
+        return backup(query);
+      }
+      throw Error("unexpected URL");
+    }));
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("defaults to the existing relay without touching the catalog or backup", async () => {
+    vi.stubEnv("WEEKLY_INVENTORY_MODE",undefined);
+    expect(await inventory(BASE_SEARCH,false,true)).toMatchObject([{source:"asnet"}]);
+    upstream.mockRejectedValueOnce(Error("offline"));
+    await expect(inventory(BASE_SEARCH,true,true)).rejects.toThrow();
+    expect(calls).toEqual(["primary1","primary2"]);
+  });
+  it("uses two live ASNET passes and its private gallery on a healthy search",async()=>{
+    upstream.mockImplementation(() => Response.json(asnetResponse([
+      makeAsnetResult({thumb:"https://imgm.asnet2.com/ASDATA/123/M/abc/xyz.jpg"}),
+    ])));
+    const results = await shortlist(BASE_SEARCH,[]);
+    expect(calls).toEqual(["primary1","primary2"]);
+    expect(results).toHaveLength(1);
+    expect(results[0].snapshot.source).toBe("asnet");
+    expect(results[0].snapshot.photoUrl).toBeUndefined();
+    expect(backup).not.toHaveBeenCalled();
+  });
+  it.each([{rows:[]},{rows:[makeAsnetResult({final_price:"2500"})]}])("accepts a valid empty or sold search without fallback", async ({rows}) => {
+    upstream.mockResolvedValueOnce(Response.json(asnetResponse(rows)));
+    expect(await shortlist(BASE_SEARCH,[])).toEqual([]);
+    expect(calls).toEqual(["primary1"]);
+  });
+  it.each([206,408,429,500,502,503,504])("uses the private backup on HTTP %s", async status => {
+    upstream.mockResolvedValueOnce(new Response("",{status}));
+    const found = await inventory(BASE_SEARCH,false,true);
+    expect(found).toMatchObject([{ref:"CD123",source:"japan_stock",photoAllowed:false}]);
+    expect(JSON.stringify(found)).not.toMatch(/beforward|example.test/i);
+    expect(calls).toEqual(["primary1","backup1"]);
+  });
+  it("restarts both passes after a second-pass timeout and returns to the primary next time",async()=>{
+    upstream.mockResolvedValueOnce(Response.json(asnetResponse([makeAsnetResult()])))
+      .mockRejectedValueOnce(new DOMException("timeout","TimeoutError"));
+    const results = await shortlist({...BASE_SEARCH, maxCad:999999},[]);
+    expect(results).toHaveLength(1);
+    expect(results[0].snapshot.reference).toMatch(/^JRM-/);
+    expect(results[0].snapshot.ref).toBe("CD123");
+    expect(results[0].photo.filename).not.toMatch(/CD123|beforward/i);
+    await inventory(BASE_SEARCH,false,true);
+    expect(calls).toEqual(["primary1","primary2","backup1","backup2","primary1"]);
+  });
+  it("fails over for partial results and malformed responses", async()=>{
+    for (const res of [
+      Response.json({...asnetResponse([]),partial:true}),
+      Response.json({...asnetResponse([]),count:2}), new Response("not json"),
+    ]) {
+      upstream.mockResolvedValueOnce(res);
+      expect((await inventory(BASE_SEARCH,false,true))[0].ref).toBe("CD123");
+    }
+    expect(backup).toHaveBeenCalledTimes(3);
+  });
+  it("does not hide bad credentials, invalid destinations or local exchange rate errors", async()=>{
+    upstream.mockResolvedValueOnce(new Response("",{status:401}));
+    await expect(shortlist(BASE_SEARCH,[])).rejects.toThrow();
+    await expect(shortlist({...BASE_SEARCH,destination:"Unrecognized"},[])).rejects.toThrow();
+    vi.mocked(fetchJPYtoCAD).mockRejectedValueOnce(new Error("rate unavailable"));
+    await expect(shortlist(BASE_SEARCH,[])).rejects.toThrow();
+    expect(backup).not.toHaveBeenCalled();
+  });
+  it("rejects stale, wrong vehicle, incomplete, duplicated or wrong query responses", async()=>{
+    vi.stubEnv("WEEKLY_INVENTORY_MODE","beforward");
+    for (const invalid of [
+      {verified_at:"2020-01-01"}, {complete:false}, {count:2}, {query:{}},
+      {results:[{...vehicle,model:"Vitz"}]}, {results:[{...vehicle,ref:"CD321"}]},
+      {count:2,results:[vehicle,vehicle]}, {results:[{...vehicle,jpy_fob_price:0}]},
+    ]) {
+      backup.mockImplementationOnce(query => publication(query,invalid));
+      await expect(inventory(BASE_SEARCH,true,true)).rejects.toThrow();
+    }
+    expect(upstream).not.toHaveBeenCalled();
+  });
+  it("never turns two outages or an empty backup into a completed trial",async()=>{
+    upstream.mockRejectedValue(Error("unavailable"));
+    backup.mockRejectedValueOnce(Error("backup failed"));
+    await expect(shortlist(BASE_SEARCH,[])).rejects.toThrow();
+    backup.mockImplementationOnce(query=>publication(query,{count:0,results:[]}));
+    await expect(shortlist(BASE_SEARCH,[])).rejects.toThrow("Backup");
+    expect(calls).toEqual(["primary1","backup1","primary1","backup1"]);
+  });
+  it("records failures, latency and photo counts without disclosure of source details",async()=>{
+    vi.stubEnv("WEEKLY_SEARCH_METRICS_ENABLED","true");
+    const log = vi.spyOn(console,"info").mockImplementation(()=>{});
+    upstream.mockRejectedValueOnce(Error("private network detail"));
+    await shortlist(BASE_SEARCH,[]);
+    expect(log.mock.calls.map(([,payload]) => payload)).toMatchObject([
+      {provider:"primary",outcome:"failed",count:null},
+      {provider:"secondary",outcome:"results",elapsedMs:expect.any(Number)},
+      {provider:"secondary",recheck:true,count:1},
+      {candidates:1,selected:1},
+    ]);
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/private|test|toyota|chaser|CD123|winnipeg|beforward|asnet/i);
+  });
+  it("combined searches require both live providers and ignore the full export",async()=>{
+    vi.stubEnv("WEEKLY_INVENTORY_MODE","combined");
+    expect(await inventory(BASE_SEARCH,false,true)).toHaveLength(2);
+    upstream.mockRejectedValueOnce(Error());
+    await expect(inventory(BASE_SEARCH,true,true)).rejects.toThrow("incomplete");
+    expect(backup).toHaveBeenCalledTimes(2);
+  });
 });

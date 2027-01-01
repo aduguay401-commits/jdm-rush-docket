@@ -1,5 +1,15 @@
 # Progress
 
+## 2027-01-01 — ASNET primary with optional automatic backup
+
+Built and verified locally on feature/weekly-source-fallback. The January 1 plan supersedes the scheduled catalog proposal. No production push, timer, supplier crawl, service start, database change, billing change or send. Companion targeted lookup 17e545a is disabled by default.
+
+- .env.example and lib/nurture/deliveryConfig.mjs configure source-specific release gates. lib/nurture/weeklySources.ts and weeklyInventory.ts reuse the Tokyo adapter and classify failures. targetedStock.ts validates scoped backup data and rank.ts shares strict model matching. weeklyPhotos.ts adds opt-in aggregate counts.
+- lib/nurture/weekly.ts and lib/premium/matching.ts restart both passes after primary failure. lib/nurture/replies.ts checks the selected vehicle's original source in automatic mode. lib/housekeeping.ts limits old feed warnings to catalog mode.
+- app/api/agent/pipeline/weekly/stock/route.ts and components/pipeline/WeeklyStock.tsx display on-demand mode to Adam without searching or exposing provider names in shared UI code.
+- lib/nurture/{activation,weekly,weeklyInventory,weeklyWorker}.test.ts, lib/housekeeping.test.ts, lib/premium/matching.test.ts and lib/pipeline/weeklyHistoryServer.test.ts cover privacy, recovery, outage, unsupported configuration, empty searches and takeover. scripts/check-weekly-preflight.mjs and scripts/staff-pipeline.mjs extend release and browser checks.
+- Passed 762 tests, 15 release checks, type check, build, lint with six existing warnings, offline SQL and both mobile and desktop fixture modes. See [source rollout](docs/weekly-sources.md), docs/weekly-freshness.md and ISSUES.md for scope and outstanding live checks.
+
 ## 2026-12-31 — Weekly inventory safeguards and Adam dashboard
 
 Built and verified locally on feature/weekly-freshness with companion inventory commit 37b99a4. No deployment, fresh crawl, customer send, worker activation, timer installation or production data change. See [inventory readiness](docs/weekly-freshness.md).

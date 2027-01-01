@@ -33,7 +33,7 @@ export function matchesTransmission(requested?: string, actual?: string): boolea
 
 type VehicleLabel = Pick<Listing, "make" | "model">;
 
-function matchesModel(search: VehicleLabel, listing: VehicleLabel): boolean {
+export function matchesModel(search: VehicleLabel, listing: VehicleLabel): boolean {
   const requested = key(search.model);
   const actual = key(listing.model);
   return key(search.make) === key(listing.make) && !!requested && (requested === actual ||

@@ -149,6 +149,8 @@ export async function illustratedMatches(
       if (selected.length === limit) break;
     }
   }
+  if (process.env.WEEKLY_SEARCH_METRICS_ENABLED === "true")
+    console.info("Weekly illustrations", { candidates: matches.length, selected: selected.length });
   if (matches.length && !selected.length)
     throw new Error("Weekly photos unavailable");
   return selected;

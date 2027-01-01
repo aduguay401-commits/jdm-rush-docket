@@ -51,6 +51,7 @@ const submit = (origin = "https://example.test") =>
   );
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.stubEnv("WEEKLY_INVENTORY_MODE", "catalog");
   for (const key of [
     "DOCKET_PIPELINE_ENABLED",
     "PIPELINE_COMMS_ENABLED",

@@ -2,6 +2,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 
 import { chassisId, identity, rank } from "@/lib/nurture/rank";
+import { withWeeklySource } from "@/lib/nurture/weeklySources";
 import { inventory } from "@/lib/nurture/weeklyInventory";
 import { illustratedMatches } from "@/lib/nurture/weeklyPhotos";
 import type {
@@ -107,26 +108,26 @@ export function assignMatches(
   return winners;
 }
 
-async function readPools(briefs: Brief[], prior: Match[], refresh: boolean) {
-  // Only these four fields change inventory retrieval. Reuse the actual listings
-  // within one pass so inline photo permissions remain bound to the same objects.
-  // The Tokyo browser can service one search at a time. Concurrent calls
-  // from the same digest would cause its other sections to fail as busy.
-  const cache = new Map<string, Listing[]>();
+async function readPools(briefs: Brief[], prior: Match[]) {
+  // Tokyo handles one request at a time. Reuse both passes per unique query,
+  // including the original objects carrying the private photo permissions.
+  const cache = new Map<string, { first: Listing[]; final: Listing[]; fallback: boolean }>();
   const pools = [];
   for (const { search, anchorRef } of briefs) {
     const key = JSON.stringify([
-      search.make,
-      search.model,
-      search.destination,
-      search.transmission,
+      search.make, search.model, search.destination, search.transmission,
     ]);
-    const listings = cache.get(key) ?? (await inventory(search, refresh, true));
-    cache.set(key, listings);
-    pools.push({
-      listings,
-      matches: rank(search, listings, prior, anchorRef, listings.length),
+    const pair = cache.get(key) ?? await withWeeklySource(async (source, fallback) => {
+      const first = await inventory(search, false, true, source);
+      const final = first.length ? await inventory(search, true, true, source) : [];
+      return { first, final, fallback };
     });
+    cache.set(key, pair);
+    const original = rank(search, pair.first, prior, anchorRef, pair.first.length);
+    const matches = rank(search, pair.final, prior, anchorRef, pair.final.length)
+      .filter(m => original.some(first => identity(first, m) === "same"));
+    if (pair.fallback && !matches.length) throw new Error("Backup verification failed");
+    pools.push({ listings: pair.final, matches });
   }
   return pools;
 }
@@ -149,14 +150,8 @@ export async function matchBriefs(
     throw new Error("Search requires review");
   }
   const frozen = structuredClone(briefs);
-  const original = await readPools(frozen, prior, false);
-  const final = await readPools(frozen, prior, true);
-  const pools = final.map(({ matches }, i) =>
-    matches.filter((m) =>
-      original[i].matches.some((first) => identity(first, m) === "same"),
-    ),
-  );
-  const assigned = assignMatches(frozen, pools, favourites);
+  const final = await readPools(frozen, prior);
+  const assigned = assignMatches(frozen, final.map(pool => pool.matches), favourites);
   const checkedAt = new Date().toISOString();
   return Promise.all(
     frozen.map(async (brief, i) => {

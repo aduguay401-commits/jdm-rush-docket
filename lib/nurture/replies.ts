@@ -1,3 +1,4 @@
+import { inventoryMode } from "./deliveryConfig.mjs";
 import { displayDestination } from "../importCalculator";
 import { mentionsSource } from "../pipeline/sourcePrivacy";
 import { describe, type Campaign } from "./preferences";
@@ -44,8 +45,14 @@ export async function replyContext(history: Campaign[], enquiry: Enquiry, active
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const { inventory } = await import("./weeklyInventory");
+      // In automatic mode a reply must recheck the original provider even
+      // after recovery. A replacement car cannot confirm a previous quote.
+      const original = selected ?? campaign.inventory_refs[0];
+      const pinned = inventoryMode(process.env) === "automatic" && original
+        ? (original.source === "japan_stock" ? "beforward" : "asnet") : undefined;
       live = await Promise.race([
-        inventory(campaign.match_config.search,true,premium),
+        pinned ? inventory(campaign.match_config.search,true,premium,pinned)
+          : inventory(campaign.match_config.search,true,premium),
         new Promise<Listing[]>(resolve => { timer = setTimeout(() => resolve([]), allowStockWait ? 95000 : 3500); }),
       ]);
     } catch { /* Keep the original selection, never imply it is still available. */ }

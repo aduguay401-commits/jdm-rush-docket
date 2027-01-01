@@ -1,3 +1,5 @@
+import { inventoryMode } from "./deliveryConfig.mjs";
+import { withWeeklySource } from "./weeklySources";
 import { weeklyStockHealth } from "@/lib/inventory/japanStock";
 import { isPilot, pilotAddress } from "./pilot";
 import "server-only";
@@ -33,26 +35,33 @@ export async function shortlist(
   prior: Match[],
   anchorRef?: string | null,
 ) {
-  const initial = rank(
-    search,
-    await inventory(search, false, true),
-    prior,
-    anchorRef,
-    30,
-  );
-  if (!initial.length) return [];
-  const listings = await inventory(search, true, true);
-  const fresh = rank(search, listings, prior, anchorRef, 30);
-  const verified = fresh.filter((m) =>
-    initial.some(
-      (old) =>
-        old.source === m.source &&
-        old.ref === m.ref &&
-        old.chassis === m.chassis &&
-        old.year === m.year,
-    ),
-  );
+  const { verified, listings } = await withWeeklySource(async (source, fallback) => {
+    const initial = rank(
+      search,
+      await inventory(search, false, true, source),
+      prior,
+      anchorRef,
+      30,
+    );
+    if (!initial.length) {
+      if (fallback) throw new Error("Backup could not confirm any matches");
+      return { verified: [], listings: [] };
+    }
+    const listings = await inventory(search, true, true, source);
+    const fresh = rank(search, listings, prior, anchorRef, 30);
+    const verified = fresh.filter((m) =>
+      initial.some(
+        (old) =>
+          old.source === m.source &&
+          old.ref === m.ref &&
+          old.chassis === m.chassis &&
+          old.year === m.year,
+      ),
+    );
 
+    if (fallback && !verified.length) throw new Error("Backup verification failed");
+    return { verified, listings };
+  });
   return (await illustratedMatches(verified, listings)).map(
     ({ match, photo }) => ({
       snapshot: {
@@ -251,7 +260,7 @@ export async function weeklyCron(
     );
   // A known feed outage must not burn the three lease attempts or force a
   // trial into manual review. Both supplier passes still recheck freshness.
-  const stock = data?.length ? await weeklyStockHealth() : null;
+  const stock = data?.length && inventoryMode(process.env) === "catalog" ? await weeklyStockHealth() : null;
   if (stock && stock.state !== "fresh") {
     return Response.json({ ...counts, skipped: data.length, inventoryHeld: true });
   }

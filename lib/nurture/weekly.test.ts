@@ -16,6 +16,7 @@ vi.mock("@/lib/email", () => ({ sendEmail: mock.send }));
 vi.mock("@/lib/pipeline/store", () => ({ load: mock.load }));
 vi.mock("./weeklyInventory", () => ({ inventory: mock.inventory }));
 
+import { PrimaryUnavailable } from "./weeklySources";
 import { currentSearch, inferCriteria } from "./preferences";
 import { identify, replyContext } from "./replies";
 import { runSubscription, shortlist, weeklyCron } from "./weekly";
@@ -321,4 +322,21 @@ it("routes an expired reference without quoting or doing a fresh search", async 
   const {weeklyMessage} = await import("../pipeline/weeklyHistory");
   expect(weeklyMessage(old).text).toBe("Match details expired.");
   expect(weeklyMessage(old).weeklyMatches).toBeUndefined();
+});
+
+it("does not claim or send a trial if both providers fail", async () => {
+  vi.stubEnv("WEEKLY_INVENTORY_MODE","automatic");
+  mock.inventory.mockRejectedValueOnce(new PrimaryUnavailable()).mockRejectedValueOnce(Error("backup offline"));
+  await expect(runSubscription(db,sub)).rejects.toThrow("backup offline");
+  expect(rpc.mock.calls.map(([name])=>name)).toEqual(["lease_free_trial"]);
+  expect(mock.send).not.toHaveBeenCalled();
+});
+
+it("does not dispatch a successful backup search after a human takes over", async () => {
+  vi.stubEnv("WEEKLY_INVENTORY_MODE","automatic");
+  mock.inventory.mockRejectedValueOnce(new PrimaryUnavailable()).mockResolvedValue([car]);
+  mock.load.mockResolvedValueOnce([item]).mockResolvedValue([]);
+  expect(await runSubscription(db,sub)).toBe("skipped");
+  expect(mock.inventory).toHaveBeenCalledTimes(3);
+  expect(mock.send).not.toHaveBeenCalled();
 });

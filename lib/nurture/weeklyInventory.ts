@@ -1,4 +1,6 @@
 import "server-only";
+import { targetedStock } from "./targetedStock";
+import { PrimaryUnavailable, withWeeklySource, type SearchSource } from "./weeklySources";
 
 import {
   fetchJapanStockInventory,
@@ -15,7 +17,7 @@ import {
 import { fetchJPYtoCAD } from "@/lib/exchangeRate";
 import { approvedPhoto, registerGalleryPhoto } from "./weeklyPhotos";
 import { paintLabel, trimLabel, transmissionCode } from "./listingLabels";
-import { matchesTransmission } from "./rank";
+import { matchesModel, matchesTransmission } from "./rank";
 import type { Listing, Search } from "@/lib/nurture/weeklyTypes";
 
 // ── Eligibility ───────────────────────────────────────────────────────────────
@@ -148,10 +150,16 @@ async function fetchJapanStockListings(
   exchangeRate: number,
   fxDate: string,
   strict: boolean,
+  targeted: boolean,
+  recheck: boolean,
 ): Promise<Listing[]> {
-  const rows = await fetchJapanStockInventory(strict, WEEKLY_STOCK_AGE);
+  const rows = targeted
+    ? await targetedStock(search, eligibilityCutoff(dest), recheck)
+    : await fetchJapanStockInventory(strict, WEEKLY_STOCK_AGE);
   return rows
-    .filter((row) => row.jpy_fob_price > 0 && matchesSearch(row, search))
+    .filter((row) => row.jpy_fob_price > 0 && (targeted
+      ? matchesModel(search, row) && (!search.transmission || matchesTransmission(search.transmission, row.transmission ?? undefined))
+      : matchesSearch(row, search)))
     .map((row) => {
       const listing = japanStockToListing(row, dest, exchangeRate, fxDate, search);
       registerGalleryPhoto(listing,photoFromJapanStockRow(row));
@@ -310,7 +318,7 @@ function asnetCarToListing(
   strict: boolean,
 ): Listing | null {
   function incomplete(): null {
-    if (strict) throw new Error("Unverifiable ASNET listing");
+    if (strict) throw new PrimaryUnavailable();
     return null;
   }
   const keys = [car.corner_id,car.auction_count,car.exhibition_number];
@@ -411,7 +419,9 @@ async function fetchAsnetListings(
 
   if (!baseUrl || !apiKey) throw new Error("Missing ASNET configuration");
 
-  if (process.env.DEV_MODE === "false" && new URL(baseUrl).protocol !== "https:")
+  const endpoint = new URL(baseUrl);
+  if (endpoint.username || endpoint.password || endpoint.search || endpoint.hash ||
+      (process.env.DEV_MODE === "false" && endpoint.protocol !== "https:"))
     throw new Error("Weekly inventory requires a secure relay");
   const payload: Record<string, unknown> = {
     make: search.make.toUpperCase(),
@@ -429,14 +439,16 @@ async function fetchAsnetListings(
     cache: "no-store",
     redirect: "error",
     signal: AbortSignal.timeout(recheck ? 90000 : 75000),
-  });
-  if (!resp.ok || resp.status === 206) throw new Error("ASNET unavailable");
+  }).catch(() => { throw new PrimaryUnavailable(); });
+  if (resp.status === 206 || resp.status === 408 || resp.status === 429 || resp.status >= 500)
+    throw new PrimaryUnavailable();
+  if (!resp.ok) throw new Error("Inventory request refused");
 
-  const body = await resp.json();
+  const body = await resp.json().catch(() => { throw new PrimaryUnavailable(); });
   const raw: unknown = body?.results;
   if (!Array.isArray(raw) || body.error || body.partial || body.skipped_filters?.length ||
-      (strict && (body.count !== raw.length || !Array.isArray(body.skipped_filters)))) {
-    throw new Error("Incomplete ASNET search");
+      (strict && (body.count !== raw.length || raw.length > (recheck ? 100 : 50) || !Array.isArray(body.skipped_filters)))) {
+    throw new PrimaryUnavailable();
   }
 
   const listings: Listing[] = [];
@@ -444,12 +456,12 @@ async function fetchAsnetListings(
   for (const car of raw) {
     if (typeof car !== "object" || !car || Array.isArray(car) ||
         typeof car.maker !== "string" || !car.maker.trim() || car.exhibition_number == null) {
-      if (strict) throw new Error("Invalid ASNET response");
+      if (strict) throw new PrimaryUnavailable();
       continue;
     }
     const id = [car.corner_id,car.auction_count,car.exhibition_number].join(":");
     if (seen.has(id)) {
-      if (strict) throw new Error("Repeated inventory result");
+      if (strict) throw new PrimaryUnavailable();
       continue;
     }
     seen.add(id);
@@ -483,7 +495,10 @@ export function weeklyDestination(destination: string): DestinationCity | null {
   return dest;
 }
 
-export async function inventory(search: Search, recheck = false, strict = false): Promise<Listing[]> {
+export async function inventory(
+  search: Search, recheck = false, strict = false, source?: SearchSource,
+): Promise<Listing[]> {
+  if (!source) return withWeeklySource(mode => inventory(search, recheck, strict, mode));
   const dest = weeklyDestination(search.destination);
   if (!dest) {
     throw new Error(
@@ -499,10 +514,13 @@ export async function inventory(search: Search, recheck = false, strict = false)
   // Daily Bank of Canada observations can lag over weekends and holidays.
   const age = Date.now() - Date.parse(fxDate);
   if (strict && (age < 0 || age > 7 * 86400000)) throw new Error("Stale exchange rate");
-  const [jsResult, asnetResult] = await Promise.allSettled([
-    fetchJapanStockListings(search, dest, exchangeRate, fxDate, strict),
-    fetchAsnetListings(search, recheck, dest, exchangeRate, fxDate, strict),
-  ]);
+  const stock = () => measureLookup("secondary", recheck, () =>
+    fetchJapanStockListings(search, dest, exchangeRate, fxDate, strict, source !== "catalog", recheck));
+  const primary = () => measureLookup("primary", recheck, () =>
+    fetchAsnetListings(search, recheck, dest, exchangeRate, fxDate, strict));
+  if (source === "asnet") return primary();
+  if (source === "beforward") return stock();
+  const [jsResult, asnetResult] = await Promise.allSettled([stock(), primary()]);
 
   // An outage cannot consume a free search. Reply lookups can still use one source.
   if (strict && (jsResult.status === "rejected" || asnetResult.status === "rejected")) {
@@ -514,4 +532,20 @@ export async function inventory(search: Search, recheck = false, strict = false)
     asnetResult.status === "fulfilled" ? asnetResult.value : [];
 
   return [...jsListings, ...asnetListings];
+}
+
+async function measureLookup(provider: "primary" | "secondary", recheck: boolean, lookup: () => Promise<Listing[]>) {
+  if (process.env.WEEKLY_SEARCH_METRICS_ENABLED !== "true") return lookup();
+  const started = Date.now();
+  let count: number | null = null;
+  try {
+    const listings = await lookup();
+    count = listings.length;
+    return listings;
+  } finally {
+    console.info("Weekly inventory lookup", {
+      provider, recheck, elapsedMs: Date.now() - started, count,
+      outcome: count === null ? "failed" : count === 0 ? "empty" : "results",
+    });
+  }
 }

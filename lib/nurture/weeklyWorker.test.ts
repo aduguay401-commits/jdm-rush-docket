@@ -20,6 +20,7 @@ vi.mock("@/lib/premium/dispatch", () => ({
 
 beforeEach(() => {
   vi.useFakeTimers();
+  vi.stubEnv("WEEKLY_INVENTORY_MODE", "catalog");
   vi.stubEnv("WEEKLY_WORKER_MODE", "external");
   vi.stubEnv("WEEKLY_WORKER_RUN_ENABLED", "true");
   vi.stubEnv("PREMIUM_ENABLED", "true");
@@ -137,3 +138,15 @@ it("resumes on recovery and stops starting trials when inventory expires mid-bat
   });
   expect(mock.rpc).toHaveBeenCalledExactlyOnceWith("lease_free_trial", { p_search: "first" });
 });
+
+it.each(["asnet","automatic","combined","beforward"])(
+  "does not gate %s searches on the old full catalog", async (mode) => {
+    vi.stubEnv("WEEKLY_INVENTORY_MODE",mode);
+    vi.stubEnv("PREMIUM_ENABLED","false");
+    mock.queue.mockResolvedValue({data:[{search_id:"due", delivered:0}]});
+    mock.rpc.mockResolvedValue({data:null});
+    expect(await (await weeklyCron(undefined,"external")).json()).toMatchObject({skipped:1});
+    expect(mock.rpc).toHaveBeenCalledWith("lease_free_trial",{p_search:"due"});
+    expect(mock.health).not.toHaveBeenCalled();
+  },
+);

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import type { StockHealth } from "@/lib/inventory/japanStock";
 import type { Order } from "@/lib/pipeline/types";
 
-type Report = { stock: StockHealth; delivery: boolean | null };
+type Report = { onDemand?: string | null; stock: StockHealth | null; delivery: boolean | null };
 
 // Queue times come from PostgreSQL. Browser and database Winnipeg rules can differ.
 function timestamp(ms: number) {
@@ -63,18 +63,22 @@ export default function WeeklyStock({ orders, now }: { orders: Order[]; now: num
   const due = earliest(orders);
   const stock = report?.stock;
   const checked = stock && "verifiedAt" in stock ? stock : null;
+  const onDemand = report?.onDemand;
   const valid = checked && checked.state === "fresh" && checked.expiresAt >= now;
   const state = checked ? (valid ? "Fresh" : "Expired")
-    : !stock ? "Checking…" : stock.state === "unconfigured" ? "Not configured" : "Unavailable";
+    : !stock ? (report ? "Configuration unavailable" : "Checking…") : stock.state === "unconfigured" ? "Not configured" : "Unavailable";
   const next = !report ? "Checking…" : report.delivery === null ? "Status unavailable"
     : !report.delivery ? "Delivery off"
     : due === null ? "No trials scheduled" : due <= now
-      ? (valid ? "Due now" : "Waiting for inventory") : "In " + remaining(due - now);
+      ? (valid || onDemand ? "Due now" : "Waiting for inventory") : "In " + remaining(due - now);
   return (
     <section className="weekly-stock" aria-label="Weekly Matches inventory" aria-live="polite">
       <div>
         <span>Weekly Matches inventory</span>
-        <strong className={valid ? "fresh" : ""}>{state}</strong>
+        {onDemand ? <>
+          <b>{onDemand}</b>
+          <span>Checked on demand at search time</span>
+        </> : <strong className={valid ? "fresh" : ""}>{state}</strong>}
         {checked && <span>{checked.count.toLocaleString("en-CA")} listings · Verified {timestamp(checked.verifiedAt)}</span>}
       </div>
       {checked && <div>
@@ -87,7 +91,7 @@ export default function WeeklyStock({ orders, now }: { orders: Order[]; now: num
         <b>{next}</b>
         <span>Recurring · Fridays at 9 a.m. Winnipeg time</span>
         {due !== null && <span>Queued · {timestamp(due)}</span>}
-        {report?.delivery && due !== null && due > now && (!valid || due > checked.expiresAt) &&
+        {!onDemand && report?.delivery && due !== null && due > now && (!valid || due > checked.expiresAt) &&
           <span className="renew">Refresh needed before delivery</span>}
       </div>
     </section>

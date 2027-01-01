@@ -2,6 +2,7 @@ import sharp from "sharp";
 import { afterEach, expect, it, vi } from "vitest";
 
 import type { Match } from "@/lib/nurture/weeklyTypes";
+import { PrimaryUnavailable } from "@/lib/nurture/weeklySources";
 import { inventory } from "@/lib/nurture/weeklyInventory";
 import { assignMatches, matchBriefs, type Brief } from "./matching";
 import { renderDigest } from "./digest";
@@ -166,4 +167,23 @@ it("holds unverifiable notes and failed searches", async () => {
   expect(read).not.toHaveBeenCalled();
   read.mockRejectedValue(new Error("offline"));
   await expect(matchBriefs([brief("b")], [])).rejects.toThrow("offline");
+});
+
+it("restarts both premium passes on a single backup and shares the pair across identical briefs", async () => {
+  vi.stubEnv("WEEKLY_INVENTORY_MODE", "automatic");
+  photos();
+  const stock = { ...car(2), source: "japan_stock" as const };
+  read.mockResolvedValueOnce([car(1)]).mockRejectedValueOnce(new PrimaryUnavailable())
+    .mockResolvedValueOnce([stock]).mockResolvedValueOnce([stock]);
+  const result = await matchBriefs([brief("a"),brief("b")],[]);
+  expect(read.mock.calls.map(([,refresh,,source])=>[source,refresh])).toEqual([
+    ["asnet",false],["asnet",true],["beforward",false],["beforward",true],
+  ]);
+  expect(result.flatMap(section=>section.items)).toHaveLength(1);
+});
+
+it("holds a digest if the automatic backup cannot verify the original candidate", async () => {
+  vi.stubEnv("WEEKLY_INVENTORY_MODE", "automatic");
+  read.mockRejectedValueOnce(new PrimaryUnavailable()).mockResolvedValueOnce([car(1)]).mockResolvedValueOnce([]);
+  await expect(matchBriefs([brief("a")],[])).rejects.toThrow("Backup");
 });
