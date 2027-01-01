@@ -1,7 +1,7 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 
-import { chassisId, identity, rank } from "@/lib/nurture/rank";
+import { chassisId, identity, rank, recheckedMatches } from "@/lib/nurture/rank";
 import { withWeeklySource } from "@/lib/nurture/weeklySources";
 import { inventory } from "@/lib/nurture/weeklyInventory";
 import { illustratedMatches } from "@/lib/nurture/weeklyPhotos";
@@ -124,8 +124,8 @@ async function readPools(briefs: Brief[], prior: Match[]) {
     });
     cache.set(key, pair);
     const original = rank(search, pair.first, prior, anchorRef, pair.first.length);
-    const matches = rank(search, pair.final, prior, anchorRef, pair.final.length)
-      .filter(m => original.some(first => identity(first, m) === "same"));
+    const fresh = rank(search, pair.final, prior, anchorRef, pair.final.length);
+    const matches = recheckedMatches(original, fresh);
     if (pair.fallback && !matches.length) throw new Error("Backup verification failed");
     pools.push({ listings: pair.final, matches });
   }

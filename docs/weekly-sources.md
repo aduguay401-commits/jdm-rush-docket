@@ -2,7 +2,7 @@
 
 January 1, 2027 · local Docket build and private collector installed on the Tokyo host. No production routing, website scraper, Tokyo bot or Rush relay changes.
 
-**Controlled live check, January 1.** Read [the results](weekly-live-check-2027-01-01.md) before rollout. Supplier searches worked in a limited sample. The expanded Skyline sample produced screened images for eleven of twenty cars. The [Tokyo capacity and backup checks](weekly-live-check-2027-01-01.md#tokyo-installation) passed. Keep activation off pending broader visual checks, signed-in gallery verification and separate approval.
+**Controlled live check, January 1.** Read [the results](weekly-live-check-2027-01-01.md) before rollout. Supplier searches worked in a limited sample. The expanded Skyline sample produced screened images for eleven of twenty cars. The [Tokyo capacity and backup checks](weekly-live-check-2027-01-01.md#tokyo-installation) passed. Keep activation off pending broader visual checks, signed-in verification on the deployment and separate approval.
 
 ## Settings
 
@@ -32,6 +32,16 @@ Only catalog uses the old 500-row minimum, catalog freshness check, expiry panel
 The [external worker](weekly-worker.md) normalizes pixels and strips metadata, removes the bottom eight percent of private stock images, checks both feeds for taller footer boundaries and screens for plates and lettering. It covers the plate frame and small text regions and scans the final encoding again. It allows one more correction for small disjoint labels while preserving the original total area limit. Broad signs, areas over five percent of the frame, residual text, invalid files and failed checks cause that angle to be skipped. The next angle or ranked vehicle can fill the slot. If eligible matches exist but none can be illustrated, hold the message without counting an edition. Photo rejection never switches inventory sources.
 
 The private Premium gallery column holds the photo location, approved rectangles and a fingerprint of the resulting bytes bound to the vehicle. Only the authenticated recipient can retrieve an accepted presentation. A missing record, legacy raw URL, prior version 1 review, changed presentation or different encoder output gives a 404. Version 2 requires plate screening. Verify the web and worker builds reproduce identical bytes. No database migration is needed. A detector can miss graphics or obscure vehicle details. Review a larger sample before release.
+
+## Colour review
+
+Free and Premium delivery compare returning vehicles across both inventory passes. A confirmed colour disagreement prevents a match. An otherwise empty result with a conflicting returning vehicle holds the edition for review. A legitimate empty search retains the existing behaviour.
+
+The worker checks the oriented, cropped photo before masking. It looks for a strong red, green or blue channel over more than half the samples in at least two of three central bands. This is a conservative rejection rule for simple red, green, blue and neutral paint labels. It never assigns a colour. After a conflict, selection skips that car entirely and can use the next ranked listing. The gallery repeats this check. Relighting, an interior view, or a bright background can falsely exclude a car. Many incorrect colours will not produce this signal.
+
+Manually confirmed discrepancies belong in the server-only reviewHolds set in lib/nurture/weeklyColour.ts. Each entry is SHA-256 of the source, a colon and the trimmed lower-case supplier reference. The hold applies when an alias in the match identifies the same listing. Record the reason, verify the listing and current photos with staff, then remove the entry in a reviewed release. Keep supplier references and image URLs out of customer text, browser markup and logs.
+
+January 1 evidence. The earlier local authenticated rehearsal used two disposable Supabase accounts. Five approved photos matched the email bytes and the second customer and anonymous browser could not access them. The follow-up used one targeted eight-car lookup, then replayed the captured data locally for both passes with a fixture FX rate. Only the disputed white-labelled Supra triggered the colour check on the eight lead images. With the hold and privacy screening, three free and four Premium photos passed and every Premium replay matched its attachment. Browser previews use sample references. The check did not exercise production delivery or establish current prices.
 
 ## Rollout and rollback
 

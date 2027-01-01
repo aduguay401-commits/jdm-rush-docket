@@ -151,3 +151,40 @@ it("holds additional lettering after the correction and never masks a broad new 
     await expect(illustratedMatches([car], [car])).rejects.toThrow("photos unavailable");
   expect(scan).toHaveBeenCalledTimes(5);
 });
+
+it("holds a conflicting listing across angles and backfills with the next ranked car", async () => {
+  const disputed = {...car, colour: "White"};
+  const next = {...car, ref: "CD124", colour: "Red"};
+  const red = await image("#dc1722");
+  const other = base + "CD124_01.jpg";
+  const get = vi.fn(async () => new Response(new Uint8Array(red)));
+  vi.stubGlobal("fetch", get);
+  registerGalleryPhoto(disputed, first, [second]);
+  registerGalleryPhoto(next, other);
+  scan.mockResolvedValue([]);
+  const choices = [disputed, next];
+  const selected = await illustratedMatches(choices, choices, 5);
+  expect(selected.map(entry => entry.match.ref)).toEqual([next.ref]);
+  expect(get).not.toHaveBeenCalledWith(second, expect.anything());
+  expect(scan).toHaveBeenCalledTimes(1);
+  expect(selected[0].match.colour).toBe("Red");
+
+  // A previously accepted image must also pass review on gallery replay.
+  db.maybeSingle.mockResolvedValue({data: {
+    snapshot: {...next, colour: "Pearl White"}, gallery: selected[0].gallery,
+  }});
+  expect((await gallery()).status).toBe(404);
+  await expect(illustratedMatches([disputed], [disputed])).rejects.toThrow("photos unavailable");
+});
+
+it("keeps a neutral vehicle with a red accent or signage outside the centre", async () => {
+  const listing = {...car, colour: "Silver"};
+  const bytes = await sharp({create: {width: 640, height: 480, channels: 3, background: "#cccccc"}})
+    .composite([{input: {create: {width: 640, height: 100, channels: 3, background: "red"}}, left: 0, top: 0},
+      {input: {create: {width: 100, height: 60, channels: 3, background: "red"}}, left: 180, top: 230}])
+    .jpeg().toBuffer();
+  vi.stubGlobal("fetch", async () => new Response(new Uint8Array(bytes)));
+  registerGalleryPhoto(listing, first);
+  scan.mockResolvedValue([]);
+  expect(await illustratedMatches([listing], [listing])).toHaveLength(1);
+});

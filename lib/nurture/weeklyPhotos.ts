@@ -1,3 +1,4 @@
+import { heldForColour, photoColourConflict } from "./weeklyColour";
 import { mentionsSource } from "../pipeline/sourcePrivacy";
 import "server-only";
 import { detectRegions, validBoxes, type Box } from "./weeklyPhotoReview";
@@ -169,6 +170,8 @@ function fingerprint(listing: Listing, bytes: Buffer) {
 async function prepare(listing: Listing, thumb: string) {
   const image = await fetchPhoto(listing, thumb);
   if (!image) return null;
+  // A colour conflict disqualifies the vehicle, not just this angle.
+  if (photoColourConflict(listing.colour, image)) return "conflict" as const;
   const { width, height, format } = image;
   let clean = await encode(image);
   if (clean.length > maxBytes) return null;
@@ -209,14 +212,15 @@ async function prepare(listing: Listing, thumb: string) {
 // Replay the exact reviewed presentation. A legacy URL, changed supplier file
 // or different encoder output cannot silently replace a reviewed photograph.
 export async function reviewedGalleryPhoto(listing: Listing, record: string) {
-  if (typeof record !== "string" || record.length > 8192) return null;
+  if (typeof record !== "string" || record.length > 8192 || heldForColour(listing)) return null;
   const saved = JSON.parse(record);
   if (saved?.version !== 2 || typeof saved.thumb !== "string" ||
       !/^[0-9a-f]{64}$/.test(saved.digest) ||
       (!privateUrl(listing, saved.thumb) &&
         !(listing.photoAllowed && listing.photoUrl === saved.thumb && approvedPhoto(saved.thumb)))) return null;
   const image = await fetchPhoto(listing, saved.thumb);
-  if (!image || !validBoxes(saved.boxes, image.width, image.height) ||
+  if (!image || photoColourConflict(listing.colour, image) ||
+      !validBoxes(saved.boxes, image.width, image.height) ||
       !(await cover(image, saved.boxes))) return null;
   const content = await encode(image);
   if (content.length > maxBytes || fingerprint(listing, content) !== saved.digest) return null;
@@ -228,6 +232,7 @@ async function download(listing: Listing) {
   const fallback = listing.photoAllowed && approvedPhoto(listing.photoUrl);
   for (const url of candidates.length ? candidates : fallback ? [fallback] : []) {
     const result = await prepare(listing, url).catch(() => null);
+    if (result === "conflict") return null;
     if (result) return result;
   }
   return null;
@@ -251,6 +256,7 @@ export async function illustratedMatches(
   ) {
     const batch = await Promise.all(
       matches.slice(start, start + 3).map(async (match) => {
+        if (heldForColour(match)) return null;
         const listing = listings.find(
           (l) =>
             l.source === match.source &&

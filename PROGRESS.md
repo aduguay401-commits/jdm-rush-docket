@@ -1,5 +1,15 @@
 # Progress
 
+## 2027-01-01 — Weekly gallery contrast and colour checks
+
+Local feature/weekly-gallery-safeguards. Release and activation remain separate. No installed worker, customer, billing or website changes.
+
+- app/account/weekly-matches/page.tsx uses the Garage background and PageShell. scripts/premium-browser.mjs exercises the page with a synthetic session at 375, 390, 768 and 1280 pixels, including the Saved filter, a missing photo and a successful load.
+- lib/nurture/weeklyColour.ts and weeklyPhotos.ts withhold a reviewed listing by a source-specific digest, skip pronounced colour conflicts during selection and gallery replay, and allow other ranked vehicles to fill open slots. The 1995 Supra remains unconfirmed.
+- lib/nurture/rank.ts, weekly.ts and lib/premium/matching.ts check identity across both passes and hold an all-conflict result. lib/nurture/replies.ts prevents a disputed recheck from confirming availability.
+- lib/nurture/weekly.test.ts, weeklyInventory.test.ts, weeklyPhotoPrivacy.test.ts and lib/premium/matching.test.ts cover inconsistent colours, alternate angles, backfill, gallery rechecks and source isolation. All 778 tests and 16 preflight cases passed. Type checking and the isolated production build passed with placeholder public Supabase settings. Lint passed with six existing warnings.
+- docs/weekly-sources.md and ISSUES.md record the targeted sample, operational limits and remaining verification.
+
 ## 2027-01-01 — Worker connection and single-recipient preview
 
 - docs/weekly-live-check-2027-01-01.md records automatic reconnect, two live backup passes, three screened free matches, five Premium replays and one isolated SMTP preview to Adam. Gmail confirmed receipt in All Mail. Inbox placement remains open.

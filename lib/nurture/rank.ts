@@ -83,6 +83,22 @@ export function identity(left: Listing | Match, right: Listing | Match): Identit
   return "uncertain";
 }
 
+// A changed colour on a known car is an unresolved discrepancy. Do not
+// consume a weekly edition with an empty result solely because of it.
+export function recheckedMatches(initial: Match[], fresh: Match[], requireExactRef = false) {
+  let conflict = false;
+  const matches = fresh.filter(current => initial.some(previous => {
+    if (requireExactRef && (previous.source !== current.source || previous.ref !== current.ref ||
+        previous.chassis !== current.chassis || previous.year !== current.year)) return false;
+    const relation = identity(previous, current);
+    if (relation === "uncertain" && !compatible(key(previous.colour), key(current.colour)))
+      conflict = true;
+    return relation === "same";
+  }));
+  if (conflict && !matches.length) throw new Error("Weekly colour requires review");
+  return matches;
+}
+
 function yearOffset(search: Search, year: number): number {
   if (search.minYear != null || search.maxYear != null) {
     if (search.minYear != null && year < search.minYear) return year - search.minYear;

@@ -1,3 +1,5 @@
+import { heldForColour } from "./weeklyColour";
+import { identity } from "./rank";
 import { inventoryMode } from "./deliveryConfig.mjs";
 import { displayDestination } from "../importCalculator";
 import { mentionsSource } from "../pipeline/sourcePrivacy";
@@ -59,7 +61,9 @@ export async function replyContext(history: Campaign[], enquiry: Enquiry, active
     finally { clearTimeout(timer); }
   }
   const lines = campaign.inventory_refs.map((m,i) => {
+    if (heldForColour(m)) return "Vehicle details withheld. Ask staff to review.";
     const available = live.find(item => item.available && item.eligible &&
+      identity(m, item) === "same" &&
       item.year === m.year && item.make === m.make && item.model === m.model &&
       (!m.chassis || item.chassis === m.chassis) && item.source === m.source && item.ref === m.ref);
     const current = available && Number.isFinite(available.deliveredCad) && available.deliveredCad > 0 ? available : null;

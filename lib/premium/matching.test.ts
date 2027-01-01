@@ -191,3 +191,13 @@ it("holds a digest if the automatic backup cannot verify the original candidate"
   read.mockRejectedValueOnce(new PrimaryUnavailable()).mockResolvedValueOnce([car(1)]).mockResolvedValueOnce([]);
   await expect(matchBriefs([brief("a")],[])).rejects.toThrow("Backup");
 });
+
+it("holds an all-conflict digest and keeps verified alternatives when available", async () => {
+  photos();
+  const changed = { ...car(1), colour: "Red" };
+  read.mockResolvedValueOnce([car(1)]).mockResolvedValueOnce([changed]);
+  await expect(matchBriefs([brief("a")], [])).rejects.toThrow("colour requires review");
+  read.mockResolvedValueOnce([car(1), car(2)]).mockResolvedValueOnce([changed, car(2)]);
+  const [section] = await matchBriefs([brief("a")], []);
+  expect(section.items.map(item => item.snapshot.ref)).toEqual([car(2).ref]);
+});

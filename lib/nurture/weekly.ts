@@ -13,7 +13,7 @@ import { getNurtureUnsubscribeUrl } from "@/lib/urls";
 import { nextFriday, trialEnabled } from "./trial";
 import { trialAvailable } from "./activation";
 import { readyUrl } from "./ready";
-import { rank } from "./rank";
+import { rank, recheckedMatches } from "./rank";
 import { photoReviewReady } from "./weeklyPhotoReview";
 import { illustratedMatches } from "./weeklyPhotos";
 import { inventory } from "./weeklyInventory";
@@ -50,15 +50,7 @@ export async function shortlist(
     }
     const listings = await inventory(search, true, true, source);
     const fresh = rank(search, listings, prior, anchorRef, 30);
-    const verified = fresh.filter((m) =>
-      initial.some(
-        (old) =>
-          old.source === m.source &&
-          old.ref === m.ref &&
-          old.chassis === m.chassis &&
-          old.year === m.year,
-      ),
-    );
+    const verified = recheckedMatches(initial, fresh, true);
 
     if (fallback && !verified.length) throw new Error("Backup verification failed");
     return { verified, listings };

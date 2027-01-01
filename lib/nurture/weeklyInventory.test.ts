@@ -493,8 +493,8 @@ describe("inventory()", () => {
     const local = origin + "/inventory/CE574016/0.jpg";
     const gallery = "https://imgl.asnet2.com/ASDATA/F6/L/detail/123.jpg";
     const getInventory = buildFetchMock(
-      [makeJapanStockRow({ref:"CE574016", mileage_km:42000, images:[{src:local}]})],
-      [makeAsnetResult({thumb:gallery.replace("imgl.", "imgm.").replace("/L/", "/M/")})],
+      [makeJapanStockRow({ref:"CE574016", ext_color:"Blue", mileage_km:42000, images:[{src:local}]})],
+      [makeAsnetResult({color:"Red", thumb:gallery.replace("imgl.", "imgm.").replace("/L/", "/M/")})],
     );
     setEnv({WEEKLY_PHOTO_ORIGINS:origin});
     const get = vi.fn(async (url: string) => {
@@ -739,9 +739,17 @@ describe("on-demand inventory routing", () => {
     await expect(inventory(BASE_SEARCH,true,true)).rejects.toThrow();
     expect(calls).toEqual(["primary1","primary2"]);
   });
+  it("holds an obvious colour conflict without switching to backup", async () => {
+    upstream.mockImplementation(() => Response.json(asnetResponse([
+      makeAsnetResult({color:"White", thumb:"https://imgm.asnet2.com/ASDATA/123/M/abc/xyz.jpg"}),
+    ])));
+    await expect(shortlist(BASE_SEARCH,[])).rejects.toThrow("photos unavailable");
+    expect(calls).toEqual(["primary1","primary2"]);
+    expect(backup).not.toHaveBeenCalled();
+  });
   it("uses two live ASNET passes and its private gallery on a healthy search",async()=>{
     upstream.mockImplementation(() => Response.json(asnetResponse([
-      makeAsnetResult({thumb:"https://imgm.asnet2.com/ASDATA/123/M/abc/xyz.jpg"}),
+      makeAsnetResult({color:"Green", thumb:"https://imgm.asnet2.com/ASDATA/123/M/abc/xyz.jpg"}),
     ])));
     const results = await shortlist(BASE_SEARCH,[]);
     expect(calls).toEqual(["primary1","primary2"]);

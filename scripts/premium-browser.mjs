@@ -1,7 +1,8 @@
-// Exercise the real Garage component and styles in memory. No customer session,
+// Exercise the real Garage page and styles in memory. No customer session,
 // external network, mail transport or payment account is used.
 import assert from "node:assert/strict";
 import path from "node:path";
+import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { build } from "vite";
 
@@ -9,22 +10,28 @@ const entry = path.resolve("scripts/premium-fixture.tsx");
 const { output } = await build({
   configFile: false,
   logLevel: "error",
+  define: { "process.env.PREMIUM_ENABLED": JSON.stringify("true") },
   resolve: { alias: { "@": process.cwd() } },
   plugins: [
     {
       name: "garage-fixture",
       resolveId(id) {
         if (id === "next/link") return "\0fixture-link";
+        if (id === "next/navigation") return "\0fixture-navigation";
         if (id === entry) return id;
       },
       load(id) {
+        if (id === path.resolve("lib/customer/dashboard.ts"))
+          return "export async function getCustomerPortalContext() {}";
         if (id === "\0fixture-link") return 'export default "a"';
+        if (id === "\0fixture-navigation")
+          return 'export function notFound() { throw Error("Unexpected 404") }';
         if (id === entry)
           return `
         import {createRoot} from "react-dom/client";
-        import Garage from "@/app/account/weekly-matches/WeeklyGarage";
+        import Page from "@/app/account/weekly-matches/page";
         import "@/app/globals.css";
-        createRoot(document.querySelector("main")).render(<Garage/>);
+        Page().then(node => createRoot(document.querySelector("#root")).render(node));
       `;
       },
     },
@@ -36,7 +43,7 @@ const css = output.find((item) => item.fileName.endsWith(".css")).source;
 const origin = "http://127.0.0.1:3456";
 const browser = await chromium.launch();
 try {
-  for (const width of [390, 1280]) {
+  for (const width of [375, 390, 768, 1280]) {
     const page = await browser.newPage({ viewport: { width, height: 850 } });
     page.setDefaultTimeout(5000);
     const errors = [];
@@ -71,7 +78,7 @@ try {
         if (url.pathname === "/")
           return route.fulfill({
             contentType: "text/html",
-            body: '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><main></main><script type="module" src="/fixture.js"></script>',
+            body: '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module" src="/fixture.js"></script>',
           });
         if (url.pathname === "/fixture.js")
           return route.fulfill({
@@ -79,7 +86,9 @@ try {
             body: js,
           });
         if (url.pathname === "/api/premium/photo/match")
-          return route.fulfill({ status: 404 });
+          return width === 375
+            ? route.fulfill({ status: 404 })
+            : route.fulfill({ contentType: "image/png", body: readFileSync("public/pipeline/logo.png") });
         if (url.pathname === "/api/premium") {
           if (req.method() === "GET")
             return route.fulfill({
@@ -123,6 +132,18 @@ try {
       );
     await page.getByText("$15.98 CAD", { exact: true }).first().waitFor();
     await fits();
+    const history = page.locator('section[aria-labelledby="weekly-history"]');
+    await history.getByRole("heading", { name: "Your matches" }).waitFor();
+    assert.equal(await page.locator("main").evaluate(el =>
+      getComputedStyle(el.parentElement).backgroundColor), "rgb(17, 17, 17)");
+    const image = history.locator("article img");
+    await history.getByRole("article").scrollIntoViewIfNeeded();
+    if (width === 375) await image.waitFor({ state: "detached" });
+    else await image.evaluate(el => el.decode());
+    await btn("Saved").click();
+    await history.getByRole("article").waitFor({state: "detached"});
+    await btn("All").click();
+    await history.getByRole("article").waitFor();
     assert.match(
       decodeURIComponent(
         await page.getByRole("link", { name: /Enquire/ }).getAttribute("href"),

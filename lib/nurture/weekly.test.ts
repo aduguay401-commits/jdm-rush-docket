@@ -344,3 +344,18 @@ it("does not dispatch a successful backup search after a human takes over", asyn
   expect(mock.inventory).toHaveBeenCalledTimes(3);
   expect(mock.send).not.toHaveBeenCalled();
 });
+
+it("does not illustrate a car whose colour changed on recheck", async () => {
+  mock.inventory.mockResolvedValueOnce([{...car, colour: "White"}])
+    .mockResolvedValueOnce([{...car, colour: "Red"}]);
+  await expect(shortlist(search, [])).rejects.toThrow("colour requires review");
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("leaves availability unconfirmed when a reply recheck finds a different colour", async () => {
+  const campaign = {...campaigns[0], inventory_refs: [{...snap("JRM-TEST"), colour: "White"}]};
+  mock.inventory.mockResolvedValueOnce([{...car, colour: "Red"}]);
+  const context = await replyContext([campaign], {text: "Is JRM-TEST available?"}, true);
+  expect(context).toContain("availability unconfirmed");
+  expect(context).not.toContain("listed now");
+});

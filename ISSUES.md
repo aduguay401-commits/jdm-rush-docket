@@ -1,5 +1,11 @@
 # Issues
 
+## 2027-01-01 — Weekly colour discrepancy and gallery contrast
+
+The local page now shows the matches heading, price disclaimer and Saved control on the standard dark Garage background. The 1995 Supra at 60,890 km appeared red while the supplier returned White. The local [colour checks](docs/weekly-sources.md#colour-review) hold its reference across photos and aliases. Confirm the actual exterior and correct photo association before removing the hold. No production records were modified.
+
+This eight-car sample cannot establish the accuracy of colour detection. Include interiors, reflections, multi-tone cars, dark paint and coloured backgrounds in further review. Recheck the signed-in gallery with the deployed application and the matching worker release before activation.
+
 ## 2027-01-01 — Visible source details in Weekly Matches photos
 
 Locally mitigated, launch still held. The original scanner also missed two dealer plates in a 36-photo Skyline sample. Version 2 added independent plate checks and footer detection. After visual review, 13 photos across 11 of 20 cars passed. Some small badges are masked and some fallback angles show the interior. This sample was used to tune the detector. Review additional vehicle types, non-text logos and lost matches before activation. A failed detector self-test blocks leases. An individual shortage can still consume a retry attempt. Require an authorized gallery check on the target hosts.
