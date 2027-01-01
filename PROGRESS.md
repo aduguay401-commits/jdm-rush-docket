@@ -1,5 +1,10 @@
 # Progress
 
+## 2027-01-01 — Hosted backup rehearsal
+
+- docs/weekly-live-check-2027-01-01.md records live eight-car Skyline and Supra checks, forced rechecks, an injected primary failure, a three-match draft and a five-match Premium replay. All five gallery replays matched. No customer transport or database was involved.
+- docs/weekly-sources.md and ISSUES.md distinguish the temporary private test service from permanent routing and record the shared-host limitation. Companion stock f58f095 documents the test deployment. Docket changes are documentation only. No Docket deployment or delivery activation.
+
 ## 2027-01-01 — Independent plate detection and expanded live sample
 
 Local feature/weekly-plate-screening. No production changes, website inventory refresh, delivery, billing or service installation. The existing Rush host does not expose the private backup path.

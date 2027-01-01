@@ -8,7 +8,7 @@ Original finding. All four backup photos displayed supplier references and some 
 
 ## 2027-01-01 — Controlled backup validation before activation
 
-Partially verified January 1. The live Tokyo relay and scoped local collector passed the search and estimate checks. Two live eight-car passes on the local HTTPS handler took 56 and 57 seconds. Offline outage replay produced three free and five Premium matches. The existing Rush proxy did not have a backup route and the path returned 404. Provisioning needs separate approval. Verify a hosted endpoint, capacity and a fresh visual sample before activation. Use the external worker for automatic delivery because two providers can exceed the serverless deadline after an outage. Keep the targeted service disabled until validated for rollout. See [source settings](docs/weekly-sources.md).
+The [private test endpoint](docs/weekly-live-check-2027-01-01.md#private-hosted-results) passed on January 1. It is temporary and shares the Rush host. A server outage could take out both providers. Keep customer fallback disabled pending durable private connectivity, capacity checks and approval. Use the external worker for automatic mode and verify the signed-in gallery on the intended hosts.
 
 ## 2026-12-31 — First-search timing between weekly exports
 

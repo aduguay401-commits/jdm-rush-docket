@@ -1,8 +1,8 @@
 # Weekly Matches inventory sources
 
-January 1, 2027 · local implementation. No changes to production, the website scraper, the Tokyo bot or the Rush relay.
+January 1, 2027 · local Docket build and a separate temporary test service on the Rush host. No production routing, website scraper, Tokyo bot or Rush relay changes.
 
-**Controlled live check, January 1.** Read [the results](weekly-live-check-2027-01-01.md) before rollout. Supplier searches worked in a limited sample. The expanded Skyline sample produced screened images for eleven of twenty cars. Keep activation off pending broader visual checks and a hosted rehearsal.
+**Controlled live check, January 1.** Read [the results](weekly-live-check-2027-01-01.md) before rollout. Supplier searches worked in a limited sample. The expanded Skyline sample produced screened images for eleven of twenty cars. The private hosted rehearsal passed. Keep activation off pending broader visual checks, durable connectivity and separate approval.
 
 ## Settings
 
@@ -36,7 +36,7 @@ The private Premium gallery column holds the photo location, approved rectangles
 ## Rollout and rollback
 
 1. Review Docket and companion stock changes through 797729b. Release separately from activating delivery. Start with asnet and leave the targeted service off. Run the offline preflight with the intended settings and verify the existing Tokyo connection with a controlled two-pass search and no email. Check the JPY price, delivered amount, eligibility and embedded photo manually.
-2. Install the private targeted service only after approval using its deploy/weekly-target.md. Use HTTPS with the exact path /weekly/targeted-search and a separate server key of at least 32 random characters. Never expose the scraper dashboard or proxy arbitrary addresses. Test a mapped model and an allowed keyword search. The collector reads a single scoped page and at most eight vehicle detail pages per pass. Two live eight-detail passes completed locally in 56 and 57 seconds. The hosted route and production capacity remain unverified.
+2. Install the private targeted service only after approval using its deploy/weekly-target.md. Use HTTPS with the exact path /weekly/targeted-search and a separate server key of at least 32 random characters. Never expose the scraper dashboard or proxy arbitrary addresses. Test a mapped model and an allowed keyword search. The collector reads a single scoped page and at most eight vehicle detail pages per pass. Two live eight-detail passes completed locally in 56 and 57 seconds. The temporary hosted route passed both filters. The permanent path and production capacity remain unverified.
 3. Use a single external worker for automatic mode. A late primary timeout followed by two targeted passes and photo downloads can exceed the 300-second Vercel route window. Keep the worker and customer delivery disabled during rehearsal. Before activating either, confirm host access, timeouts, lease headroom, inbound routing and takeover handling. Confirm an injected primary timeout restarts verification, an empty primary result stays empty and a failed backup cannot consume an edition. Do not interrupt the working Tokyo service to simulate failure.
 4. After the backup is validated select automatic on both components. To roll back select asnet again before retiring the targeted endpoint. To stop customer delivery use the existing delivery and worker controls independently. Billing and Premium activation remain separate.
 

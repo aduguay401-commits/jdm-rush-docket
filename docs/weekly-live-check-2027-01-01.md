@@ -2,7 +2,7 @@
 
 January 1, 2027 · Internal · No customer delivery
 
-**Search and pricing checks passed for this sample. Image privacy blocks customer launch.** Existing Tokyo relay access worked. Superman ran the targeted collector directly, with no service installation. No full catalog refresh, publication, delivery worker, customer record, SMTP, billing or production configuration change was involved.
+**The private hosted check passed after the initial checks below. Customer activation remains off.** Read the [hosted results](#private-hosted-results) for the latest status. Existing Tokyo relay access worked. Superman ran the targeted collector directly, with no service installation. No full catalog refresh, publication, delivery worker, customer record, SMTP, billing or production configuration change was involved.
 
 ## Live observations
 
@@ -51,4 +51,19 @@ The revised version used a separate plate detector, recognised taller banners at
 
 The local HTTPS outage rehearsal used the two captured Skyline responses and simulated primary failures. The free draft had three matches and the Premium draft had five. Every attachment matched a reviewed image. All five Premium gallery replays were byte-identical. A subsequent empty primary reply stopped fallback. Real transport, production capacity and a logged-in hosted gallery remain untested.
 
-**Hosted check remains blocked.** The Rush Caddy configuration has no targeted search route. An unauthenticated POST with an empty object to the expected path on the existing Rush domain returned 404. No separate configured backup address was found. A live hosted check requires a provisioned private endpoint and separate key. No production service was installed, activated or reconfigured.
+**Before the private test installation.** The Rush Caddy configuration has no targeted search route. An unauthenticated POST with an empty object to the expected path on the existing Rush domain returned 404. No separate configured backup address was found. A live hosted check requires a provisioned private endpoint and separate key. No production service was installed, activated or reconfigured.
+
+## Private hosted results
+
+January 1, 2027. Docket fe61544 on Superman used the private stock collector 797729b on the Rush host. Companion stock commit f58f095 records its installation and rollback. Adam approved a test endpoint only. The service runs as a separate user and uses its own access key and TLS certificate. The SSH tunnel was closed after verification. The service has a 24-hour cap ending January 2 at approximately 09:22 Winnipeg time, or sooner if the host reboots.
+
+| Model | First lookup | Forced recheck | Stable references and JPY prices |
+| --- | --- | --- | --- |
+| Nissan Skyline, direct model filter | 56.85 seconds | 43.92 seconds | 8 of 8 |
+| Toyota Supra, keyword filter | Client disconnected. A retry retrieved the server cache in 0.09 seconds. | 54.83 seconds | 8 of 8 |
+
+Docket validated the hosted responses. A second simultaneous search was held with 503. Unauthorized inputs were refused. The real Tokyo relay was left running. An injected primary 503 triggered a live targeted Supra lookup and forced recheck through the Docket shortlist. The existing calculator used the December 31 exchange rate observation. Three screened free matches were ready in 61.3 seconds on the retry, including the cache hit. Elapsed time for a cold Supra search was not measured.
+
+Premium replayed those two responses in memory with simulated observation times and produced five matches. All five gallery replays matched their corresponding attachment bytes. No provider names or raw stock references appeared in either draft. Visual review of the five distinct attachments found no readable supplier names or stock references. Distant vehicles, plates and signs are visible in some backgrounds. A recovered primary with zero results made no further backup request. Temporary attachments were removed. There was no live inbox or signed-in browser test.
+
+The public backup path still returned 404. Existing relay and Caddy process IDs were unchanged. No website refresh, production delivery, database change, billing or permanent routing was enabled. A permanent service needs separate approval, durable private connectivity, capacity checks and independent credentials. Both paths currently depend on the Rush host. If that host fails, the test backup cannot provide independent failover. Preserve consent, suppression and immediate human takeover on any rollout.
