@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/nurture/weeklyPhotoReview", async (original) => ({
+  ...await original<typeof import("@/lib/nurture/weeklyPhotoReview")>(),
+  detectText: async () => [],
+}));
 vi.mock("server-only", () => ({}));
 
 // Fake exchange rate: stable across tests.
@@ -769,6 +773,20 @@ describe("on-demand inventory routing", () => {
     await inventory(BASE_SEARCH,false,true);
     expect(calls).toEqual(["primary1","primary2","backup1","backup2","primary1"]);
   });
+  it("reaches a verified third angle without exposing the backup URLs", async () => {
+    upstream.mockRejectedValueOnce(Error("offline"));
+    backup.mockImplementation(query => publication(query, {results: [{
+      ...vehicle, photo: vehicle.photo.replace("_ab", "_aa"),
+      alternates: [vehicle.photo.replace("_ab", "_bb"), vehicle.photo],
+    }]}));
+    const [picked] = await shortlist(BASE_SEARCH, []);
+    expect(picked.snapshot.ref).toBe(vehicle.ref);
+    expect(JSON.stringify(picked.snapshot)).not.toContain("beforward");
+    expect(calls).toEqual(["primary1", "backup1", "backup2"]);
+    expect(vi.mocked(fetch).mock.calls.slice(-3).map(([url]) => url)).toEqual([
+      vehicle.photo.replace("_ab", "_aa"), vehicle.photo.replace("_ab", "_bb"), vehicle.photo,
+    ]);
+  });
   it("fails over for partial results and malformed responses", async()=>{
     for (const res of [
       Response.json({...asnetResponse([]),partial:true}),
@@ -791,6 +809,9 @@ describe("on-demand inventory routing", () => {
     vi.stubEnv("WEEKLY_INVENTORY_MODE","beforward");
     for (const invalid of [
       {verified_at:"2020-01-01"}, {complete:false}, {count:2}, {query:{}},
+      {results:[{...vehicle,alternates:[vehicle.photo]}]},
+      {results:[{...vehicle,alternates:[vehicle.photo.replace("CD123", "XX000")]}]},
+      {results:[{...vehicle,alternates:["https://example.test/photo.jpg"]}]},
       {results:[{...vehicle,model:"Vitz"}]}, {results:[{...vehicle,ref:"CD321"}]},
       {count:2,results:[vehicle,vehicle]}, {results:[{...vehicle,jpy_fob_price:0}]},
     ]) {

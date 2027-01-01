@@ -1,5 +1,14 @@
 # Progress
 
+## 2027-01-01 — Weekly photo screening and local backup rehearsal
+
+Implemented locally on feature/weekly-photo-privacy with stock companion 797729b. No push, deployment, production configuration change, worker activation, website refresh or customer messages. Launch remains held for coverage, hosted verification and operational readiness.
+
+- lib/nurture/weeklyPhotoReview.ts and scripts/weekly-photo-{regions.py,requirements.txt} add isolated CPU text detection and a positive self-test. .env.example documents the private interpreter. lib/nurture/weekly.ts, scripts/weekly-worker.mjs and scripts/{check-weekly-preflight,weekly-preflight}.mjs hold work before leasing if screening fails and require external worker mode in the release checklist.
+- lib/nurture/{weeklyPhotos,weeklyInventory,targetedStock}.ts verify same-car alternates, crop private stock footers, screen and cover small labels, rescan and skip unsafe angles. lib/premium/matching.ts limits concurrent photo work. lib/emails/weeklyMatches.ts prevents remote image fallback on trials. app/api/premium/photo/[id]/route.ts verifies replayed gallery bytes for accepted presentations.
+- lib/nurture/{weekly,weeklyInventory,weeklyPhotos,weeklyPhotoPrivacy,weeklyWorker}.test.ts and lib/premium/matching.test.ts check the worker and photo handling. Passed 769 tests, 16 configuration checks, type check, production build, isolated SQL and browser checks in both modes at 390 and 1280 pixels. Lint passed with six existing warnings.
+- docs/weekly-live-check-2027-01-01.md, docs/weekly-sources.md, docs/weekly-worker.md and ISSUES.md record the external runtime and limitations. Three photos from ten sampled vehicles passed. The loopback HTTPS rehearsal verified both draft types, gallery replay and primary recovery after an injected failure. Review more visible content before release.
+
 ## 2027-01-01 — Controlled live provider searches
 
 - docs/weekly-live-check-2027-01-01.md records the actual Tokyo two-pass search, bounded direct backup searches, live photo downloads, offline automatic fallback and no-send email rendering. All 42 first-pass usable Tokyo listings repeated at the same calculated price. Companion correction 03dc8ac handled promotional catalog rows.

@@ -1,6 +1,7 @@
 import { mentionsSource } from "../pipeline/sourcePrivacy";
 import "server-only";
-import { randomUUID } from "node:crypto";
+import { detectText, validBoxes, type Box } from "./weeklyPhotoReview";
+import { createHash, randomUUID } from "node:crypto";
 import sharp from "sharp";
 import type { Listing, Match } from "./weeklyTypes";
 
@@ -22,42 +23,38 @@ export function approvedPhoto(value?: string) {
 }
 
 // Keep provider URLs out of snapshots, API responses and email markup.
-const privatePhotos = new WeakMap<Listing, string>();
+const privatePhotos = new WeakMap<Listing, string[]>();
 const maxBytes = 1_500_000;
 const gallery = "https://imgl.asnet2.com";
 
-export function registerGalleryPhoto(listing: Listing, thumb?: string) {
-  if (listing.source === "japan_stock" && thumb) {
-    const hosted = configuredPhoto(thumb);
-    const stock = hosted?.pathname.match(/^\/inventory\/([a-zA-Z0-9_-]+)\/\d+\.(?:jpeg|jpg|png)$/i);
-    if (stock && stock[1] === listing.ref && hosted && !mentionsSource(hosted.origin)) {
-      privatePhotos.set(listing, hosted.href);
-      return;
-    }
-    const match = thumb.match(/^https:\/\/image-cdn\.beforward\.jp\/large\/\d+\/\d+\/([a-z0-9]+)_[a-z0-9]+\.jpe?g$/i);
-    if (match && match[1].toUpperCase() === listing.ref.toUpperCase())
-      privatePhotos.set(listing,thumb);
-    return;
-  }
-  if (
-    listing.source !== "asnet" ||
-    !thumb ||
-    !/^https:\/\/imgm\.asnet2\.com\/ASDATA\/[a-z0-9]+\/M\/[a-z0-9_-]+\/[a-z0-9_-]+\.jpg$/i.test(
-      thumb,
-    )
-  )
-    return;
-  // Same full-size image convention as the ASNET bot's gallery.
-  privatePhotos.set(
-    listing,
-    gallery + new URL(thumb).pathname.replace("/M/", "/L/"),
-  );
+export function stockPhotoRef(thumb: unknown) {
+  if (typeof thumb !== "string") return undefined;
+  const match = thumb.match(/^https:\/\/image-cdn\.beforward\.jp\/large\/\d+\/\d+\/([a-z0-9]+)_[a-z0-9]+\.jpe?g$/i);
+  return match?.[1].toUpperCase();
 }
 
-async function download(listing: Listing) {
-  const internal = privatePhotos.get(listing);
-  const url =
-    internal || (listing.photoAllowed && approvedPhoto(listing.photoUrl));
+function privateUrl(listing: Listing, thumb: string) {
+  if (listing.source === "japan_stock") {
+    const hosted = configuredPhoto(thumb);
+    const stock = hosted?.pathname.match(/^\/inventory\/([a-zA-Z0-9_-]+)\/\d+\.(?:jpeg|jpg|png)$/i);
+    if (stock && stock[1] === listing.ref && hosted && !mentionsSource(hosted.origin))
+      return hosted.href;
+    if (stockPhotoRef(thumb) === listing.ref.toUpperCase()) return thumb;
+  }
+  if (listing.source === "asnet" &&
+      /^https:\/\/imgm\.asnet2\.com\/ASDATA\/[a-z0-9]+\/M\/[a-z0-9_-]+\/[a-z0-9_-]+\.jpg$/i.test(thumb))
+    return gallery + new URL(thumb).pathname.replace("/M/", "/L/");
+}
+
+export function registerGalleryPhoto(listing: Listing, thumb?: string, alternates: string[] = []) {
+  const inputs = [thumb, ...alternates.slice(0, 2)].filter((url): url is string =>
+    !!url && !!privateUrl(listing, url));
+  privatePhotos.set(listing, [...new Set(inputs)]);
+}
+
+async function fetchPhoto(listing: Listing, thumb: string) {
+  const internal = privateUrl(listing, thumb);
+  const url = internal || approvedPhoto(thumb);
   if (!url) return null;
   const response = await fetch(url, {
     redirect: "error",
@@ -88,25 +85,119 @@ async function download(listing: Listing) {
   }
   if (!size) return null;
   const content = Buffer.concat(parts);
-  const image = sharp(content, {
-    limitInputPixels: 12_000_000,
-    failOn: "warning",
-  });
-  const { format, width, height } = await image.metadata();
-  if ((format !== "jpeg" && format !== "png") || width < 300 || height < 160)
-    return null;
-  // Re-encode with orientation applied. Sharp drops embedded EXIF, XMP and
-  // comment fields, which can identify a supplier even with a neutral filename.
-  const clean = await image.rotate().toBuffer();
+  const image = sharp(content, { limitInputPixels: 12_000_000, failOn: "warning" });
+  const { format, pages } = await image.metadata();
+  if ((format !== "jpeg" && format !== "png") || (pages && pages !== 1)) return null;
+  // Flatten alpha and orient before inspection. Never relay the original file.
+  const { data, info } = await image.rotate().flatten({ background: "#fff" })
+    .toColourspace("srgb").raw().toBuffer({ resolveWithObject: true });
+  if (info.width < 300 || info.height < 160 || info.channels !== 3) return null;
+  const height = internal && listing.source === "japan_stock"
+    ? Math.floor(info.height * 0.92) : info.height;
+  if (height < 160) return null;
+  return { pixels: data.subarray(0, info.width * height * 3), width: info.width, height, format };
+}
+
+type Image = NonNullable<Awaited<ReturnType<typeof fetchPhoto>>>;
+
+function encode({ pixels, width, height, format }: Image) {
+  const image = sharp(pixels, { raw: { width, height, channels: 3 } });
+  return (format === "png" ? image.png() : image.jpeg({ quality: 90 })).toBuffer();
+}
+
+async function cover(image: Image, boxes: Box[]) {
+  if (!boxes.length) return true;
+  const { width, height, pixels } = image;
+  const mask = Buffer.alloc(width * height);
+  for (const [left, top, right, bottom] of boxes) {
+    // Large graphics or extensive lettering would obscure the car. Skip that
+    // angle instead. For small labels use opaque pixels, never a CSS overlay.
+    if (right - left > width * 0.31 || bottom - top > height * 0.20) return false;
+    for (let y = top; y < bottom; y++)
+      mask.fill(255, y * width + left, y * width + right);
+  }
+  if (mask.reduce((sum, pixel) => sum + Number(pixel > 0), 0) > width * height * 0.05) return false;
+  // Replace text with a flat local colour before smoothing the boundary.
+  // The final blend never reintroduces the original masked pixels.
+  const hidden = Buffer.from(pixels);
+  for (const [left, top, right, bottom] of boxes) {
+    const sum = [0, 0, 0];
+    const area = (right - left) * (bottom - top);
+    for (let y = top; y < bottom; y++)
+      for (let x = left; x < right; x++)
+        for (let c = 0; c < 3; c++) sum[c] += pixels[3 * (y * width + x) + c];
+    const colour = Buffer.from(sum.map(total => Math.round(total / area)));
+    for (let y = top; y < bottom; y++)
+      hidden.fill(colour, 3 * (y * width + left), 3 * (y * width + right));
+  }
+  const sigma = Math.max(2, Math.round(width / 130));
+  const blurred = await sharp(hidden, { raw: { width, height, channels: 3 } })
+    .blur(sigma * 2).raw().toBuffer();
+  const edges = await sharp(mask, { raw: { width, height, channels: 1 } })
+    .greyscale().blur(sigma).raw().toBuffer();
+  for (let i = 0; i < mask.length; i++) {
+    if (!mask[i] && !edges[i]) continue;
+    const weight = mask[i] ? 1 : Math.min(1, 2.5 * edges[i] / 255);
+    for (let c = 3 * i; c < 3 * i + 3; c++)
+      pixels[c] = Math.round(blurred[c] * weight + pixels[c] * (1 - weight));
+  }
+  return true;
+}
+
+function fingerprint(listing: Listing, bytes: Buffer) {
+  return createHash("sha256").update(JSON.stringify([listing.source, listing.ref]))
+    .update(bytes).digest("hex");
+}
+
+async function prepare(listing: Listing, thumb: string) {
+  const image = await fetchPhoto(listing, thumb);
+  if (!image) return null;
+  const { width, height, format } = image;
+  let clean = await encode(image);
   if (clean.length > maxBytes) return null;
+  const boxes = await detectText(clean, width, height);
+  if (boxes.length) {
+    if (!(await cover(image, boxes))) return null;
+    clean = await encode(image);
+    if (clean.length > maxBytes || (await detectText(clean, width, height)).length) return null;
+  }
   const cid = "vehicle-" + randomUUID() + "@jdmrushimports.ca";
   return {
-    content: clean,
-    cid,
-    contentType: "image/" + format,
-    filename: cid.split("@")[0] + (format === "jpeg" ? ".jpg" : ".png"),
-    contentDisposition: "inline" as const,
+    photo: {
+      content: clean, cid, contentType: "image/" + format,
+      filename: cid.split("@")[0] + (format === "jpeg" ? ".jpg" : ".png"),
+      contentDisposition: "inline" as const,
+    },
+    // This goes only to the existing private gallery column, never to mail.
+    gallery: JSON.stringify({ version: 1, thumb, boxes, digest: fingerprint(listing, clean) }),
   };
+}
+
+// Replay the exact reviewed presentation. A legacy URL, changed supplier file
+// or different encoder output cannot silently replace a reviewed photograph.
+export async function reviewedGalleryPhoto(listing: Listing, record: string) {
+  if (typeof record !== "string" || record.length > 8192) return null;
+  const saved = JSON.parse(record);
+  if (saved?.version !== 1 || typeof saved.thumb !== "string" ||
+      !/^[0-9a-f]{64}$/.test(saved.digest) ||
+      (!privateUrl(listing, saved.thumb) &&
+        !(listing.photoAllowed && listing.photoUrl === saved.thumb && approvedPhoto(saved.thumb)))) return null;
+  const image = await fetchPhoto(listing, saved.thumb);
+  if (!image || !validBoxes(saved.boxes, image.width, image.height) ||
+      !(await cover(image, saved.boxes))) return null;
+  const content = await encode(image);
+  if (content.length > maxBytes || fingerprint(listing, content) !== saved.digest) return null;
+  return { content, contentType: "image/" + image.format };
+}
+
+async function download(listing: Listing) {
+  const candidates = privatePhotos.get(listing) ?? [];
+  const fallback = listing.photoAllowed && approvedPhoto(listing.photoUrl);
+  for (const url of candidates.length ? candidates : fallback ? [fallback] : []) {
+    const result = await prepare(listing, url).catch(() => null);
+    if (result) return result;
+  }
+  return null;
 }
 
 export async function illustratedMatches(
@@ -117,7 +208,7 @@ export async function illustratedMatches(
   const selected: {
     gallery?: string;
     match: Match;
-    photo: NonNullable<Awaited<ReturnType<typeof download>>>;
+    photo: NonNullable<Awaited<ReturnType<typeof download>>>["photo"];
   }[] = [];
   // Bound work on slow feeds while allowing backfill in the original rank order.
   for (
@@ -135,9 +226,8 @@ export async function illustratedMatches(
             l.chassis === match.chassis,
         );
         if (!listing) return null;
-        const photo = await download(listing).catch(() => null);
-        const gallery=privatePhotos.get(listing)
-        return photo ? { match, photo, gallery: gallery?.replace("https://imgl.asnet2.com/","https://imgm.asnet2.com/").replace("/L/","/M/") } : null;
+        const result = await download(listing);
+        return result ? { match, ...result } : null;
       }),
     );
     for (const result of batch) {
@@ -155,4 +245,3 @@ export async function illustratedMatches(
     throw new Error("Weekly photos unavailable");
   return selected;
 }
-export { download as downloadWeeklyPhoto };

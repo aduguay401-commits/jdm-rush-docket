@@ -1,0 +1,5 @@
+# CPU only. The RapidOCR wheel includes the PP-OCRv4 detection model.
+rapidocr-onnxruntime==1.4.4
+numpy==2.4.6
+opencv-python==5.1.0.95
+onnxruntime==1.32.0

@@ -162,7 +162,10 @@ async function fetchJapanStockListings(
       : matchesSearch(row, search)))
     .map((row) => {
       const listing = japanStockToListing(row, dest, exchangeRate, fxDate, search);
-      registerGalleryPhoto(listing,photoFromJapanStockRow(row));
+      const alternates = row.images.slice(1, 3)
+        .map(image => photoFromJapanStockRow({ ...row, images: [image] }))
+        .filter((url): url is string => !!url);
+      registerGalleryPhoto(listing, photoFromJapanStockRow(row), alternates);
       return listing;
     });
 }

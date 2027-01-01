@@ -6,6 +6,10 @@ import type { Listing, Snapshot } from "./weeklyTypes";
 vi.mock("./ready", () => ({
   readyUrl: async () => "https://example.test/nurture/ready/fixture",
 }));
+vi.mock("@/lib/nurture/weeklyPhotoReview", async (original) => ({
+  ...await original<typeof import("@/lib/nurture/weeklyPhotoReview")>(),
+  detectText: async () => [],
+}));
 vi.mock("server-only", () => ({}));
 const mock = vi.hoisted(() => ({
   load: vi.fn(),

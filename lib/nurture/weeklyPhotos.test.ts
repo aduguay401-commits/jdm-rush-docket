@@ -3,6 +3,10 @@ import { readFileSync } from "node:fs";
 import { afterEach, expect, it, vi } from "vitest";
 import { illustratedMatches, registerGalleryPhoto } from "./weeklyPhotos";
 import type { Match } from "./weeklyTypes";
+vi.mock("@/lib/nurture/weeklyPhotoReview", async (original) => ({
+  ...await original<typeof import("@/lib/nurture/weeklyPhotoReview")>(),
+  detectText: async () => [],
+}));
 vi.mock("server-only", () => ({}));
 const fixture = readFileSync("public/pipeline/logo.png");
 const car = (ref: string): Match => ({
@@ -39,7 +43,7 @@ it("keeps private links out of snapshots, skips a broken image and backfills in 
   );
   expect(JSON.stringify(list)).not.toContain("asnet2.com");
   const decoded = await sharp(results[0].photo.content).raw().toBuffer();
-  expect(decoded.equals(await sharp(fixture).raw().toBuffer())).toBe(true);
+  expect(decoded.equals(await sharp(fixture).flatten({background:"#fff"}).raw().toBuffer())).toBe(true);
 });
 it("refuses an untrusted URL and never substitutes another car's image", async () => {
   const fetch = vi.fn();

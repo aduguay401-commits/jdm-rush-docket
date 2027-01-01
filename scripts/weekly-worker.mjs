@@ -71,6 +71,14 @@ async function main() {
   const { premiumDelivery } = await import("@/lib/premium/dispatch");
   const { trialAvailable } = await import("@/lib/nurture/activation");
   if (mode === "--check") {
+    if (process.env.WEEKLY_PHOTO_PYTHON) {
+      const { photoReviewReady } = await import("@/lib/nurture/weeklyPhotoReview");
+      if (!(await photoReviewReady())) throw Error("Photo review unavailable");
+      console.log("Photo screening self-test passed.");
+    } else {
+      console.log("Photo screening not configured. Delivery will be held.");
+      if (process.env.WEEKLY_WORKER_MODE === "external") process.exitCode = 1;
+    }
     console.log(
       "Weekly worker modules loaded. No database connection or delivery.",
     );
@@ -108,8 +116,8 @@ async function main() {
   }
   try {
     const response = await weeklyCron(undefined, "external");
-    const { sent, skipped, failed, unknown, inventoryHeld } = await response.json();
-    console.log(JSON.stringify({ sent, skipped, failed, unknown, inventoryHeld }));
+    const { sent, skipped, failed, unknown, inventoryHeld, photoReviewHeld } = await response.json();
+    console.log(JSON.stringify({ sent, skipped, failed, unknown, inventoryHeld, photoReviewHeld }));
     if (!response.ok || typeof sent !== "number") process.exitCode = 1;
   } finally {
     closeSync(fd);
@@ -117,7 +125,7 @@ async function main() {
 }
 main().catch(() => {
   console.error(
-    "Weekly worker unavailable. Check worker mode, release configuration and database health.",
+    "Weekly worker unavailable. Check worker mode, photo screening, release configuration and database health.",
   );
   process.exitCode = 1;
 });

@@ -1,9 +1,6 @@
 import { createServerClient } from "@/lib/supabase/server";
 import { premiumCustomer } from "@/lib/premium/customer";
-import {
-  downloadWeeklyPhoto,
-  registerGalleryPhoto,
-} from "@/lib/nurture/weeklyPhotos";
+import { reviewedGalleryPhoto } from "@/lib/nurture/weeklyPhotos";
 import type { Snapshot } from "@/lib/nurture/weeklyTypes";
 export const dynamic = "force-dynamic";
 export async function GET(
@@ -25,13 +22,12 @@ export async function GET(
   if (!data?.gallery) return missing();
   const listing: Snapshot = data.snapshot;
   try {
-    registerGalleryPhoto(listing, data.gallery);
-    const image = await downloadWeeklyPhoto(listing);
+    const image = await reviewedGalleryPhoto(listing, data.gallery);
     if (!image) return missing();
     return new Response(new Uint8Array(image.content), {
       headers: {
         "Content-Type": image.contentType,
-        "Cache-Control": "private,max-age=900",
+        "Cache-Control": "private,no-store",
         "X-Content-Type-Options": "nosniff",
       },
     });

@@ -153,29 +153,30 @@ export async function matchBriefs(
   const final = await readPools(frozen, prior);
   const assigned = assignMatches(frozen, final.map(pool => pool.matches), favourites);
   const checkedAt = new Date().toISOString();
-  return Promise.all(
-    frozen.map(async (brief, i) => {
-      const images = await illustratedMatches(
-        assigned[i],
-        final[i].listings,
-        brief.tier === "premium" ? 5 : 3,
-      );
-      return {
-        brief,
-        items: images.map(({ match, photo, gallery }) => ({
-          gallery,
-          photo,
-          snapshot: {
-            ...match,
-            qualified: true as const,
-            vehicleId:
-              chassisId(match.chassis) ??
-              match.source + ":" + match.ref.trim().toLowerCase(),
-            checkedAt,
-            reference: "JRM-" + randomBytes(6).toString("hex").toUpperCase(),
-          },
-        })),
-      };
-    }),
-  );
+  // Keep at most one three-photo batch in memory across all searches.
+  const sections: Section[] = [];
+  for (const [i, brief] of frozen.entries()) {
+    const images = await illustratedMatches(
+      assigned[i],
+      final[i].listings,
+      brief.tier === "premium" ? 5 : 3,
+    );
+    sections.push({
+      brief,
+      items: images.map(({ match, photo, gallery }) => ({
+        gallery,
+        photo,
+        snapshot: {
+          ...match,
+          qualified: true as const,
+          vehicleId:
+            chassisId(match.chassis) ??
+            match.source + ":" + match.ref.trim().toLowerCase(),
+          checkedAt,
+          reference: "JRM-" + randomBytes(6).toString("hex").toUpperCase(),
+        },
+      })),
+    });
+  }
+  return sections;
 }

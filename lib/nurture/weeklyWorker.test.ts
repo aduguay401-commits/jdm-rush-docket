@@ -2,8 +2,9 @@ import { spawnSync } from "node:child_process";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { weeklyCron } from "./weekly";
 
-const mock = vi.hoisted(() => ({ db: vi.fn(), digest: vi.fn(), health: vi.fn(), rpc: vi.fn(), queue: vi.fn() }));
+const mock = vi.hoisted(() => ({ db: vi.fn(), digest: vi.fn(), health: vi.fn(), rpc: vi.fn(), queue: vi.fn(), ready: vi.fn() }));
 vi.mock("@/lib/inventory/japanStock", () => ({ weeklyStockHealth: mock.health }));
+vi.mock("./weeklyPhotoReview", () => ({ photoReviewReady: mock.ready }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/server", () => ({ createServerClient: mock.db }));
 vi.mock("./trial", () => ({ trialEnabled: () => true }));
@@ -20,6 +21,7 @@ vi.mock("@/lib/premium/dispatch", () => ({
 
 beforeEach(() => {
   vi.useFakeTimers();
+  mock.ready.mockResolvedValue(true);
   vi.stubEnv("WEEKLY_INVENTORY_MODE", "catalog");
   vi.stubEnv("WEEKLY_WORKER_MODE", "external");
   vi.stubEnv("WEEKLY_WORKER_RUN_ENABLED", "true");
@@ -81,15 +83,18 @@ it("allows slow accounts to finish past 300s and defers the next account after t
   expect(mock.digest).toHaveBeenCalledTimes(2);
 });
 it("loads the private server runtime offline and rejects accidental execution", () => {
-  const cli = (args: string[]) =>
+  const cli = (args: string[], env = {}) =>
     spawnSync(process.execPath, ["scripts/weekly-worker.mjs", ...args], {
-      env: { NODE_ENV: "test" },
+      env: { NODE_ENV: "test", ...env },
       encoding: "utf8",
       timeout: 5000,
     });
   const check = cli([]);
   expect(check.status, check.stderr).toBe(0);
   expect(check.stdout).toContain("No database connection");
+  const missing = cli(["--check"], { WEEKLY_WORKER_MODE: "external" });
+  expect(missing.status).toBe(1);
+  expect(missing.stdout).toContain("Delivery will be held");
   expect(cli(["--run"]).status).toBe(1);
   expect(cli(["--status", "--run"]).status).toBe(1);
 });
@@ -150,3 +155,14 @@ it.each(["asnet","automatic","combined","beforward"])(
     expect(mock.health).not.toHaveBeenCalled();
   },
 );
+
+it.each([true,false])("holds accounts before leasing when photo checks fail, free due = %s", async free => {
+  if (free) mock.queue.mockResolvedValue({data:[{search_id:"due", delivered:0}]});
+  vi.stubEnv("WEEKLY_INVENTORY_MODE","asnet");
+  mock.ready.mockResolvedValue(false);
+  const response = await weeklyCron(undefined,"external");
+  expect(response.status).toBe(503);
+  expect(await response.json()).toMatchObject({photoReviewHeld:true,sent:0});
+  expect(mock.rpc).not.toHaveBeenCalled();
+  expect(mock.digest).not.toHaveBeenCalled();
+});

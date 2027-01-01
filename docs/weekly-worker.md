@@ -1,10 +1,14 @@
 # Weekly Matches private worker
 
-Use this option when combined searches need more than the Vercel function limit. The script imports the same Docket scheduler in a dedicated Node process. It has no public route, listener, automatic schedule or embedded credentials. The repository defaults to Vercel.
+The January 1 photo screening build requires a private external worker for delivery. The script imports the same Docket scheduler in a dedicated Node process. It has no public route, listener, automatic schedule or embedded credentials. The repository defaults to Vercel with delivery disabled. The local launch check now requires external mode.
 
 ## Offline check
 
 Use Linux with Node 22.15 or later, util-linux flock and a private working copy of the same release as Docket. Install with npm ci --include=dev since the worker loads TypeScript in memory. Use the deployment type-check gate before running a new revision.
+
+Install scripts/weekly-photo-requirements.txt in a dedicated Python 3.11 virtual environment on the worker host. Set WEEKLY_PHOTO_PYTHON to its absolute Python executable on that host only. Keep a usable font installed for the synthetic text fixture. Run from the project root. The bundled CPU detector reads normalized pixels from stdin and returns rectangles only. It needs no web service, supplier account, cloud inference or customer access.
+
+With WEEKLY_WORKER_MODE=external set, run `node scripts/weekly-worker.mjs --check` and require both exit zero and the photo screening self-test success line. The check runs offline. An unconfigured default module check alone cannot clear this gate. For a due queue, a failed self-test holds processing before a lease and reports photoReviewHeld. A failure while screening individual photos can still cost an attempt. Review repeated holds before requeueing.
 
 - `node scripts/weekly-worker.mjs` loads the server modules without connecting to Supabase or contacting providers.
 - `node scripts/weekly-worker.mjs --status` is an optional read-only count of due rows. It needs the Supabase URL and service role from the host's protected environment. It does not lease, search, send or settle. Counts include rows still subject to retry, permission and eligibility checks.
@@ -19,4 +23,4 @@ Use Linux with Node 22.15 or later, util-linux flock and a private working copy 
 
 ## Rollback
 
-Stop scheduling new passes, drain the active process and reconcile uncertain deliveries. Remove WEEKLY_WORKER_RUN_ENABLED from the worker. Only after the worker is stopped, restore WEEKLY_WORKER_MODE=vercel on Docket if its timeout can accommodate the configured workload. Otherwise leave delivery off. Keep the billing close schedule, receipt webhooks and suppression routes independent.
+Stop scheduling new passes, drain the active process and reconcile uncertain deliveries. Remove WEEKLY_WORKER_RUN_ENABLED from the worker. Leave delivery off until the external worker and photo review are healthy. The Vercel runtime lacks the local detector. Keep the billing close schedule, receipt webhooks and suppression routes independent.

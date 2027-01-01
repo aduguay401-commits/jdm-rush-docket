@@ -13,7 +13,7 @@ const fixture = {
   SMTP_PASS:"private-smtp", CRON_SECRET:"private-cron", DOCKET_BRIDGE_TOKEN:"private-bridge".repeat(3),
   WEEKLY_ASNET_KEY:"private-key".repeat(4), WEEKLY_READY_SECRET:"private-ready".repeat(4),
   NEXT_PUBLIC_APP_URL:"https://docket.example.test", WEEKLY_ASNET_URL:"https://relay.example.test/weekly",
-  WEEKLY_INVENTORY_MODE:"catalog",
+  WEEKLY_INVENTORY_MODE:"catalog", WEEKLY_WORKER_MODE:"external",
   WEEKLY_STOCK_URL:"https://stock.example.test/weekly/inventory.json",
   WEEKLY_PHOTO_ORIGINS:"https://stock.example.test",
   NEXT_PUBLIC_SUPABASE_URL:"https://db.example.test", SUPABASE_SERVICE_ROLE_KEY:"private-role",
@@ -32,7 +32,7 @@ for (const [name,value] of Object.entries({
   HANDOVER_MARCUS_EMAIL_ENABLED:"true", HANDOVER_EMAIL_ENABLED:"false",
   DOCKET_BRIDGE_TOKEN:"", WEEKLY_DELIVERY_ENABLED:"false", CRON_SECRET:"",
   PIPELINE_QUALIFICATION_MODE:"observe", WEEKLY_ASNET_URL:"http://private-invalid.example.test",
-  WEEKLY_STOCK_URL:"", VERCEL_ENV:"preview",
+  WEEKLY_STOCK_URL:"", VERCEL_ENV:"preview", WEEKLY_WORKER_MODE:"vercel",
 })) {
   test("blocks release with unsafe " + name,()=>{
     const result = check({[name]:value});

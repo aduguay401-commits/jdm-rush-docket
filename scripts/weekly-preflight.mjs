@@ -4,6 +4,7 @@ import { deliveryIssues } from "../lib/nurture/deliveryConfig.mjs";
 
 const env = process.env;
 const issues = deliveryIssues(env);
+if (env.WEEKLY_WORKER_MODE !== "external") issues.push("WEEKLY_WORKER_MODE");
 for (const name of ["DOCKET_PIPELINE_ENABLED","PIPELINE_COMMS_ENABLED",
   "WEEKLY_MATCHES_ENABLED","WEEKLY_TRIALS_ENABLED","WEEKLY_DELIVERY_ENABLED","HANDOVER_EMAIL_ENABLED"]) {
   if (env[name] !== "true") issues.push(name);

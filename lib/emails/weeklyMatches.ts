@@ -144,6 +144,9 @@ export function renderJapanMatches(input: RenderJapanMatchesInput): JapanMatches
   if (!unsubscribeUrl) throw new Error("Japan matches email requires a valid unsubscribe URL");
 
   const cards = matches.map(toCard);
+  // Live trials may only use screened inline attachments. A missing CID
+  // cannot fall back to an unscreened remote image.
+  if (trial && !input.photoIds) for (const card of cards) card.photoUrl = null;
   if (input.photoIds) {
     if (input.photoIds.length !== cards.length || new Set(input.photoIds).size !== cards.length)
       throw new Error("Each vehicle requires a separate photo");

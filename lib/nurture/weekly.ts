@@ -14,6 +14,7 @@ import { nextFriday, trialEnabled } from "./trial";
 import { trialAvailable } from "./activation";
 import { readyUrl } from "./ready";
 import { rank } from "./rank";
+import { photoReviewReady } from "./weeklyPhotoReview";
 import { illustratedMatches } from "./weeklyPhotos";
 import { inventory } from "./weeklyInventory";
 import type { Match, Search } from "./weeklyTypes";
@@ -264,6 +265,12 @@ export async function weeklyCron(
   if (stock && stock.state !== "fresh") {
     return Response.json({ ...counts, skipped: data.length, inventoryHeld: true });
   }
+  let screened = false;
+  const blocked = () => Response.json({ ...counts, photoReviewHeld: true }, { status: 503 });
+  if (data?.length) {
+    screened = await photoReviewReady();
+    if (!screened) return blocked();
+  }
   // The deadline controls starting another account. Always let a claimed digest
   // finish both serial inventory passes, even when they take more than 300 s.
   const deadline = Date.now() + (runner === "external" ? 15 * 60_000 : 75_000);
@@ -291,6 +298,10 @@ export async function weeklyCron(
     try {
       for await (const group of premium.readyGroups(db, now, deadline)) {
         if (Date.now() >= deadline) break;
+        if (!screened) {
+          screened = await photoReviewReady();
+          if (!screened) return blocked();
+        }
         counts[await premium.runDigest(db, group)]++;
       }
     } catch {

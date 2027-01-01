@@ -1,6 +1,7 @@
 import "server-only";
 import { normalizeJapanStockInventoryRow, type JapanStockInventoryRow } from "@/lib/inventory/japanStock";
 import { mentionsSource } from "@/lib/pipeline/sourcePrivacy";
+import { stockPhotoRef } from "./weeklyPhotos";
 import { matchesModel } from "./rank";
 import type { Search } from "./weeklyTypes";
 
@@ -37,10 +38,11 @@ export async function targetedStock(search: Search, yearMax: number, refresh: bo
   const seen = new Set<string>();
   const rows: JapanStockInventoryRow[] = [];
   for (const item of data.results) {
-    const photo = typeof item?.photo === "string" && item.photo.match(
-      /^https:\/\/image-cdn\.beforward\.jp\/large\/\d+\/\d+\/([a-z0-9]+)_[a-z0-9]+\.jpe?g$/i,
-    );
-    if (!photo || photo[1].toUpperCase() !== item.ref || seen.has(item.ref) ||
+    const extra = item?.alternates ?? [];
+    if (!item?.ref || stockPhotoRef(item.photo) !== item.ref || seen.has(item.ref) ||
+        !Array.isArray(extra) || extra.length > 2 ||
+        extra.some(url => stockPhotoRef(url) !== item.ref) ||
+        new Set([item.photo, ...extra]).size !== extra.length + 1 ||
         typeof item.make !== "string" || typeof item.model !== "string" || !matchesModel(query, item) ||
         !Number.isSafeInteger(item.year) || item.year < 1900 || item.year >= yearMax ||
         !Number.isSafeInteger(item.jpy_fob_price) || item.jpy_fob_price <= 0 ||
@@ -51,7 +53,7 @@ export async function targetedStock(search: Search, yearMax: number, refresh: bo
     seen.add(item.ref);
     const row = normalizeJapanStockInventoryRow({
       ref: item.ref, make: item.make, model: item.model, year: item.year,
-      url: "private", images: [item.photo], duty_type: item.duty_type,
+      url: "private", images: [item.photo, ...extra], duty_type: item.duty_type,
       jpy_fob_price: item.jpy_fob_price, mileage_km: item.mileage_km,
       transmission: item.transmission, drivetrain: item.drivetrain,
       ext_color: item.ext_color, auction_grade: item.auction_grade,
