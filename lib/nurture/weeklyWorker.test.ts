@@ -2,7 +2,8 @@ import { spawnSync } from "node:child_process";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { weeklyCron } from "./weekly";
 
-const mock = vi.hoisted(() => ({ db: vi.fn(), digest: vi.fn() }));
+const mock = vi.hoisted(() => ({ db: vi.fn(), digest: vi.fn(), health: vi.fn(), rpc: vi.fn(), queue: vi.fn() }));
+vi.mock("@/lib/inventory/japanStock", () => ({ weeklyStockHealth: mock.health }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/server", () => ({ createServerClient: mock.db }));
 vi.mock("./trial", () => ({ trialEnabled: () => true }));
@@ -28,7 +29,9 @@ beforeEach(() => {
   vi.stubGlobal("fetch", () => {
     throw Error("Network forbidden");
   });
+  mock.queue.mockResolvedValue({ data: [] });
   const chain = {
+    rpc: mock.rpc,
     from: () => chain,
     select: () => chain,
     eq: () => chain,
@@ -37,7 +40,7 @@ beforeEach(() => {
     or: () => chain,
     order: () => chain,
     limit: () => chain,
-    returns: async () => ({ data: [] }),
+    returns: mock.queue,
   };
   mock.db.mockReturnValue(chain);
 });
@@ -98,4 +101,39 @@ it("disables scheduled processing during a single-address pilot", async () => {
   vi.stubEnv("WEEKLY_PILOT_TOKEN", "a".repeat(64));
   expect(await (await weeklyCron(undefined, "external")).json()).toEqual({ disabled: true });
   expect(mock.db).not.toHaveBeenCalled();
+});
+
+it.each(["stale", "unavailable", "unconfigured"])(
+  "holds the due queue before any lease or digest when stock is %s", async (state) => {
+    mock.queue.mockResolvedValue({ data: [{ search_id: "due", delivered: 1 }] });
+    mock.health.mockResolvedValue({ state });
+    expect(await (await weeklyCron(undefined, "external")).json()).toMatchObject({
+      inventoryHeld: true, sent: 0, skipped: 1, failed: 0,
+    });
+    expect(mock.health).toHaveBeenCalledOnce();
+    expect(mock.rpc).not.toHaveBeenCalled();
+    expect(mock.digest).not.toHaveBeenCalled();
+  },
+);
+
+it("does not check the feed for an empty free queue", async () => {
+  vi.stubEnv("PREMIUM_ENABLED", "false");
+  expect((await weeklyCron(undefined, "external")).status).toBe(200);
+  expect(mock.health).not.toHaveBeenCalled();
+});
+
+it("resumes on recovery and stops starting trials when inventory expires mid-batch", async () => {
+  vi.stubEnv("PREMIUM_ENABLED", "false");
+  mock.queue.mockResolvedValue({ data: [
+    { search_id: "first", delivered: 1 }, { search_id: "second", delivered: 1 },
+  ] });
+  mock.health.mockResolvedValue({ state: "fresh", expiresAt: Date.now() + 1000 });
+  mock.rpc.mockImplementation(async () => {
+    vi.advanceTimersByTime(2000);
+    return { data: null };
+  });
+  expect(await (await weeklyCron(undefined, "external")).json()).toMatchObject({
+    inventoryHeld: true, sent: 0, skipped: 1,
+  });
+  expect(mock.rpc).toHaveBeenCalledExactlyOnceWith("lease_free_trial", { p_search: "first" });
 });

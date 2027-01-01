@@ -108,8 +108,8 @@ async function main() {
   }
   try {
     const response = await weeklyCron(undefined, "external");
-    const { sent, skipped, failed, unknown } = await response.json();
-    console.log(JSON.stringify({ sent, skipped, failed, unknown }));
+    const { sent, skipped, failed, unknown, inventoryHeld } = await response.json();
+    console.log(JSON.stringify({ sent, skipped, failed, unknown, inventoryHeld }));
     if (!response.ok || typeof sent !== "number") process.exitCode = 1;
   } finally {
     closeSync(fd);

@@ -5,6 +5,7 @@ import { matches } from "@/lib/pipeline/logic";
 import { ago } from "@/lib/pipeline/time";
 import { STAGES } from "@/lib/pipeline/types";
 import type { Order } from "@/lib/pipeline/types";
+import WeeklyStock from "./WeeklyStock";
 import { Icon } from "./Icons";
 import {
   RoutingTags,
@@ -143,6 +144,7 @@ function Row({
 }
 
 export default function Nurturing({
+  showStock,
   orders,
   customers,
   query,
@@ -150,6 +152,7 @@ export default function Nurturing({
   live,
   onOpen,
 }: {
+  showStock: boolean;
   orders: Order[];
   customers: Customer[];
   query: string;
@@ -203,6 +206,7 @@ export default function Nurturing({
           record is still on the Sales Pipeline board, and nothing is moved.
         </p>
       )}
+      {showStock && <WeeklyStock orders={orders} now={now} />}
       <div className="nbar">
         <div className="filters" role="group" aria-label="Nurturing filters">
           {filterButton("all", "All")}

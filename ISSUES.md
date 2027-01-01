@@ -1,5 +1,9 @@
 # Issues
 
+## 2026-12-31 — First-search timing between weekly exports
+
+A single Wednesday 6 p.m. observation expires Saturday at 6 p.m. Winnipeg time. After expiry a first search may wait several days. The local guard preserves attempts while held. Before promising an immediate first search all week, decide whether to accept the delay or authorize additional refreshes. No extra runs scheduled. Verify the unattended run and warnings separately before customer activation. See [inventory readiness](docs/weekly-freshness.md).
+
 ## 2026-12-31 — Verify direct replies to revised multi-vehicle subjects
 
 Open, unconfirmed. Compare lib/emails/weeklyMatches.ts at b29ec2b with the Rush relay at 871a68e and its actual deployed revision. If a provider replaces the parent ID and a plain reply lacks a reference, the older subject fallback may miss it. Test positive and unrelated replies offline and preserve recipient checks. Enquire drafts retain explicit references. See [the handoff](docs/weekly-handoff-2026-12-31.md).

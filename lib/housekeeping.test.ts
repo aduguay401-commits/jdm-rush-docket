@@ -3,6 +3,7 @@ import { alertPlan, housekeeping, measure } from "./housekeeping";
 import { mailboxBytes, notifyAdam } from "./housekeepingMail";
 
 const mock = vi.hoisted(() => ({
+  stock: vi.fn(),
   open: vi.fn(),
   close: vi.fn(),
   fetch: vi.fn(),
@@ -13,6 +14,7 @@ const mock = vi.hoisted(() => ({
   rows: [] as Record<string, unknown>[],
 }));
 vi.mock("server-only", () => ({}));
+vi.mock("./inventory/japanStock", () => ({ weeklyStockHealth: mock.stock }));
 vi.mock("./email", () => ({ sendEmail: mock.send }));
 vi.mock("imapflow", () => ({
   ImapFlow: class {
@@ -76,6 +78,7 @@ beforeEach(() => {
     vi.spyOn(console, method).mockImplementation(() => {});
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
@@ -155,4 +158,32 @@ it("records healthy runs without mail and never sends from development", async (
   vi.stubEnv("DEV_MODE", "true");
   expect(await notifyAdam(["missed"])).toBe(false);
   expect(mock.send).not.toHaveBeenCalled();
+});
+
+it("keeps stock monitoring optional and out of preview", async () => {
+  await measure(db, null, true);
+  vi.stubEnv("WEEKLY_STOCK_MONITOR_ENABLED", "true");
+  vi.stubEnv("VERCEL_ENV", "preview");
+  await measure(db, null, true);
+  expect(mock.stock).not.toHaveBeenCalled();
+});
+
+it("notifies Adam once on expiry and escalates separately before Friday delivery", async () => {
+  vi.stubEnv("WEEKLY_STOCK_MONITOR_ENABLED", "true");
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2027-01-07T08:30:00Z"));
+  mock.stock.mockResolvedValue({ state: "stale" });
+  expect((await housekeeping(request)).status).toBe(200);
+  expect(mock.send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    to: "adam@jdmrushimports.ca", text: expect.stringContaining("inventory is stale"),
+  }));
+  mock.rows = [{ day: "2027-01-07", issues: ["weeklyStock"], notified: ["weeklyStock"], finished_at: "done" }];
+  expect(alertPlan(["weeklyStock"], { ...yesterday, notified: ["weeklyStock"] }).pending).toEqual([]);
+  vi.setSystemTime(new Date("2027-01-08T08:30:00Z"));
+  mock.stock.mockResolvedValue({ state: "fresh", expiresAt: Date.parse("2027-01-08T12:00:00Z") });
+  expect((await housekeeping(request)).status).toBe(200);
+  expect(mock.send).toHaveBeenCalledTimes(2);
+  expect(mock.send.mock.calls[1][0].text).toContain("delivery is at risk");
+  mock.stock.mockResolvedValue({ state: "fresh", expiresAt: Date.parse("2027-01-09T00:00:00Z") });
+  expect((await measure(db, null, true)).warnings).toEqual([]);
 });

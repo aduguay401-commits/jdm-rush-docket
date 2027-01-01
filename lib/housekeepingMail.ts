@@ -53,6 +53,8 @@ export async function mailboxBytes() {
 }
 
 const notices = {
+  weeklyStock: "Weekly Matches inventory is stale or unavailable. Check the last verified export in Lead Nurturing. Expired inventory holds delivery.",
+  weeklyRefresh: "Friday’s Weekly Matches delivery is at risk. Check the Wednesday refresh and verify the weekly inventory before sending.",
   databaseBytes: "Database storage reached its warning threshold.",
   objectBytes: "File storage reached its warning threshold.",
   gmailBytes: "Estimated support mailbox size reached its warning threshold.",

@@ -415,6 +415,7 @@ export default function Board({
       <main>
         {view === "nurturing" && (
           <Nurturing
+            showStock={!!staff && role === "Adam"}
             orders={orders}
             customers={customers}
             query={query}

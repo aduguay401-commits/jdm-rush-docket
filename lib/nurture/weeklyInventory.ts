@@ -2,6 +2,7 @@ import "server-only";
 
 import {
   fetchJapanStockInventory,
+  WEEKLY_STOCK_AGE,
   type JapanStockInventoryRow,
 } from "@/lib/inventory/japanStock";
 import {
@@ -148,7 +149,7 @@ async function fetchJapanStockListings(
   fxDate: string,
   strict: boolean,
 ): Promise<Listing[]> {
-  const rows = await fetchJapanStockInventory(strict, 72 * 3600000);
+  const rows = await fetchJapanStockInventory(strict, WEEKLY_STOCK_AGE);
   return rows
     .filter((row) => row.jpy_fob_price > 0 && matchesSearch(row, search))
     .map((row) => {

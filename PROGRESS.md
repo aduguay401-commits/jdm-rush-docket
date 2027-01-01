@@ -1,5 +1,15 @@
 # Progress
 
+## 2026-12-31 — Weekly inventory safeguards and Adam dashboard
+
+Built and verified locally on feature/weekly-freshness with companion inventory commit 37b99a4. No deployment, fresh crawl, customer send, worker activation, timer installation or production data change. See [inventory readiness](docs/weekly-freshness.md).
+
+- lib/inventory/japanStock.ts, lib/nurture/weeklyInventory.ts and lib/nurture/deliveryConfig.mjs validate dedicated exports and share the 72-hour cutoff. lib/nurture/weekly.ts and scripts/weekly-worker.mjs hold due trials before leasing and report the hold.
+- app/api/agent/pipeline/weekly/stock/route.ts returns aggregate status to Adam only. components/pipeline/Board.tsx, Nurturing.tsx, WeeklyStock.tsx and pipeline.css show expiry, queue timing and delivery status in Lead Nurturing.
+- lib/housekeeping.ts, lib/housekeepingMail.ts and .env.example add opt-in nightly warnings and a separate Friday coverage check. No customer messages or new database tables.
+- lib/inventory/weeklyStock.test.ts, lib/nurture/weeklyWorker.test.ts, lib/housekeeping.test.ts and scripts/staff-pipeline.mjs cover validation, queue holds, recovery, warnings, privacy and layout. Passed 734 tests, 10 preflight checks, isolated SQL, lint with six existing warnings, type check, build and loopback Chromium at 390 and 1280 pixels.
+- ISSUES.md records the first-search timing gap. Exact queue times use UTC with a countdown because some clients disagree with database Winnipeg time.
+
 ## 2026-12-31 — Weekly Matches published and handoff recorded
 
 Adam approved the corrected personal Gmail preview. Docket main advanced from 0c81aa0 to b29ec2b. Vercel deployment dpl_AWUnJ6ifA86eNMvquSgJpmYjNq49 went Ready and received the production alias. Release verification passed 724 tests, lint with six existing warnings, type checking and the production build. Direct HTTP checks encountered a Vercel checkpoint. Authenticated deployment checks verified the font and CORS, staff login and redirect, and safe confirmation-page requests. Premium remained gated. No campaign or billing setting changed.

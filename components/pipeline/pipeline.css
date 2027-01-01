@@ -425,3 +425,10 @@ body:has(.pipeline){background:#000;touch-action:auto}
 .pipeline #composer textarea:disabled{opacity:.65;cursor:not-allowed;min-height:42px;height:44px}
 
 @media(max-width:520px){.pipeline #sender .senderAddress{display:block;overflow-wrap:anywhere}.pipeline #composer #sender:has(.senderAddress){flex-basis:100%;text-align:left}.pipeline #composer #channel{max-width:60%}}
+
+.pipeline .weekly-stock{display:flex;flex-wrap:wrap;gap:12px 28px;background:var(--surface);border:1px solid var(--line2);padding:14px 16px;margin-bottom:16px;font-size:14px}
+.pipeline .weekly-stock>div{display:grid;align-content:start;gap:3px;flex:1 1 180px}
+.pipeline .weekly-stock>div:first-child{flex-grow:2}
+.pipeline .weekly-stock span{font-size:13px;color:var(--mut)}
+.pipeline .weekly-stock strong,.pipeline .weekly-stock .renew{color:var(--warn)}
+.pipeline .weekly-stock .fresh{color:var(--ok)}

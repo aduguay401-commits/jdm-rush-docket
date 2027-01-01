@@ -1,3 +1,4 @@
+import { weeklyStockHealth } from "@/lib/inventory/japanStock";
 import { isPilot, pilotAddress } from "./pilot";
 import "server-only";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -248,11 +249,19 @@ export async function weeklyCron(
       { error: "Search queue unavailable." },
       { status: 503 },
     );
+  // A known feed outage must not burn the three lease attempts or force a
+  // trial into manual review. Both supplier passes still recheck freshness.
+  const stock = data?.length ? await weeklyStockHealth() : null;
+  if (stock && stock.state !== "fresh") {
+    return Response.json({ ...counts, skipped: data.length, inventoryHeld: true });
+  }
   // The deadline controls starting another account. Always let a claimed digest
   // finish both serial inventory passes, even when they take more than 300 s.
   const deadline = Date.now() + (runner === "external" ? 15 * 60_000 : 75_000);
   for (const sub of data ?? []) {
     if (Date.now() >= deadline) break;
+    if (stock?.state === "fresh" && Date.now() > stock.expiresAt)
+      return Response.json({ ...counts, inventoryHeld: true });
     try {
       if (premium && combined && sub.customer_id) {
         const rows = await premium.due(db, now, sub.email);

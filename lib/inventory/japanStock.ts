@@ -109,12 +109,23 @@ export function normalizeJapanStockInventoryRow(
   };
 }
 
-export async function fetchJapanStockInventory(strict = false, maxAgeMs?: number): Promise<JapanStockInventory> {
-  const url = maxAgeMs === undefined ? JAPAN_STOCK_INVENTORY_URL :
+export const WEEKLY_STOCK_AGE = 72 * 3600000;
+
+async function readStock(strict: boolean, weekly: boolean) {
+  const url = !weekly ? JAPAN_STOCK_INVENTORY_URL :
     process.env.WEEKLY_STOCK_URL || JAPAN_STOCK_INVENTORY_URL;
+  const dedicated = weekly && !!process.env.WEEKLY_STOCK_URL;
+  if (dedicated) {
+    const source = new URL(url);
+    const fixture = process.env.DEV_MODE === "true" && source.hostname === "127.0.0.1";
+    if ((!fixture && source.protocol !== "https:") || source.username || source.password ||
+        source.search || source.hash || source.pathname !== "/weekly/inventory.json" ||
+        url === JAPAN_STOCK_INVENTORY_URL)
+      throw new Error("Invalid weekly stock configuration");
+  }
   const res = await fetch(url, {
     cache: "no-store",
-    ...(strict ? { signal: AbortSignal.timeout(30000) } : {}),
+    ...(strict ? { signal: AbortSignal.timeout(30000), redirect: "error" as const } : {}),
   });
 
   if (!res.ok || (strict && res.status === 206)) {
@@ -123,29 +134,35 @@ export async function fetchJapanStockInventory(strict = false, maxAgeMs?: number
     );
   }
 
-  if (maxAgeMs !== undefined) {
-    const modified = Date.parse(res.headers.get("last-modified") ?? "");
-    const age = Date.now() - modified;
-    if (!Number.isFinite(age) || age < 0 || age > maxAgeMs)
-      throw new Error("Japan Stock freshness unverified");
-  }
   const data: unknown = await res.json();
   if (!Array.isArray(data)) {
     throw new Error("Japan Stock inventory is not an array");
   }
 
   // Republishing an old or merged catalog must never renew its listings.
-  if (maxAgeMs !== undefined) {
+  let oldest = Infinity;
+  if (weekly) {
     const now = Date.now();
+    const modified = Date.parse(res.headers.get("last-modified") ?? "");
+    if (!Number.isFinite(modified) || modified > now)
+      throw new Error("Japan Stock freshness unverified");
+    oldest = modified;
     const seenRefs = new Set<string>();
-    if (process.env.WEEKLY_STOCK_URL && !data.length) throw new Error("Empty weekly stock feed");
+    // The publisher refuses to replace the last successful export below 500.
+    if (dedicated && data.length < 500) throw new Error("Partial weekly stock feed");
     for (const item of data) {
       const ref = isRecord(item) ? asString(item.ref)?.toUpperCase() : null;
       if (strict && (!ref || seenRefs.has(ref))) throw new Error("Unverified stock reference");
       if (ref) seenRefs.add(ref);
+      const photo = isRecord(item) && Array.isArray(item.images) ? item.images[0] : null;
+      if (dedicated && (!isRecord(item) || !Number.isInteger(item.year) ||
+          !Number.isInteger(item.jpy_fob_price) || Number(item.jpy_fob_price) <= 0 ||
+          !asString(isRecord(photo) ? photo.src : photo)))
+        throw new Error("Incomplete weekly stock row");
       const seen = isRecord(item) && typeof item.verified_at === "string" ? Date.parse(item.verified_at) : NaN;
-      if (!Number.isFinite(seen) || seen > now || now-seen > maxAgeMs)
+      if (!Number.isFinite(seen) || seen > now)
         throw new Error("Listing freshness unverified");
+      oldest = Math.min(oldest, seen);
     }
   }
   const rows = data
@@ -153,5 +170,29 @@ export async function fetchJapanStockInventory(strict = false, maxAgeMs?: number
     .map((row) => normalizeJapanStockInventoryRow(row))
     .filter((row): row is JapanStockInventoryRow => row != null);
   if (strict && rows.length !== data.length) throw new Error("Incomplete Japan Stock inventory");
+  return { rows, oldest };
+}
+
+export async function fetchJapanStockInventory(strict = false, maxAgeMs?: number): Promise<JapanStockInventory> {
+  const { rows, oldest } = await readStock(strict, maxAgeMs !== undefined);
+  if (maxAgeMs !== undefined && Date.now() - oldest > maxAgeMs)
+    throw new Error("Listing freshness unverified");
   return rows;
+}
+
+export type StockHealth =
+  | { state: "fresh" | "stale"; count: number; verifiedAt: number; expiresAt: number }
+  | { state: "unavailable" | "unconfigured" };
+
+// Only return aggregate information. Never expose the feed URL or listing data.
+export async function weeklyStockHealth(): Promise<StockHealth> {
+  if (!process.env.WEEKLY_STOCK_URL) return { state: "unconfigured" };
+  try {
+    const { rows, oldest } = await readStock(true, true);
+    const expiresAt = oldest + WEEKLY_STOCK_AGE;
+    return { state: Date.now() > expiresAt ? "stale" : "fresh",
+      count: rows.length, verifiedAt: oldest, expiresAt };
+  } catch {
+    return { state: "unavailable" };
+  }
 }

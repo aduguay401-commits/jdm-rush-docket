@@ -1,4 +1,5 @@
 import "server-only";
+import { weeklyStockHealth } from "./inventory/japanStock";
 import { createServerClient } from "@/lib/supabase/server";
 import { mailboxBytes, notifyAdam, type Warning } from "./housekeepingMail";
 
@@ -77,6 +78,22 @@ export async function measure(
     } catch {
       warnings.push("mailbox");
     }
+  }
+  if (process.env.WEEKLY_STOCK_MONITOR_ENABLED === "true" &&
+      (!process.env.VERCEL_ENV || process.env.VERCEL_ENV === "production")) {
+    const stock = await weeklyStockHealth();
+    // The Friday check runs several hours before the morning queue. Escalate
+    // separately even if an earlier stale-stock warning was already delivered.
+    const now = new Date();
+    const local = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Winnipeg", weekday: "short", hourCycle: "h23", hour: "2-digit",
+    }).formatToParts(now);
+    const friday = local.some((p) => p.type === "weekday" && p.value === "Fri");
+    const hour = Number(local.find((p) => p.type === "hour")?.value);
+    const horizon = now.setUTCMinutes(0, 0, 0) + (10 - hour) * 3600000;
+    if (friday && (stock.state !== "fresh" || stock.expiresAt < horizon))
+      warnings.push("weeklyRefresh");
+    else if (stock.state !== "fresh") warnings.push("weeklyStock");
   }
   let cleanup = null;
   if (automation && process.env.HOUSEKEEPING_CLEANUP_ENABLED === "true") {

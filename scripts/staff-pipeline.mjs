@@ -16,6 +16,9 @@ const trialsOnly = process.argv.includes("--trials-only");
 let trialsEnabled = false;
 let trialState = "active";
 const created = new Date().toISOString();
+const trialDue = new Date(Date.now() + 7 * 86400000);
+trialDue.setUTCDate(trialDue.getUTCDate() + (5 - trialDue.getUTCDay() + 7) % 7);
+trialDue.setUTCHours(14, 0, 0, 0);
 const people = { adam: "admin", marcus: "agent", buyer: "customer" };
 const events = [];
 const signatures = [];
@@ -41,6 +44,14 @@ const db = createServer(async (req, res) => {
       ...(range ? { "content-range": range } : {}),
     });
     res.end(JSON.stringify(data));
+  }
+  if (trialsEnabled && pathname === "/weekly/inventory.json") {
+    res.setHeader("last-modified", new Date(created).toUTCString());
+    return send(200, Array.from({ length: 500 }, (_, i) => ({
+      ref:"internal-only-" + i, url:"https://stock.example.test/", year:2001,
+      make:"Honda", model:"Fit", duty_type:"full-duty", jpy_fob_price:500000,
+      verified_at:created, images:["https://stock.example.test/photo.jpg"],
+    })));
   }
   if (pathname === "/auth/v1/user" && Object.hasOwn(people, user))
     return send(200, { id: user, role: "authenticated", aud: "authenticated" });
@@ -133,7 +144,7 @@ const db = createServer(async (req, res) => {
       !searchParams.has("id") || searchParams.get("id") === "eq." + row.id),
     "/rest/v1/nurture_email_sends": campaigns,
     "/rest/v1/weekly_trials": [{docket_id:id, delivered:1, state:trialState,
-      due_at:trialState === "active" ? "2027-01-08T15:00:00Z" : null, retry_at:null}],
+      due_at:trialState === "active" ? trialDue.toISOString() : null, retry_at:null}],
     "/rest/v1/lead_saved_searches": [{id:agentAlertId, active:trialState === "active"}],
     "/rest/v1/pipeline_unmatched": held,
     "/rest/v1/pipeline_pending": latest && latest.type !== "delivery" ?
@@ -172,6 +183,7 @@ const startServer = (comms) => spawn(process.execPath, ["node_modules/next/dist/
     PATH: process.env.PATH, NODE_ENV: "production", DEV_MODE: "true",
     NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:59979",
     NEXT_PUBLIC_SUPABASE_ANON_KEY: "preview-only", SUPABASE_SERVICE_ROLE_KEY: "fixture-only",
+    WEEKLY_STOCK_URL:"http://127.0.0.1:59979/weekly/inventory.json",
     WEEKLY_TRIALS_ENABLED:String(trialsEnabled),WEEKLY_MATCHES_ENABLED:String(comms),NEXT_PUBLIC_APP_URL:origin,
     PIPELINE_PUBLIC_ORIGIN: origin, PIPELINE_PURCHASES_ENABLED: String(comms),
     PIPELINE_AGREEMENT_VERSION: "universal-draft-1", PIPELINE_DEPOSIT_INSTRUCTIONS: "Fixture instructions",
@@ -883,7 +895,45 @@ try {
       await page.getByRole("navigation",{name:"Workspaces"}).getByRole("button",{name:/Nurturing/}).click();
       await page.getByText("Weekly 1/3", {exact:true}).waitFor();
       assert.match(await page.locator(".metrics").innerText(), /Active weekly trials across all leads\s*1/i);
+      const stock = page.locator(".weekly-stock");
+      const report = await page.request.get(origin + "/api/agent/pipeline/weekly/stock",
+        {headers:{"X-Pipeline-Role":"Adam"}});
+      if (user === "marcus") {
+        assert.equal(report.status(),403);
+        assert.equal(await stock.count(),0);
+      } else {
+        assert.equal(report.status(),200);
+        assert.match(report.headers()["cache-control"],/no-store/);
+        const json = await report.json();
+        assert.equal(json.stock.count,500);
+        assert.equal(json.delivery,false);
+        assert.doesNotMatch(JSON.stringify(json), /internal-only|example.test|inventory.json/);
+        await stock.getByText("Fresh", {exact:true}).waitFor();
+        assert.match(await stock.innerText(), /500 listings/i);
+        assert.match(await stock.innerText(), /Delivery off/i);
+        assert((await stock.innerText()).includes(trialDue.toISOString().slice(0,10) + " 14:00 UTC"));
+        await page.setViewportSize({width:390,height:900});
+        await capture(page,"stock-mobile");
+        await page.setViewportSize({width,height:900});
+      }
       await capture(page,"weekly-" + width);
+      if (user === "adam") {
+        // Simulate a later status check without enabling transport or changing the queue.
+        const stockData = (await report.json()).stock;
+        const override = async (state, expiresAt) => {
+          await page.route("**/api/agent/pipeline/weekly/stock", route => route.fulfill({
+            json:{delivery:true, stock:{...stockData, state, expiresAt, verifiedAt:expiresAt-72*3600000}},
+          }), { times: 1 });
+          await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+        };
+        await override("fresh",Date.now()+3600000);
+        await stock.getByText("Refresh needed before delivery").waitFor();
+        assert.match(await stock.innerText(), /In [0-9]+h/);
+        assert.match(await stock.innerText(), /Fridays at 9 a.m. Winnipeg time/);
+        await override("stale",Date.now()-3600000);
+        await stock.getByText("Expired", {exact:true}).waitFor();
+        await capture(page,"stock-expired");
+      }
       await page.locator("button.nrow").click();
       await page.getByText(/No new vehicles met the search criteria/).waitFor();
       await page.getByRole("button",{name:"View Matches"}).click();
