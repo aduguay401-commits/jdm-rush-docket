@@ -2,13 +2,13 @@
 
 ## 2027-01-01 — Visible source details in Weekly Matches photos
 
-Locally mitigated, launch still held. Three of eighteen angles passed in a small sample. Review additional vehicle types, non-text logos and lost matches before activation. A failed detector self-test blocks leases. An individual shortage can still consume a retry attempt. Require an authorized gallery check on the target hosts.
+Locally mitigated, launch still held. The original scanner also missed two dealer plates in a 36-photo Skyline sample. Version 2 added independent plate checks and footer detection. After visual review, 13 photos across 11 of 20 cars passed. Some small badges are masked and some fallback angles show the interior. This sample was used to tune the detector. Review additional vehicle types, non-text logos and lost matches before activation. A failed detector self-test blocks leases. An individual shortage can still consume a retry attempt. Require an authorized gallery check on the target hosts.
 
 Original finding. All four backup photos displayed supplier references and some Tokyo photos displayed seller branding. The common lib/nurture/weeklyPhotos.ts download path re-encodes pixels for free mail, paid mail and app/api/premium/photo/[id]/route.ts. A neutral filename cannot protect visible text. See [live checks](docs/weekly-live-check-2027-01-01.md). Keep customer sends off until all three paths can use a safe image or hold the listing.
 
 ## 2027-01-01 — Controlled backup validation before activation
 
-Partially verified January 1. The live Tokyo relay and scoped local collector passed the search and estimate checks. A loopback HTTPS replay passed for free and paid drafts. The private hosted backup route, full load and a wider photo privacy sample remain outstanding. Use the external worker for automatic delivery because two providers can exceed the serverless deadline after an outage. Keep the targeted service disabled until validated for rollout. See [source settings](docs/weekly-sources.md).
+Partially verified January 1. The live Tokyo relay and scoped local collector passed the search and estimate checks. Two live eight-car passes on the local HTTPS handler took 56 and 57 seconds. Offline outage replay produced three free and five Premium matches. The existing Rush proxy did not have a backup route and the path returned 404. Provisioning needs separate approval. Verify a hosted endpoint, capacity and a fresh visual sample before activation. Use the external worker for automatic delivery because two providers can exceed the serverless deadline after an outage. Keep the targeted service disabled until validated for rollout. See [source settings](docs/weekly-sources.md).
 
 ## 2026-12-31 — First-search timing between weekly exports
 

@@ -35,3 +35,20 @@ The follow-up used a single Tokyo Chaser page and two Chasers and two Supras fro
 A temporary loopback HTTPS server ran the actual targeted handler using captured Supra results with the supplier lookup replaced. Docket simulated a Tokyo 503 for each of two searches, ran a first request and forced recheck for each, and rendered one free and one Premium draft. The same third angle passed for both. The signed-in gallery image routine reproduced it byte for byte. Neither draft included a provider name, URL or stock reference. A recovered empty primary search made no backup calls. The authenticated gallery route was separately tested with synthetic ownership and a replaced file. There was no live login or provider send in this rehearsal.
 
 Before customer activation, check a wider range of visible plates, logos, signs and clean photos. Inspect the final attachments and authorized gallery on the intended hosts. Measure how often a verified search can furnish enough distinct usable photos, how long a full pass takes, and whether repeated holds are manageable. Verify the private hosted path and capacity separately. Keep customer delivery disabled in the meantime.
+
+## Expanded Nissan Skyline sample and private route check
+
+January 1, 2027. The first page of the existing Tokyo relay returned 50 rows in 36.18 seconds. We sampled the first twelve thumbnails at gallery resolution. On Superman, the private collector made two live passes over the bounded eight-car selection using a temporary HTTPS listener restricted to loopback. The first pass took 56.21 seconds. The forced recheck took 56.71 seconds. All eight rows were identical, including prices and photo locations. The backup alone took about 113 seconds for both passes. Each pass fit the 90-second client timeout in this sample. There was no catalog refresh.
+
+We inspected 36 photos for 20 cars. The first screening version accepted two Tokyo and eleven stock photos. Two accepted stock photos showed dealer plates. Another showed part of a dealer banner. Large masks also obscured wheels. These defects invalidate the original pass count as a privacy measure.
+
+| Source | Cars sampled | Photos checked | Revised photos accepted | Cars with an accepted angle |
+| --- | ---: | ---: | ---: | ---: |
+| Tokyo | 12 | 12 | 5 | 5 |
+| Targeted stock | 8 | 24 | 8 | 6 |
+
+The revised version used a separate plate detector, recognised taller banners at the lower edge and withheld ambiguous wheel regions. A bounded second masking pass can cover newly visible small labels. Review of all thirteen final images found no readable seller names or stock references. Some angles show interiors or details and some masks cover small vehicle badges. This is a tuning sample. Test additional unseen models and angles before customer use. The earlier 18 images were a different sample and do not support a direct percentage comparison.
+
+The local HTTPS outage rehearsal used the two captured Skyline responses and simulated primary failures. The free draft had three matches and the Premium draft had five. Every attachment matched a reviewed image. All five Premium gallery replays were byte-identical. A subsequent empty primary reply stopped fallback. Real transport, production capacity and a logged-in hosted gallery remain untested.
+
+**Hosted check remains blocked.** The Rush Caddy configuration has no targeted search route. An unauthenticated POST with an empty object to the expected path on the existing Rush domain returned 404. No separate configured backup address was found. A live hosted check requires a provisioned private endpoint and separate key. No production service was installed, activated or reconfigured.

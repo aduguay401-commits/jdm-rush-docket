@@ -2,7 +2,7 @@ import sharp from "sharp";
 import { afterEach, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/premium/photo/[id]/route";
 import { renderJapanMatches } from "@/lib/emails/weeklyMatches";
-import { detectText, validBoxes } from "./weeklyPhotoReview";
+import { detectRegions, validBoxes } from "./weeklyPhotoReview";
 import { illustratedMatches, registerGalleryPhoto } from "./weeklyPhotos";
 import type { Match } from "./weeklyTypes";
 
@@ -16,10 +16,10 @@ vi.mock("@/lib/premium/customer", () => ({
   premiumCustomer: async () => ({id: "owner", email: "test@example.test"}),
 }));
 vi.mock("./weeklyPhotoReview", async original => ({
-  ...await original<typeof import("./weeklyPhotoReview")>(), detectText: vi.fn(),
+  ...await original<typeof import("./weeklyPhotoReview")>(), detectRegions: vi.fn(),
 }));
 
-const scan = vi.mocked(detectText);
+const scan = vi.mocked(detectRegions);
 const car: Match = {
   ref: "CD123", source: "japan_stock", sources: [], year: 2000, make: "Toyota",
   model: "Chaser", available: true, eligible: true, destination: "Winnipeg",
@@ -104,4 +104,50 @@ it("never substitutes a remote photo for a missing trial attachment", () => {
     trial: {edition: 1, nextDate: "Friday", search: car, readyUrl: "https://example.test/ready"},
   });
   expect(JSON.stringify(message)).not.toContain("remote.example.test");
+});
+
+it("cuts a tall coloured footer before screening and replays the same crop", async () => {
+  const bytes = await sharp({ create: {
+    width: 640, height: 480, channels: 3, background: "#444444",
+  }}).composite([{ input: { create: {
+    width: 640, height: 72, channels: 3, background: "#ffbf00",
+  }}, left: 0, top: 408 }]).png().toBuffer();
+  vi.stubGlobal("fetch", async () => new Response(new Uint8Array(bytes)));
+  registerGalleryPhoto(car, first);
+  scan.mockResolvedValueOnce([]);
+  const [item] = await illustratedMatches([car], [car]);
+  expect(scan.mock.calls[0].slice(1, 3)).toEqual([640, 406]);
+  expect(await sharp(item.photo.content).metadata()).toMatchObject({ height: 406 });
+  db.maybeSingle.mockResolvedValue({data: {snapshot: car, gallery: item.gallery}});
+  expect(Buffer.from(await (await gallery()).arrayBuffer())).toEqual(item.photo.content);
+  const old = JSON.stringify({...JSON.parse(item.gallery!), version: 1});
+  db.maybeSingle.mockResolvedValue({data: {snapshot: car, gallery: old}});
+  expect((await gallery()).status).toBe(404);
+});
+
+it("permits one new small label, then needs clean final bytes and a reproducible gallery", async () => {
+  const bytes = await image();
+  vi.stubGlobal("fetch", async () => new Response(new Uint8Array(bytes)));
+  registerGalleryPhoto(car, first);
+  scan.mockResolvedValueOnce([[100,100,125,125]])
+    .mockResolvedValueOnce([[150,110,169,125]]).mockResolvedValueOnce([]);
+  const [item] = await illustratedMatches([car], [car]);
+  expect(scan.mock.calls[1][3]).toBe("rescan");
+  expect(scan.mock.calls[2][3]).toBe("rescan");
+  expect(scan.mock.calls[2][0]).toEqual(item.photo.content);
+  expect(JSON.parse(item.gallery!).boxes).toHaveLength(2);
+  db.maybeSingle.mockResolvedValue({data: {snapshot: car, gallery: item.gallery}});
+  expect(Buffer.from(await (await gallery()).arrayBuffer())).toEqual(item.photo.content);
+});
+
+it("holds additional lettering after the correction and never masks a broad new region", async () => {
+  const bytes = await image();
+  vi.stubGlobal("fetch", async () => new Response(new Uint8Array(bytes)));
+  registerGalleryPhoto(car, first);
+  scan.mockResolvedValueOnce([[100,100,125,125]])
+    .mockResolvedValueOnce([[150,110,169,125]]).mockResolvedValueOnce([[10,10,33,25]])
+    .mockResolvedValueOnce([[100,100,125,125]]).mockResolvedValueOnce([[200,110,265,155]]);
+  for (let i = 0; i < 2; i++)
+    await expect(illustratedMatches([car], [car])).rejects.toThrow("photos unavailable");
+  expect(scan).toHaveBeenCalledTimes(5);
 });

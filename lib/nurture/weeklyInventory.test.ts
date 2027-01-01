@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/nurture/weeklyPhotoReview", async (original) => ({
   ...await original<typeof import("@/lib/nurture/weeklyPhotoReview")>(),
-  detectText: async () => [],
+  detectRegions: async () => [],
 }));
 vi.mock("server-only", () => ({}));
 

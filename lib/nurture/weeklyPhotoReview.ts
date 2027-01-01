@@ -12,20 +12,32 @@ export function validBoxes(boxes: unknown, width: number, height: number): boxes
 }
 
 // Only the image crosses stdin. No source URL, API keys, customer or vehicle data.
-export async function detectText(content: Buffer, width: number, height: number): Promise<Box[]> {
+type Mode = "initial" | "rescan";
+
+async function inspect(content: Buffer, width: number, height: number, mode: Mode) {
   const python = process.env.WEEKLY_PHOTO_PYTHON;
-  if (!python || !isAbsolute(python)) throw Error("Photo screening unavailable");
+  const model = process.env.WEEKLY_PLATE_MODEL;
+  if (!python || !isAbsolute(python) || !model || !isAbsolute(model)) throw Error("Photo screening unavailable");
   const output = await new Promise<string>((resolve, reject) => {
-    const child = execFile(python, ["-I", "-B", join(process.cwd(), "scripts/weekly-photo-regions.py")],
-      { env: { NODE_ENV: process.env.NODE_ENV, OPENBLAS_NUM_THREADS: "1" }, timeout: 15000, maxBuffer: 8192 },
+    const child = execFile(python, ["-I", "-B", join(process.cwd(), "scripts/weekly-photo-regions.py"), mode],
+      { env: { NODE_ENV: process.env.NODE_ENV, OPENBLAS_NUM_THREADS: "1", WEEKLY_PLATE_MODEL: model }, timeout: 15000, maxBuffer: 8192 },
       (err, stdout) => err ? reject(Error("Photo screening unavailable")) : resolve(stdout));
     child.stdin?.on("error", () => reject(Error("Photo screening interrupted")));
     child.stdin?.end(content);
   });
   const result = JSON.parse(output);
-  if (result?.width !== width || result.height !== height || !validBoxes(result.boxes, width, height))
+  if (result?.mode !== mode || result.width !== width || result.height !== height ||
+      !validBoxes(result.text, width, height) || !validBoxes(result.plates, width, height) ||
+      result.text.length + result.plates.length > 64 || (mode === "rescan" && result.plates.length))
     throw Error("Invalid photo review");
-  return result.boxes;
+  return { text: result.text as Box[], plates: result.plates as Box[] };
+}
+
+// A covered plate still has the outline of a plate. Rescan the actual
+// encoded file for remaining text after covering the whole original plate.
+export async function detectRegions(content: Buffer, width: number, height: number, mode: Mode = "initial") {
+  const { text, plates } = await inspect(content, width, height, mode);
+  return [...text, ...plates];
 }
 
 // Confirm positive detection before leasing any due accounts. A successful
@@ -34,11 +46,18 @@ export async function photoReviewReady() {
   try {
     const { default: sharp } = await import("sharp");
     const fixture = await sharp(Buffer.from(
-      '<svg width="480" height="240" xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" fill="white"/><text x="30" y="140" font-size="44" fill="black">DEALER 12345</text></svg>',
+      `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+        <rect width="640" height="480" fill="#777"/>
+        <rect y="100" width="640" height="260" rx="80" fill="#2a3037"/>
+        <rect x="80" y="130" width="480" height="90" rx="20" fill="#151515"/>
+        <rect x="200" y="240" width="240" height="90" rx="9" fill="#fafafa" stroke="black" stroke-width="5"/>
+        <text x="211" y="303" font-size="49" font-weight="bold" font-family="sans-serif" fill="#282828">AB 1234</text>
+        </svg>`,
     )).png().toBuffer();
-    return (await detectText(fixture, 480, 240)).some(
-      ([left, top, right, bottom]) => left < 360 && right > 30 && bottom > 100 && top < 140,
-    );
+    const { text, plates } = await inspect(fixture, 640, 480, "initial");
+    const containsLabel = ([left, top, right, bottom]: Box) =>
+      left < 250 && right > 370 && top < 275 && bottom > 285;
+    return text.some(containsLabel) && plates.some(containsLabel);
   } catch {
     return false;
   }

@@ -9,7 +9,7 @@ import { renderDigest } from "./digest";
 
 vi.mock("@/lib/nurture/weeklyPhotoReview", async (original) => ({
   ...await original<typeof import("@/lib/nurture/weeklyPhotoReview")>(),
-  detectText: async () => [],
+  detectRegions: async () => [],
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/nurture/weeklyInventory", () => ({ inventory: vi.fn() }));

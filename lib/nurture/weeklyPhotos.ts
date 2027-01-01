@@ -1,6 +1,6 @@
 import { mentionsSource } from "../pipeline/sourcePrivacy";
 import "server-only";
-import { detectText, validBoxes, type Box } from "./weeklyPhotoReview";
+import { detectRegions, validBoxes, type Box } from "./weeklyPhotoReview";
 import { createHash, randomUUID } from "node:crypto";
 import sharp from "sharp";
 import type { Listing, Match } from "./weeklyTypes";
@@ -52,6 +52,24 @@ export function registerGalleryPhoto(listing: Listing, thumb?: string, alternate
   privatePhotos.set(listing, [...new Set(inputs)]);
 }
 
+// A supplier footer can be taller than the stock reference strip. A sharp
+// full-width separator in the lower fifth is a boundary, even on auction photos.
+function footerBoundary(data: Buffer, width: number, height: number, stock: boolean) {
+  const end = stock ? Math.floor(height * 0.92) : height;
+  const start = Math.ceil(height * 0.8);
+  const stride = width * 3;
+  for (let y = start; y < end; y++) {
+    let changed = 0;
+    for (let i = y * stride; i < (y + 1) * stride; i += 3) {
+      const above = i - 2 * stride;
+      if (Math.abs(data[i] - data[above]) + Math.abs(data[i+1] - data[above+1])
+         + Math.abs(data[i+2] - data[above+2]) > 96) changed++;
+    }
+    if (changed >= width * .85) return y - 2;
+  }
+  return end;
+}
+
 async function fetchPhoto(listing: Listing, thumb: string) {
   const internal = privateUrl(listing, thumb);
   const url = internal || approvedPhoto(thumb);
@@ -92,8 +110,7 @@ async function fetchPhoto(listing: Listing, thumb: string) {
   const { data, info } = await image.rotate().flatten({ background: "#fff" })
     .toColourspace("srgb").raw().toBuffer({ resolveWithObject: true });
   if (info.width < 300 || info.height < 160 || info.channels !== 3) return null;
-  const height = internal && listing.source === "japan_stock"
-    ? Math.floor(info.height * 0.92) : info.height;
+  const height = footerBoundary(data, info.width, info.height, !!internal && listing.source === "japan_stock");
   if (height < 160) return null;
   return { pixels: data.subarray(0, info.width * height * 3), width: info.width, height, format };
 }
@@ -155,11 +172,27 @@ async function prepare(listing: Listing, thumb: string) {
   const { width, height, format } = image;
   let clean = await encode(image);
   if (clean.length > maxBytes) return null;
-  const boxes = await detectText(clean, width, height);
+  const boxes = await detectRegions(clean, width, height);
   if (boxes.length) {
-    if (!(await cover(image, boxes))) return null;
-    clean = await encode(image);
-    if (clean.length > maxBytes || (await detectText(clean, width, height)).length) return null;
+    const original = Buffer.from(image.pixels);
+    for (let pass = 0; pass < 2; pass++) {
+      if (pass) original.copy(image.pixels);
+      if (!(await cover(image, boxes))) return null;
+      clean = await encode(image);
+      if (clean.length > maxBytes) return null;
+      const remaining = await detectRegions(clean, width, height, "rescan");
+      if (!remaining.length) break;
+      // One correction for small, newly apparent labels. Never keep masking
+      // the same area or loosen the cumulative limits to make an angle pass.
+      if (pass || boxes.length + remaining.length > 64) return null;
+      for (const [left, top, right, bottom] of remaining) {
+        if (top > height * .85 || (right - left) * (bottom - top) > width * height * .008)
+          return null;
+        if (boxes.some(([x, y, r, b]) => left < r && right > x && top < b && bottom > y))
+          return null;
+      }
+      boxes.push(...remaining);
+    }
   }
   const cid = "vehicle-" + randomUUID() + "@jdmrushimports.ca";
   return {
@@ -169,7 +202,7 @@ async function prepare(listing: Listing, thumb: string) {
       contentDisposition: "inline" as const,
     },
     // This goes only to the existing private gallery column, never to mail.
-    gallery: JSON.stringify({ version: 1, thumb, boxes, digest: fingerprint(listing, clean) }),
+    gallery: JSON.stringify({ version: 2, thumb, boxes, digest: fingerprint(listing, clean) }),
   };
 }
 
@@ -178,7 +211,7 @@ async function prepare(listing: Listing, thumb: string) {
 export async function reviewedGalleryPhoto(listing: Listing, record: string) {
   if (typeof record !== "string" || record.length > 8192) return null;
   const saved = JSON.parse(record);
-  if (saved?.version !== 1 || typeof saved.thumb !== "string" ||
+  if (saved?.version !== 2 || typeof saved.thumb !== "string" ||
       !/^[0-9a-f]{64}$/.test(saved.digest) ||
       (!privateUrl(listing, saved.thumb) &&
         !(listing.photoAllowed && listing.photoUrl === saved.thumb && approvedPhoto(saved.thumb)))) return null;

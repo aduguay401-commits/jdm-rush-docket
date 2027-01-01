@@ -1,5 +1,14 @@
 # Progress
 
+## 2027-01-01 — Independent plate detection and expanded live sample
+
+Local feature/weekly-plate-screening. No production changes, website inventory refresh, delivery, billing or service installation. The existing Rush host does not expose the private backup path.
+
+- scripts/weekly-photo-regions.py and lib/nurture/weeklyPhotoReview.ts check a pinned local ONNX plate model alongside the text detector. A synthetic fixture must pass both before leasing. The real runtime check passed with the expected model and rejected a different one. .env.example and docs/weekly-worker.md describe private setup.
+- lib/nurture/weeklyPhotos.ts checks for tall banners, permits a single additional correction for small disjoint labels and requires reviewed version 2 bytes in the gallery. The scanner holds ambiguous wheel regions. lib/nurture/weeklyPhotoPrivacy.test.ts covers the correction limit, crop and replay. Updated scanner doubles in lib/nurture/{weekly,weeklyPhotos,weeklyInventory}.test.ts and lib/premium/matching.test.ts.
+- docs/weekly-live-check-2027-01-01.md, docs/weekly-sources.md and ISSUES.md record selection, timing and rollout limits. Two live eight-car passes repeated all listings. Thirteen final photos covered eleven cars. Docket rendered three free and five Premium matches on simulated outage with verified gallery replay. More unseen samples and hosted validation are still needed.
+- Passed 772 tests, 16 release checks, build, type check, lint with six existing warnings, isolated SQL, and Chromium checks at 390 and 1280 pixels in both inventory modes.
+
 ## 2027-01-01 — Weekly photo screening and local backup rehearsal
 
 Implemented locally on feature/weekly-photo-privacy with stock companion 797729b. No push, deployment, production configuration change, worker activation, website refresh or customer messages. Launch remains held for coverage, hosted verification and operational readiness.

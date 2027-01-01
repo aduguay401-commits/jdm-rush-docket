@@ -5,7 +5,7 @@ import { illustratedMatches, registerGalleryPhoto } from "./weeklyPhotos";
 import type { Match } from "./weeklyTypes";
 vi.mock("@/lib/nurture/weeklyPhotoReview", async (original) => ({
   ...await original<typeof import("@/lib/nurture/weeklyPhotoReview")>(),
-  detectText: async () => [],
+  detectRegions: async () => [],
 }));
 vi.mock("server-only", () => ({}));
 const fixture = readFileSync("public/pipeline/logo.png");

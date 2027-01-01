@@ -8,7 +8,7 @@ vi.mock("./ready", () => ({
 }));
 vi.mock("@/lib/nurture/weeklyPhotoReview", async (original) => ({
   ...await original<typeof import("@/lib/nurture/weeklyPhotoReview")>(),
-  detectText: async () => [],
+  detectRegions: async () => [],
 }));
 vi.mock("server-only", () => ({}));
 const mock = vi.hoisted(() => ({
