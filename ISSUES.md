@@ -8,7 +8,7 @@ Original finding. All four backup photos displayed supplier references and some 
 
 ## 2027-01-01 — Controlled backup validation before activation
 
-The [private test endpoint](docs/weekly-live-check-2027-01-01.md#private-hosted-results) passed on January 1. It is temporary and shares the Rush host. A server outage could take out both providers. Keep customer fallback disabled pending durable private connectivity, capacity checks and approval. Use the external worker for automatic mode and verify the signed-in gallery on the intended hosts.
+The [Tokyo installation](docs/weekly-live-check-2027-01-01.md#tokyo-installation) replaced the temporary Rush service after a successful capacity check. A Tokyo outage can disable both inventory paths. The external worker still needs restricted private connectivity with verified unattended reconnect. Verify the signed-in gallery and controlled inbox before customer activation.
 
 ## 2026-12-31 — First-search timing between weekly exports
 

@@ -1,5 +1,9 @@
 # Progress
 
+## 2027-01-01 — Tokyo backup audit closeout
+
+- docs/weekly-live-check-2027-01-01.md records the ASNET overlap, Tokyo hosted checks and manual tunnel recovery. docs/weekly-sources.md and ISSUES.md reflect the Tokyo installation, shared host limitation and remaining worker connection. Stock commit f287c28 contains the service files. Documentation only in Docket. No customer activation.
+
 ## 2027-01-01 — Hosted backup rehearsal
 
 - docs/weekly-live-check-2027-01-01.md records live eight-car Skyline and Supra checks, forced rechecks, an injected primary failure, a three-match draft and a five-match Premium replay. All five gallery replays matched. No customer transport or database was involved.

@@ -2,7 +2,7 @@
 
 January 1, 2027 · Internal · No customer delivery
 
-**The private hosted check passed after the initial checks below. Customer activation remains off.** Read the [hosted results](#private-hosted-results) for the latest status. Existing Tokyo relay access worked. Superman ran the targeted collector directly, with no service installation. No full catalog refresh, publication, delivery worker, customer record, SMTP, billing or production configuration change was involved.
+**The private hosted check passed after the initial checks below. Customer activation remains off.** Read the [Tokyo installation results](#tokyo-installation) for the latest status. Existing Tokyo relay access worked. Superman ran the targeted collector directly, with no service installation. No full catalog refresh, publication, delivery worker, customer record, SMTP, billing or production configuration change was involved.
 
 ## Live observations
 
@@ -67,3 +67,9 @@ Docket validated the hosted responses. A second simultaneous search was held wit
 Premium replayed those two responses in memory with simulated observation times and produced five matches. All five gallery replays matched their corresponding attachment bytes. No provider names or raw stock references appeared in either draft. Visual review of the five distinct attachments found no readable supplier names or stock references. Distant vehicles, plates and signs are visible in some backgrounds. A recovered primary with zero results made no further backup request. Temporary attachments were removed. There was no live inbox or signed-in browser test.
 
 The public backup path still returned 404. Existing relay and Caddy process IDs were unchanged. No website refresh, production delivery, database change, billing or permanent routing was enabled. A permanent service needs separate approval, durable private connectivity, capacity checks and independent credentials. Both paths currently depend on the Rush host. If that host fails, the test backup cannot provide independent failover. Preserve consent, suppression and immediate human takeover on any rollout.
+
+## Tokyo installation
+
+The January 1 capacity check supported placing the private targeted collector on the existing Japan Linode. See stock commit f287c28 for the unit, limits and measurements. The temporary Rush test unit was stopped. ASNET retained its original process. Tokyo had 265 MiB or more available during the overlapping search. ASNET completed in 41.76 seconds versus 42.08 seconds alone. The backup peaked at 81.1 MiB across Skyline and Supra checks. Each model returned eight matching references and prices on recheck.
+
+A test tunnel disconnected during a Supra recheck. The private service remained healthy. A new tunnel and forced verification worked. Three free matches and a five-match Premium replay passed the no-send checks. The collector is active on loopback and enabled at boot. Test tunnels were closed. Customer delivery remains off. Set up the final worker's restricted private connection and verify unattended reconnection before activation. A Tokyo host outage would affect both sources. A failed backup must hold the message.
